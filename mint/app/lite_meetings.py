@@ -246,7 +246,7 @@ def problem_shown(m, now: float, problem) -> bool:
 
 
 def pill_state(m, now: float, dismissed_call=None, done_dismissed: str = "", offer_on: bool = True,
-               problem=None, copilot=None) -> dict | None:
+               problem=None, copilot=None, writing_hidden=frozenset()) -> dict | None:
     """What the pill shows, from the meeting state (meetings.py): the same order of importance as the island's capsule.
     None: nothing (also a recording the user hid - it goes on)."""
     phase = m.phase()
@@ -259,7 +259,7 @@ def pill_state(m, now: float, dismissed_call=None, done_dismissed: str = "", off
     if problem and problem_shown(m, now, problem):
         return {"mode": "problem", "text": problem[0], "sticky": len(problem) > 3 and bool(problem[3])}
     working = m.processing()
-    if working:
+    if working and not set(working) <= set(writing_hidden):     # × on "Writing notes…" hides it; the notes go on
         return {"mode": "writing", "what": next(iter(working.values()), "")}
     ready = m.last_ready()
     if ready and ready.get("folder") and ready.get("folder") != done_dismissed and now - float(ready.get("at") or 0) < DONE_SHOW:
@@ -307,6 +307,7 @@ class Service:
         self.item = None
         self.dismissed_call = None
         self.done_dismissed = ""
+        self.writing_hidden: set[str] = set()                  # meetings whose "Writing notes…" the user hid
         self.mic, self.video = True, False
         self.problem: tuple[str, float] | None = None
         self._make = threading.Lock()
@@ -414,7 +415,7 @@ class Service:
         if late and (problem is None or late.get("at", 0) > problem[1]):
             problem = (late["text"], late["at"])
         return pill_state(self.m, time.time(), self.dismissed_call, self.done_dismissed, self.offer_on(), problem,
-                          self.copilot_state())
+                          self.copilot_state(), self.writing_hidden)
 
     def copilot_state(self):
         """None while Copilot is off in Settings (no button), else whether it is running. A file check, no imports of
@@ -484,7 +485,8 @@ class Service:
     def actions(self) -> dict:
         return {"record": self.record, "stop": self.stop_recording, "minimise": lambda: self.m.set_recorder_view("mini"),
                 "hide": lambda: self.m.set_recorder_view("hidden"), "expand": lambda: self.m.set_recorder_view("full"),
-                "dismiss": self.dismiss, "copilot": self.toggle_copilot, "open": self.open_notes, "close": self.close_done, "retry": self.retry}
+                "dismiss": self.dismiss, "copilot": self.toggle_copilot, "open": self.open_notes, "close": self.close_done, "retry": self.retry,
+                "hide_writing": self.hide_writing}
 
     def record(self) -> None:
         threading.Thread(target=self.run_start, daemon=True, name="meeting-start").start()
@@ -518,6 +520,14 @@ class Service:
         self.problem = None
         self.refresh()
         self.record()
+
+    def hide_writing(self) -> None:
+        """× on "Writing notes…": out of the way while the notes are written ("Notes ready" still comes)."""
+        try:
+            working = set(self.m.processing())
+        except Exception:
+            working = set()
+        self.writing_hidden = (self.writing_hidden & working) | working     # (finished ones are forgotten)
 
     def close_done(self) -> None:
         self.problem = None

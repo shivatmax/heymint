@@ -341,7 +341,8 @@ in it.
 
 ### Clipboard
 
-`clipboard` manages what you copy and paste.
+`clipboard` manages what you copy and paste. In the clipboard card (⌃⌥V) a pick is used once: pasting or copying
+clears it, and every time the card opens nothing is selected.
 
 | Say | Action |
 |---|---|
@@ -405,6 +406,9 @@ An in-person recording (no call) only stops when you stop it.
   black capsule with a glowing record button and switches for your mic and for video (the call's window
   with sound, saved as `video.mp4` in the same meeting folder). While recording: REC time, level bars,
   Stop; then the notes' progress and **Notes ready**. By voice: "record this meeting with video".
+- **The meeting pill** (at the top of the screen when Mint Lite records): drag it by its body anywhere out of the
+  way; it stays there, in every state and after a restart, until you drag it again (double-click it to put it back
+  at the top centre). **×** on "Writing notes…" hides it while the notes are written; "Notes ready" still comes.
 - **Works with:** Google Meet in any browser, Zoom, Teams, Slack huddles, FaceTime, Webex.
 - **Two tracks:** the call's audio (a Core Audio tap: macOS's "System Audio Recording Only" permission,
   no screen recording, no virtual driver) and your microphone. The mic is "You"; the call is everyone
@@ -1156,6 +1160,10 @@ and if anything hangs Mint exits anyway after 15 seconds.
   remembered.
 - **Calls:** when Zoom, Meet, Teams, FaceTime and the like use the mic, Mint steps
   aside and comes back three seconds after.
+- **Other apps keep their volume.** Echo cancellation (what lets you talk over Mint) makes macOS turn every other
+  app's sound down, so it runs only while you are talking to Mint: never with the mic off, and never while Mint
+  waits for "Hey Mint" and another app is playing sound (a video, music) - not even with the voice lock on. The
+  wait goes back to the usual microphone 10 seconds after that sound stops.
 
 ## 15. Safety rules built in
 
