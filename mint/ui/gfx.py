@@ -223,7 +223,7 @@ def number_badge(text: str, diameter: float, fill, ink, font_size: float = 11, r
 # --- the close button every card shares ------------------------------------------------------------
 
 CLOSE = 20                 # the × circle's diameter
-CLOSE_REST = 0.5           # how visible the × is while the pointer is not on its card
+CLOSE_REST = 0.8           # how visible the × is while the pointer is not on its card (0.5 read as "no close")
 
 
 class CloseButton(AppKit.NSButton):

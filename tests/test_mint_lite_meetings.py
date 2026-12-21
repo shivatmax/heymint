@@ -1137,3 +1137,156 @@ def test_the_full_mint_ends_a_stale_offer_when_call_sharing_goes_off(monkeypatch
     mint._meeting_watch_step(None, 200.0, False, app_gone_known=False)
     mint._meeting_watch_step(None, 220.0, False, app_gone_known=False)
     assert calls == [False]
+
+
+# --- Dec 2026: the pill can be dragged out of the way, and "Writing notes…" can be hidden ---------------------------------
+
+def test_writing_notes_has_a_hide_button_and_hiding_it_lets_the_notes_go_on():
+    assert [i[2] for i in meeting_pill.layout({"mode": "writing"}) if i[0] == "button"] == ["hide_writing"]
+
+    class M:
+        state = {"phase": "", "view": "full", "processing": {"/a": "transcribing"}, "ready": {}, "call": {}}
+
+        def phase(self):
+            return self.state["phase"]
+
+        def recorder_view(self):
+            return self.state["view"]
+
+        def processing(self):
+            return self.state["processing"]
+
+        def last_ready(self):
+            return self.state["ready"]
+
+        def on_call(self):
+            return self.state["call"]
+
+        def last_problem(self):
+            return {}
+    m = M()
+    service = lite_meetings.Service(meetings=m, prefs_get=lambda k: False)
+    service.copilot_state = lambda: None
+    assert service.state()["mode"] == "writing"
+    service.actions()["hide_writing"]()
+    assert service.state() is None, "hidden: nothing shows while those notes are written"
+    m.state["processing"] = {"/a": "summarising", "/b": "transcribing"}
+    assert service.state()["mode"] == "writing", "another meeting's notes start: shown again"
+    service.actions()["hide_writing"]()
+    m.state.update(processing={}, ready={"folder": "/a", "title": "Sync", "at": time.time()})
+    assert service.state()["mode"] == "done", '"Notes ready" still comes after a hidden "Writing notes…"'
+
+
+def test_the_pill_goes_where_it_was_dragged_and_stays_on_screen():
+    import AppKit
+    area = AppKit.NSMakeRect(0, 0, 1440, 875)
+    size = AppKit.NSMakeSize(300, 34)
+    assert meeting_pill.placed(area, size, None) == (570.0, 835.0)                    # top centre, 6 pt down
+    frame = AppKit.NSMakeRect(100, 400, 300, 34)
+    place = meeting_pill.offset_of(area, frame)
+    assert meeting_pill.placed(area, size, place) == (100.0, 400.0)                   # back where it was dropped
+    wider = AppKit.NSMakeSize(500, 34)
+    x, _y = meeting_pill.placed(area, wider, place)
+    assert x + 250 == 250.0, "kept by its centre when the pill grows"
+    assert meeting_pill.placed(area, size, [5000, -40]) == (1140.0, 841.0), "never off the screen"
+    small = AppKit.NSMakeRect(0, 0, 800, 600)
+    assert meeting_pill.placed(small, size, place)[0] >= 0                            # another, smaller display
+
+
+def test_the_dragged_place_is_remembered_in_its_own_file(tmp_path, monkeypatch):
+    path = tmp_path / "meeting-pill.json"
+    monkeypatch.setattr(meeting_pill, "_place_file", lambda: path)
+    assert meeting_pill._load_place() == (None, None)
+    meeting_pill._save_place([-120.5, 300.0], 69734208)
+    assert meeting_pill._load_place() == ([-120.5, 300.0], 69734208)
+    path.write_text('{"place": "garbage"}')
+    assert meeting_pill._load_place() == (None, None)
+    meeting_pill._save_place([1.0, 2.0])
+    assert meeting_pill._load_place() == ([1.0, 2.0], None)
+    meeting_pill._save_place(None)                                                       # double-click: back to the top
+    assert not path.exists() and meeting_pill._load_place() == (None, None)
+
+
+def test_dragging_the_pill_body_moves_it_and_a_click_on_the_small_pill_opens_it(tmp_path, monkeypatch):
+    import AppKit
+    monkeypatch.setattr(meeting_pill, "_place_file", lambda: tmp_path / "meeting-pill.json")
+    pressed = []
+    shown = [{"mode": "recording", "view": "mini", "elapsed": 5.0}]
+    pill = meeting_pill.Pill(lambda: shown[0], {"expand": lambda: pressed.append("expand")})
+    try:
+        pill.update()
+        root = pill.panel.contentView()
+        assert isinstance(root, meeting_pill.MintMeetingPillRoot) and pill.whole_click == "expand"
+        assert not any(isinstance(v, AppKit.NSButton) for v in root.subviews()), "no button over the small pill's body"
+        where = [AppKit.NSMakePoint(500, 500)]
+        monkeypatch.setattr(meeting_pill, "_pointer", lambda: where[0])
+
+        class Event:
+            def __init__(self, clicks=1):
+                self.clicks = clicks
+
+            def clickCount(self):
+                return self.clicks
+        start = pill.panel.frame().origin
+        root.mouseDown_(Event())
+        root.mouseUp_(Event())
+        assert pressed == ["expand"], "a click on the small pill opens it"
+        root.mouseDown_(Event())
+        where[0] = AppKit.NSMakePoint(440, 380)
+        root.mouseDragged_(Event())
+        root.mouseUp_(Event())
+        assert pressed == ["expand"], "a drag is not a click"
+        moved = pill.panel.frame().origin
+        assert (round(moved.x - start.x), round(moved.y - start.y)) != (0, 0)
+        assert pill.place is not None and (tmp_path / "meeting-pill.json").exists()
+        root.mouseDown_(Event(clicks=2))
+        root.mouseUp_(Event(clicks=2))
+        assert pill.place is not None, "a double-click on the small pill opens it; it doesn't forget the spot"
+        shown[0] = {"mode": "recording", "view": "mini", "elapsed": 6.0}
+        pill.update()
+        root = pill.panel.contentView()
+        root.mouseDown_(Event())
+        root.mouseUp_(Event())                                                            # opens it...
+        shown[0] = {"mode": "recording", "view": "full", "title": "Sync", "elapsed": 6.0}
+        pill.update()
+        full = pill.panel.contentView()
+        full.mouseDown_(Event(clicks=2))                                                  # ...the 2nd press lands on the full one
+        full.mouseUp_(Event(clicks=2))
+        assert pill.place is not None, "the second press of that double-click doesn't reset the spot"
+        pill.opened_at = 0.0
+        shown[0] = {"mode": "writing"}
+        pill.update()
+        root = pill.panel.contentView()
+        assert pill.whole_click == ""
+        title = next(v for v in root.subviews() if isinstance(v, AppKit.NSTextField))
+        inside = title.frame()
+        point = AppKit.NSMakePoint(inside.origin.x + 2, inside.origin.y + inside.size.height / 2)
+        assert root.hitTest_(point) is root, "a press on the words drags the pill"
+        button = next(v for v in root.subviews() if isinstance(v, AppKit.NSButton))
+        bf = button.frame()
+        assert root.hitTest_(AppKit.NSMakePoint(bf.origin.x + bf.size.width / 2, bf.origin.y + bf.size.height / 2)) \
+            is button, "buttons still take their clicks"
+        root.mouseDown_(Event())
+        held = pill.panel.frame().origin
+        pill.place = [0.0, 6.0]
+        pill._place()
+        assert pill.panel.frame().origin == held, "no snapping back while the user holds it"
+        root.mouseUp_(Event())
+        root.mouseDown_(Event(clicks=2))                                                  # the full pill: back to the top
+        root.mouseUp_(Event(clicks=2))
+        assert pill.place is None and not (tmp_path / "meeting-pill.json").exists()
+        old_root = root
+        shown[0] = {"mode": "done", "title": "Sync"}
+        old_root.mouseDown_(Event())
+        where[0] = AppKit.NSMakePoint(where[0].x - 50, where[0].y - 40)
+        old_root.mouseDragged_(Event())
+        held = pill.panel.frame().origin
+        pill.update()                                                                     # rebuilt mid-press
+        assert pill.panel.frame().origin == held, "a redraw mid-drag doesn't make it jump"
+        where[0] = AppKit.NSMakePoint(300, 300)
+        old_root.mouseDragged_(Event())                                                   # the old body: no error
+        old_root.mouseUp_(Event())
+        assert not pill.dragging
+    finally:
+        pill._hide()
+        pill.panel.close()

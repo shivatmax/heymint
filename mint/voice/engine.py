@@ -17,7 +17,8 @@ Living alongside other apps (calls, music, meetings) shaped the rest:
   device.
 * Only during a conversation (7 Oct): asleep - listening for "Hey Mint" while the
   user watches a video - voice processing is off too, so other apps play at full
-  volume and the microphone hears as it is. It comes on once the user has said
+  volume and the microphone hears as it is. With the mic off, or while another app
+  plays sound, never outside a conversation - not even for the voice lock (Dec 2026). It comes on once the user has said
   their request (converse(True): ~1 s to build, while the model thinks) so Mint
   can be talked over, and goes off when Mint falls asleep again.
 * The engine stops itself whenever the audio setup changes (a device plugged
@@ -188,7 +189,7 @@ class VoiceAudio:
     _gave_up_at = -1e9
 
     def __init__(self, echo: str = "auto", input_uid: str = "", output_uid: str = "", defer: bool = False,
-                 quiet_asleep: bool = True) -> None:
+                 quiet_asleep: bool = True, mic_off: bool = False, media: bool = False) -> None:
         self.muted = False
         self.playing = False
         self.echo_mode = echo                  # auto | on | off
@@ -201,6 +202,8 @@ class VoiceAudio:
         self.conversation = False              # in a conversation: echo cancellation may run (converse())
         self.quiet_asleep = quiet_asleep       # asleep: the plain mic (False: echo cancellation all the time)
         self.in_call = False                   # a call app has the mic: the plain mic only, never voice processing
+        self.mic_off = mic_off                 # the user turned the mic off: nothing to cancel echo on, never ducks
+        self.media = media                     # another app is playing sound (a video, music): asleep, the plain mic
         self._relax_after_play = False         # go back to the plain mic once Mint has finished speaking
         self._switching = False                # a mode switch is scheduled: a reply waits for it
         self._restarting = False               # a rebuild is under way (it takes ~2 s with voice processing)
@@ -373,18 +376,29 @@ class VoiceAudio:
         Never during a call: a second echo canceller beside the call's own is what made calls misbehave."""
         if getattr(self, "in_call", False):
             return False
+        if not self.conversation and (getattr(self, "mic_off", False) or getattr(self, "media", False)):
+            # Voice processing turns every other app's sound down (macOS, beyond what the API can lift): with the
+            # mic off there is nothing to cancel, and while a video or music plays the wait for "Hey Mint" must not
+            # make it quieter (Dec 2026: "watching anime, the sound drops while Mint is loaded, even with the mic off").
+            return False
         return (self.conversation or not self.quiet_asleep) and \
             (self.echo_mode == "on" or (self.echo_mode == "auto" and not self.private_output))
 
-    def set_mode(self, quiet_asleep: bool | None = None, in_call: bool | None = None, reason: str = "") -> None:
+    def set_mode(self, quiet_asleep: bool | None = None, in_call: bool | None = None, reason: str = "",
+                 mic_off: bool | None = None, media: bool | None = None) -> None:
         """Any thread, never blocks: change what decides voice processing, and rebuild if that changes it.
         quiet_asleep False: echo cancellation even while waiting for the wake word (the voice lock needs the
-        microphone it was trained on). in_call: a call app has the mic - the plain mic only."""
+        microphone it was trained on). in_call: a call app has the mic - the plain mic only. mic_off: the user
+        turned the mic off. media: another app is playing sound. Neither of the last two ducks other apps."""
         with self._build_lock:
             if quiet_asleep is not None:
                 self.quiet_asleep = quiet_asleep
             if in_call is not None:
                 self.in_call = in_call
+            if mic_off is not None:
+                self.mic_off = mic_off
+            if media is not None:
+                self.media = media
             if self._closed or self.suspended or self.resting or self._deferred:
                 return                         # the next build reads the new mode
             if self._wants_echo_cancel() == self.echo_cancelled:

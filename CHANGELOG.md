@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Videos and music keep their volume while Mint waits.** With the voice lock on, Mint (and the Ear, while Mint is
+  unloaded) waited for "Hey Mint" through echo cancellation, which makes macOS turn every other app down - even with
+  the mic off. Now echo cancellation never runs with the mic off, and while another app plays sound Mint waits on the
+  plain microphone; it comes on only once you talk to Mint.
+- **The clipboard forgets an old pick.** Pasting or copying clears the selection, and every open starts with nothing
+  selected (before, clips picked for one paste stayed picked and came along with the next one).
+- **Cards you can close.** A long job's card in the notch (watching or transcribing a video, converting a file) has a
+  ×: it hides the card for that job and the job goes on. Every × on Mint's cards is easier to see when the pointer is
+  elsewhere.
+- **Move the meeting pill.** Drag it anywhere by its body (it stays there, after a restart too; double-click puts it
+  back), and "Writing notes…" has a × to hide it while the notes are written.
+
 ## 1.2.1 (2026-12-11)
 
 - **New repository address:** the project lives at github.com/shivatmax/heymint. Links in the app, the guide, the

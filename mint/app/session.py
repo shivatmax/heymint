@@ -374,7 +374,10 @@ class Mint:
                                     input_uid=str(_prefs.get("input_device") or ""),
                                     output_uid=str(_prefs.get("output_device") or ""),
                                     defer=_ear.defer_audio(),
-                                    quiet_asleep=self._quiet_asleep_wanted())
+                                    quiet_asleep=self._quiet_asleep_wanted(),
+                                    mic_off=not _prefs.get("mic"), media=_others_playing_now())
+            if getattr(self.audio, "media", False):
+                self._media_seen = time.monotonic()  # started on the plain mic for a video: the same 10 s hold as later
             echo_cancelled = self.audio.full_duplex
             self.audio.on_reconfigure = self._audio_reconfigured
             self.audio.on_degraded = self._audio_degraded
@@ -814,6 +817,10 @@ class Mint:
     def set_paused(self, paused: bool) -> None:
         """Microphone fully off (wake word included) while paused."""
         self.paused = paused
+        set_mode = getattr(getattr(self, "audio", None), "set_mode", None)
+        if set_mode is not None:
+            # Mic off: never voice processing (it turns other apps' sound down, and there is nothing to cancel).
+            set_mode(mic_off=paused, reason="the microphone is off" if paused else "the microphone is on")
         if paused:
             self.asleep = self.hands_free
             # The conversation is over too: back to the plain microphone. Paused mid-conversation, it resumed
@@ -826,6 +833,10 @@ class Mint:
         if not paused:
             self.stir()                          # a resting connection comes back while the mic starts
             self._warm_voice_lock()
+            if self.loop is not None and getattr(self, "audio", None) is not None:
+                # The share watch looks only every 10 s while paused: a video playing now is seen now, not later.
+                from mint.voice import devices as audio_devices
+                asyncio.run_coroutine_threadsafe(self._media_step(audio_devices), self.loop)
         self._print("[paused]" if paused else "[resumed]")
         self.ui.set_paused(paused)
         if paused and self.loop is not None and self.session is not None:
@@ -921,6 +932,7 @@ class Mint:
             await asyncio.sleep(PAUSED_SHARE_LOOK if self.paused and not (self._mic_lent_to or self._in_call) else 1.5)
             if self.meet is not None:
                 continue                          # Mint's own Google Meet call: its audio is Mint's already
+            await self._media_step(audio_devices)
             if not prefs.get("share_mic"):
                 if self._mic_lent_to or self._in_call:
                     self._call_over(app_gone=False)      # (sharing off says nothing about the app: it may still hold the mic)
@@ -972,6 +984,35 @@ class Mint:
             meet_state = self._meeting_watch_step(meeting, time.monotonic(), holding)
             if meet_state:
                 self._offer_meeting_notes(meet_state)
+
+    async def _media_step(self, audio_devices) -> None:
+        """Another app playing sound (a video, music) while Mint waits for "Hey Mint": the plain microphone, so the
+        wait doesn't turn that sound down (voice processing ducks every other app). Back to the usual microphone
+        MEDIA_QUIET seconds after the last sound, so a pause in the video doesn't rebuild the engine."""
+        audio = self.audio
+        set_mode = getattr(audio, "set_mode", None)
+        if set_mode is None or self.paused or getattr(self, "meet", None) is not None:
+            return                                # mic off (set_paused), or Mint's own Meet call: nothing to change
+        if getattr(audio, "conversation", False):
+            return                                # talking with Mint: media changes nothing (no rebuild either)
+        echo = getattr(audio, "echo_mode", "auto")
+        if getattr(audio, "quiet_asleep", True) or echo == "off" or (echo == "auto" and getattr(audio, "private_output", False)):
+            # Waiting on the plain mic anyway (no voice lock need, headphones, echo off): nothing to ask CoreAudio.
+            if getattr(audio, "media", False):
+                set_mode(media=False, reason="no voice processing while waiting anyway")
+            return
+        try:
+            playing = await asyncio.to_thread(audio_devices.others_playing)
+        except Exception:
+            return
+        now = time.monotonic()
+        if playing:
+            self._media_seen = now
+        on = bool(playing) or now - getattr(self, "_media_seen", -1e9) < MEDIA_QUIET
+        if on != bool(getattr(self.audio, "media", False)):
+            set_mode(media=on, reason=f"{playing[0] if playing else 'another app'} is playing sound: the plain "
+                     "microphone" if on else "nothing else is playing")
+            log.info("media %s (%s)", "playing" if on else "stopped", ", ".join(playing[:3]) or "-")
 
     def _meeting_poll(self, users: list[dict], now: float):
         """The latest answer of the meeting check, which runs in its own thread every ~3 s (it may read browser
@@ -4803,6 +4844,16 @@ def _seconds(value) -> float:
 
 
 SLOW_MEDIAN = 2.0      # seconds to the first sound or tool call, the median of the last 3 requests
+def _others_playing_now() -> bool:
+    """At start: is another app already playing sound (so the first build is the plain mic, not a duck and a rebuild)."""
+    try:
+        from mint.voice import devices as audio_devices
+        return bool(audio_devices.others_playing())
+    except Exception:
+        return False
+
+
+MEDIA_QUIET = 10.0         # seconds after another app's sound stops before Mint waits on the usual microphone again
 PAUSED_SHARE_LOOK = 10.0   # mic off: a call is still noticed (the meeting offer) this often (it was 3 s; Dec 2026, battery)
 SLOW_STALL = 3.0       # nothing at all back this long after a request: another model, at once
 PROMISE_WAIT = 10.0    # "I'll start that" with the turn left in progress, and no tool call this long after

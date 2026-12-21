@@ -31,6 +31,11 @@ final class EarAudio {
     var echo = "auto"                          // settings.json echo_cancellation
     var bluetoothMic = false                   // settings.json bluetooth_mic (see listeningDevice)
     var lockNeedsProcessing = true             // Settings.lockNeedsProcessing: Mint's own rule while it waits
+    /// Another app is playing sound (a video, music): the plain microphone even where the voice lock would want voice
+    /// processing, which turns every other app's sound down (mint/app/session.py _media_step, Dec 2026).
+    private(set) var media = false
+    private var mediaSeen = Date.distantPast
+    static let mediaQuiet: TimeInterval = 10   // seconds after the last sound before voice processing comes back
     /// Only waiting for the wake word: voice processing may be bypassed while the room is quiet (as Mint does,
     /// mint/voice/engine.py QUIET_FOR). False once the wake word fired: the request is heard processed.
     var idle = true
@@ -69,7 +74,11 @@ final class EarAudio {
         // auto = on with speakers, off with headphones. And Mint's own rule for
         // waiting (session._quiet_asleep_wanted, Dec 2026): voice processing only
         // when the voice lock needs it - else the plain mic (~25% of a core less).
-        voiceProcessing = lockNeedsProcessing && EarAudio.wantsVoiceProcessing(echo)
+        if lockNeedsProcessing && !media && EarAudio.wantsVoiceProcessing(echo) && EarAudio.othersPlaying() {
+            media = true                           // a video already playing: start on the plain mic, not ducked
+            mediaSeen = Date()
+        }
+        voiceProcessing = lockNeedsProcessing && !media && EarAudio.wantsVoiceProcessing(echo)
         bypassed = false
         quietSince = nil
         floorRaw = nil
@@ -120,7 +129,8 @@ final class EarAudio {
         }
         let dog = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             guard let self, self.running else { return }
-            if Date().timeIntervalSince(self.lastTap) > 3 { self.restart("no audio for 3 s") }
+            if Date().timeIntervalSince(self.lastTap) > 3 { self.restart("no audio for 3 s"); return }
+            self.mediaStep()
         }
         dog.tolerance = 0.5               // the system may batch this wake-up with others
         watchdog = dog
@@ -154,6 +164,57 @@ final class EarAudio {
         engine = nil
         running = false
         queue.sync { pending = [] }
+    }
+
+    /// Every 3 s (the watchdog): switch to the plain microphone while another app plays sound, and back to voice
+    /// processing mediaQuiet after it stops - only where voice processing would be used at all.
+    private func mediaStep() {
+        guard idle else { return }             // the wake word fired: the request is being handed over, never cut it
+        guard lockNeedsProcessing, EarAudio.wantsVoiceProcessing(echo) else {
+            media = false
+            return
+        }
+        let now = Date()
+        if EarAudio.othersPlaying() { mediaSeen = now }
+        let on = now.timeIntervalSince(mediaSeen) < EarAudio.mediaQuiet
+        guard on != media else { return }
+        media = on
+        restart(on ? "another app is playing sound: the plain microphone" : "nothing else is playing")
+    }
+
+    /// Other apps playing sound now (kAudioProcessPropertyIsRunningOutput), Mint's own processes left out.
+    static func othersPlaying() -> Bool {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var list = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList,
+                                              mScope: kAudioObjectPropertyScopeGlobal,
+                                              mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &list, 0, nil, &size) == noErr, size > 0 else { return false }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &list, 0, nil, &size, &ids) == noErr else { return false }
+        let me = getpid()
+        for id in ids {
+            var address = AudioObjectPropertyAddress(mSelector: kAudioProcessPropertyIsRunningOutput,
+                                                     mScope: kAudioObjectPropertyScopeGlobal,
+                                                     mElement: kAudioObjectPropertyElementMain)
+            var running: UInt32 = 0
+            var length = UInt32(MemoryLayout<UInt32>.size)
+            guard AudioObjectGetPropertyData(id, &address, 0, nil, &length, &running) == noErr, running != 0 else { continue }
+            address.mSelector = kAudioProcessPropertyPID
+            var pid: pid_t = -1
+            length = UInt32(MemoryLayout<pid_t>.size)
+            guard AudioObjectGetPropertyData(id, &address, 0, nil, &length, &pid) == noErr, pid > 0, pid != me else { continue }
+            if isMint(pid) { continue }
+            return true
+        }
+        return false
+    }
+
+    static func isMint(_ pid: pid_t) -> Bool {
+        var buffer = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return false }
+        let path = String(cString: buffer)
+        return path.contains("/Hey Mint.app/") || path.contains("/Hey Mint/")
     }
 
     func restart(_ reason: String) {

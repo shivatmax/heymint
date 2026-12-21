@@ -9,7 +9,8 @@ Esc, the × or a click on the face closes it.
 * Everything is in it: what you copy (⌘C), every screenshot, and what Mint copies.
 * Three tabs: All · Mint · Pinned (up to 20 pins, kept for good), and a search box.
 * Select: click one; tap its circle (or ⌘-click) to add or remove; ⇧-click for a run; ⌘A for all. Selected clips
-  show their order (1, 2, 3) - the order they are pasted in.
+  show their order (1, 2, 3) - the order they are pasted in. Pasting or copying clears the pick, and every open
+  starts with nothing selected.
 * Double-click or Return: paste into the app you were in (the clip stays). Copy puts the
   selection on the clipboard for you to paste (several pictures or files as files, several
   texts joined). Pin keeps it. Save (⌘S) makes files in Downloads: text as a .txt named from its first
@@ -500,6 +501,7 @@ class ClipboardWindow:
             self.previous_app = front
         clip_tools._load()
         self.version = -1
+        self.selected, self.anchor = [], None  # every open starts with nothing picked (an old pick isn't pasted again)
         self._place_x()
         frame, _center = self._frame()
         self.panel.setFrame_display_(frame, False)
@@ -815,12 +817,15 @@ class ClipboardWindow:
                 clip_tools._put_files(paths)
         finally:
             clip_tools._restoring[0] = False
+        self.selected, self.anchor = [], None  # copied: the pick is done with (it would ride along on the next paste)
         self._flash(f"Copied {len(clips)} clip{'s' * (len(clips) != 1)} - paste with ⌘V")
+        self.rebuild()
 
     def paste(self, ids: list[str]) -> None:
         clips = [c for c in (self._find(i) for i in ids) if c]
         if not clips:
             return
+        self.selected, self.anchor = [], None  # pasted: the next open starts fresh
         self.close()
         app = self.previous_app
 

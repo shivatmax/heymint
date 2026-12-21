@@ -826,12 +826,15 @@ class Notch:
         scene = self._scene_ctl("progress")
         if fraction is None:
             self._prog_since = 0.0
+            self._prog_hidden = False               # the job is over: the next one shows its bar again
             if scene is not None:
                 scene.finish(True)
                 AppHelper.callLater(1.2, lambda: self._hide_scene("progress", scene))
             return
         self._prog_since = getattr(self, "_prog_since", 0.0) or now
         self._prog_at = now
+        if getattr(self, "_prog_hidden", False):
+            return                                  # closed with its ×: the job goes on out of sight
         if scene is None and _live[0] and (self.st.is_open or self.mode == "home" or now - self._prog_since > 3.0):
             symbol = "sparkles"
             try:
@@ -841,10 +844,28 @@ class Notch:
             except Exception:
                 pass
             from mint.ui import notch_fx
-            scene = self._show_scene("progress", lambda w, h: notch_fx.progress_bar(w, h, label or "Working on it",
-                                                                                      symbol))
+            scene = self._show_scene("progress", lambda w, h: self._closable(
+                notch_fx.progress_bar(w, h, label or "Working on it", symbol), self._close_progress))
         if scene is not None:
             scene.set(fraction, title=label or None)
+
+    def _close_progress(self) -> None:
+        """The progress card's ×: it goes (and the notch closes); the job goes on, and its bar doesn't come back."""
+        self._prog_hidden = True
+        self._hide_scene("progress")
+
+    def _closable(self, made, on_close):
+        """A scene (view, controller) with a × in its top corner - a long job's card must never be stuck on screen
+        (Dec 2026: "transcribe this page" opened a card there was no way to close)."""
+        view, ctl = made
+        act = MintNotchAct.alloc().initWithFn_(on_close)
+        button = gfx.close_button(act, "fire:", "Hide (it keeps going)", rest=0.85)
+        frame = view.frame()
+        button.setFrameOrigin_(AppKit.NSMakePoint(frame.size.width - gfx.CLOSE - 8, frame.size.height - gfx.CLOSE - 8))
+        button.setAutoresizingMask_(AppKit.NSViewMinXMargin | AppKit.NSViewMinYMargin)
+        view.addSubview_(button)
+        ctl._mint_close = (button, act)             # (the action object lives as long as the scene)
+        return view, ctl
 
     # --- scenes in the open notch's body (notch_fx, notch_composer) -------------------------------
 

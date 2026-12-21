@@ -427,7 +427,10 @@ def _swift(name):
 
 def test_the_ear_uses_voice_processing_only_when_the_voice_lock_needs_it():
     audio, listener = _swift("EarAudio.swift"), _swift("Listener.swift")
-    assert "voiceProcessing = lockNeedsProcessing && EarAudio.wantsVoiceProcessing(echo)" in audio
+    # ...and never while another app plays sound (a video, music): voice processing would turn it down (Dec 2026).
+    assert "voiceProcessing = lockNeedsProcessing && !media && EarAudio.wantsVoiceProcessing(echo)" in audio
+    assert "self.mediaStep()" in audio and "guard idle else { return }" in audio
+    assert f"mediaQuiet: TimeInterval = {session.MEDIA_QUIET:g}" in audio
     assert "audio.lockNeedsProcessing = Settings.lockNeedsProcessing(prefs)" in listener
     for needed in ('"quiet_while_waiting"', '"voice_lock"', "/voiceprint.json", "/voiceprint-plain.json"):
         assert needed in listener
