@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.2.2 (2026-12-22)
+
 - **Videos and music keep their volume while Mint waits.** With the voice lock on, Mint (and the Ear, while Mint is
   unloaded) waited for "Hey Mint" through echo cancellation, which makes macOS turn every other app down - even with
   the mic off. Now echo cancellation never runs with the mic off, and while another app plays sound Mint waits on the
