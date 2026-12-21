@@ -129,7 +129,7 @@ WHERE = [(False, "A floating orb", functools.partial(settings_art.where, False),
          (True, "The notch", functools.partial(settings_art.where, True), "Lives in the island at the top")]
 OPEN_TO = [("auto", "Auto", ("sparkles", _PURPLE), "Home, or your agents while they work"),
            ("home", "Home", ("house.fill", _BLUE)), ("search", "Search", ("magnifyingglass", _TEAL)),
-           ("shelf", "Shelf", ("tray.full.fill", _ORANGE)),
+           ("shelf", "Shelf", ("tray.full.fill", _ORANGE)), ("switches", "Mac switches", ("switch.2", _TEAL)),
            ("agents", "Coding agents", ("chevron.left.forwardslash.chevron.right", (0.85, 0.47, 0.34)))]
 MOTION = [("full", "Full (playful)", ("sparkles", _PINK), "Bounces, squishes and little hops"),
           ("calm", "Calm", ("leaf.fill", _GREEN), "Gentle, no bounce"),
@@ -195,7 +195,8 @@ KEYS = [("GEMINI_API_KEY", "Gemini", "Required - free at aistudio.google.com/api
 PAGES = [("general", "General", "gearshape"), ("models", "AI models & agents", "cpu"),
          ("voice", "Microphone & voice", "mic"), ("speaking", "Speaking", "person.wave.2"),
          ("speech", "Dictation", "waveform"),
-         ("looks", "Appearance & Sound", "paintpalette"), ("shortcuts", "Shortcuts", "command"),
+         ("looks", "Appearance & Sound", "paintpalette"), ("switches", "Mac switches", "switch.2"),
+         ("shortcuts", "Shortcuts", "command"),
          ("files", "File actions", "doc.badge.gearshape"),
          ("accounts", "Accounts", "person.crop.circle"),
          ("connectors", "Connectors", "puzzlepiece.extension"),
@@ -205,7 +206,8 @@ PAGES = [("general", "General", "gearshape"), ("models", "AI models & agents", "
          ("help", "Updates & Help", "questionmark.circle")]
 GROUP_STARTS = {"looks", "accounts", "brain"}
 # Pages that were merged into another: show("audio") opens Microphone & voice, and so on.
-ALIASES = {"dictation": "speech", "transcription": "speech", "audio": "voice", "apple_shortcuts": "shortcuts", "apps": "connectors", "integrations": "connectors",
+ALIASES = {"mac switches": "switches", "mac": "switches", "quick switches": "switches",
+           "dictation": "speech", "transcription": "speech", "audio": "voice", "apple_shortcuts": "shortcuts", "apps": "connectors", "integrations": "connectors",
            "plugins": "connectors", "mcp": "connectors", "permissions": "storage",
            "privacy": "storage", "file actions": "files", "file_actions": "files", "wheel": "files",
            "file_wheel": "files", "file wheel": "files", "meeting": "meetings", "recording": "meetings",
@@ -243,6 +245,10 @@ SEARCH = [
     ("speech", "", "Dictation", "dictation dictate transcription fn key words spell history"),
     ("looks", "", "Appearance & Sound ▸ View", "theme orb notch look appearance motion animation colour"),
     ("looks", "", "Appearance & Sound ▸ Sounds", "sound sounds volume"),
+    ("switches", "", "Mac switches ▸ Which switches the notch shows",
+     "switch switches toggle toggles dark light mode keep awake caffeine hidden files dock menu bar desktop icons "
+     "widgets night shift true tone stage manager do not disturb mute sound lock screen off saver wifi natural scrolling "
+     "extensions show hide"),
     ("shortcuts", "", "Shortcuts ▸ Keyboard shortcuts", "shortcut shortcuts hotkey keys keyboard"),
     ("shortcuts", "shortcuts", "Shortcuts ▸ Apple Shortcuts", "apple shortcuts"),
     ("files", "", "File actions", "file files wheel finder pdf convert"),
@@ -271,7 +277,7 @@ USAGE_EVERY = 5.0                 # Settings ▸ Usage redraws at most this ofte
 # Each page's colour: its sidebar icon, and the symbol before a section title that has none of its own.
 PAGE_TINTS = {"general": (0.45, 0.5, 0.62), "models": (0.55, 0.42, 0.95), "voice": (1.0, 0.36, 0.55),
               "speaking": (0.2, 0.68, 0.85), "speech": (1.0, 0.42, 0.62), "looks": (1.0, 0.55, 0.15),
-              "shortcuts": (0.4, 0.45, 0.95), "files": (0.2, 0.55, 1.0), "accounts": (0.35, 0.45, 0.98),
+              "switches": (0.18, 0.72, 0.78), "shortcuts": (0.4, 0.45, 0.95), "files": (0.2, 0.55, 1.0), "accounts": (0.35, 0.45, 0.98),
               "connectors": (0.15, 0.72, 0.5), "meetings": (0.2, 0.75, 0.4), "brain": (0.95, 0.4, 0.65),
               "storage": (0.2, 0.47, 1.0), "usage": (0.15, 0.68, 0.75), "help": (0.2, 0.6, 1.0)}
 # Plans vs the user's own coding apps: two colours, so the two never look like one thing.
@@ -2340,6 +2346,7 @@ class SettingsWindow:
         self._row_switch(page, "notch_calendar", "Calendar", "The week and today's events in the open notch.")
         self._row_switch(page, "notch_battery", "Battery", "The charge in the open notch, and a peek when you plug in or unplug.")
         self._row_switch(page, "notch_search", "Search in the notch", "Find files and apps from the notch; what Mint finds shows there too.")
+        self._row_switch(page, "notch_switches", "Mac switches", "Dark mode, keep awake, hidden files... Choose them in Mac switches.")
         self._row_switch(page, "notch_composer", "Type in the notch", "The + in the open notch turns it into a box to type a request.")
 
     def _sound_rows(self, page) -> None:
@@ -2367,6 +2374,51 @@ class SettingsWindow:
     def _meet_setup(self) -> None:
         from mint.app import meet_call
         threading.Thread(target=meet_call.setup, name="meet-setup", daemon=True).start()
+
+    def _facts_switches(self) -> dict:
+        """Which switches this Mac has (reader thread: True Tone is a question to another process)."""
+        from mint.tools import switches
+        return {"here": [key for key in switches.KEYS if switches.available(key)]}
+
+    def _page_switches(self, page, facts: dict) -> None:
+        """Mac switches: the notch's Switches tab on or off, and which switches it shows (mint.tools.switches). These
+        rows choose what is on the tab; the switch itself is thrown there."""
+        from mint.tools import switches
+        teal = PAGE_TINTS["switches"]
+        name = prefs.name()
+        page.section()
+        _tint(page.card, teal, 0.10, 0.30)
+        card, top, x, h = page.row("Switches in the notch", "Dark mode, keep awake, hidden files and more, one click "
+                                   "away: open the notch and pick the switches tab.", control_w=38,
+                                   icon=_symbol_icon("switch.2", teal))
+        self._switch(card, x, top + (h - 22) / 2, prefs.get("notch_switches") is not False,
+                     lambda on: prefs.set("notch_switches", on))
+        if not prefs.get("notch_mode"):
+            self._row_buttons(page, f"{name} isn't in the notch", [("Move it there", 120, self._into_notch, True)],
+                              hint="The switches live in the open notch. By voice they work either way.")
+
+        def every(on: bool) -> None:
+            switches.show_all(on)
+            AppHelper.callAfter(lambda: self.refresh(keep_scroll=True))
+        self._row_buttons(page, "Show on the tab", [("All", 60, lambda: every(True)), ("None", 60, lambda: every(False))],
+                          hint="Or pick them one by one below.")
+        page.end("You can also say it: “show hidden files”, “hide the Dock”, “keep the Mac awake for 2 hours”. "
+                 "“Undo that” puts it back.")
+        for title, keys in switches.GROUPS:
+            page.section(title, icon=(switches.BY_KEY[keys[0]].symbol, switches.BY_KEY[keys[0]].rgb))
+            for key in keys:
+                item = switches.BY_KEY[key]
+                if key not in facts["here"]:
+                    continue
+                card, top, x, h = page.row(item.title, item.hint, control_w=38, icon=_symbol_icon(item.symbol, item.rgb))
+                control = self._switch(card, x, top + (h - 22) / 2, switches.shows(key),
+                                       lambda on, k=key: switches.show(k, on))
+                control.setAccessibilityLabel_(f"Show {item.title} on the tab")
+            page.end()
+
+    def _into_notch(self) -> None:
+        prefs.set("notch_mode", True)
+        AppHelper.callAfter(lambda: self.refresh(keep_scroll=True))
 
     def _page_shortcuts(self, page, facts: dict) -> None:
         """Shortcuts: the keys for talking and dictating, the rest in More…, links to the pages the keys belong to

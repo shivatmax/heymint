@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Switches in the notch.** A new tab in the open notch has the Mac's quick switches as tiles, each showing what the
+  Mac really is now: dark mode, keep awake (right-click for 30 minutes to 5 hours), hidden files, hide the Dock, hide
+  the menu bar, desktop icons, Do Not Disturb, mute, Night Shift, screen off and lock. More to add: file extensions,
+  True Tone, Stage Manager, desktop widgets, natural scrolling, Wi-Fi and the screen saver.
+- **Settings ▸ Mac switches** picks which ones the tab shows (or none: the tab can go altogether).
+- **By voice too:** "show hidden files", "hide the Dock", "hide the desktop icons", "turn on Stage Manager"; "undo
+  that" puts it back.
+- **Keep awake ends with Mint.** It used to carry on after Mint quit, with nothing left to switch it off; and Mint no
+  longer unloads itself while it keeps the Mac awake.
+- **Quick voice commands say what really happened.** One that ran the moment you stopped speaking and failed could still be
+  confirmed as done.
+
 ## 1.3.0 (2026-12-22)
 
 - **Fewer needless lookups.** Sums, jokes and common knowledge are answered straight away.

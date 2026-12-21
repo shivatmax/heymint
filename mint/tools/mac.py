@@ -12,6 +12,7 @@
     wifi            "turn Wi-Fi off"
     show            "show the desktop", "mission control", "hide the other apps"
     settings        "open the Bluetooth settings"
+    and the quick switches of mint.tools.switches: "show hidden files", "hide the Dock", "hide the desktop icons"...
 
 Brightness uses DisplayServices (the built-in display); keep-awake is `caffeinate`;
 windows go through Rectangle when it is installed (its URL actions) and otherwise are
@@ -124,6 +125,12 @@ def keep_awake(state: str = "on", minutes: float = 0) -> str:
     return said
 
 
+def awake_left() -> float | None:
+    """Minutes keep-awake still runs; 0 = until told otherwise; None = it is off."""
+    now = _awake()
+    return float(now["minutes"]) if now["state"] == "on" else None
+
+
 def _keep_awake(state: str = "on", minutes: float = 0) -> str:
     proc = _caffeinate["proc"]
     running = proc is not None and proc.poll() is None
@@ -140,7 +147,8 @@ def _keep_awake(state: str = "on", minutes: float = 0) -> str:
         return "Keeping the Mac awake" + (f" for another {int(left // 60)} min." if _caffeinate["until"] else " until told otherwise.")
     if running:
         proc.terminate()
-    command = ["caffeinate", "-d", "-i", "-s"]
+    # -w: it ends with Mint. Without it, it outlived a Mint that quit, and nothing could switch it off any more.
+    command = ["caffeinate", "-d", "-i", "-s", "-w", str(os.getpid())]
     if minutes and float(minutes) > 0:
         command += ["-t", str(int(float(minutes) * 60))]
         _caffeinate["until"] = time.time() + float(minutes) * 60
@@ -155,6 +163,19 @@ def _keep_awake(state: str = "on", minutes: float = 0) -> str:
 # --- Focus / Do Not Disturb ---------------------------------------------------------------
 
 FOCUS_SHORTCUTS = {"on": "Mint Focus On", "off": "Mint Focus Off"}
+_focus_set: dict = {"on": None}         # what Mint last set it to, for when macOS doesn't say
+
+
+def focus_now() -> bool | None:
+    """Whether a Focus is on. macOS keeps that in a file only apps with Full Disk Access may read; without it, what
+    Mint itself last set (None = it hasn't)."""
+    import json
+    from pathlib import Path
+    try:
+        found = json.loads((Path.home() / "Library/DoNotDisturb/DB/Assertions.json").read_text())
+        return any(entry.get("storeAssertionRecords") for entry in found.get("data") or [])
+    except (OSError, ValueError, AttributeError):
+        return _focus_set["on"]
 
 
 def _shortcuts() -> set[str]:
@@ -219,6 +240,7 @@ def focus(state: str = "on") -> str:
     done = subprocess.run(["shortcuts", "run", FOCUS_SHORTCUTS[want]], capture_output=True, text=True, timeout=30)
     if done.returncode != 0:
         return f"FAILED: the shortcut '{FOCUS_SHORTCUTS[want]}' did not run: {(done.stderr or '').strip()[:200]}"
+    _focus_set["on"] = want == "on"
     from mint.tools import undo  # macOS doesn't say what it was before: the way back is the opposite
     undo.record("focus", f"Do Not Disturb {want}", {"kind": "focus", "state": "off" if want == "on" else "on"})
     return f"Do Not Disturb is {want}."
@@ -492,6 +514,11 @@ def settings(pane: str) -> str:
 PROMPT = """Volume and mute: set_volume / system_action; the other Mac switches and window layouts: mac."""
 
 
+# The controls that mint.tools.switches does (it has the rest too, for the notch's Switches tab).
+QUICK = ("hidden_files", "file_extensions", "dock", "menu_bar", "desktop_icons", "widgets", "stage_manager",
+         "true_tone", "natural_scroll", "screen_saver")
+
+
 def declarations():
     from google.genai import types
     S = types.Type.STRING
@@ -505,10 +532,12 @@ def declarations():
                      "right), music (resume/pause/next/previous in Spotify or Music), night_shift (on/off), wifi "
                      "(on/off/status), show (desktop, mission_control, launchpad, hide_others, minimize), settings "
                      "(open a System Settings page: displays, sound, wifi, bluetooth, battery, notifications, focus, "
-                     "privacy, keyboard, trackpad, general, appearance, wallpaper, network, storage...)."),
+                     "privacy, keyboard, trackpad, general, appearance, wallpaper, network, storage...); on/off/status: "
+                     "hidden_files (in Finder), file_extensions, dock and menu_bar (on = auto-hide), desktop_icons and "
+                     "widgets (off = hidden), stage_manager, true_tone, natural_scroll; screen_saver."),
         parameters=types.Schema(type=types.Type.OBJECT, properties={
             "control": types.Schema(type=S, enum=["brightness", "keep_awake", "focus", "window", "music",
-                                                  "night_shift", "wifi", "show", "settings"]),
+                                                  "night_shift", "wifi", "show", "settings", *QUICK]),
             "value": types.Schema(type=S, description="brightness: up/down/number; keep_awake/focus/night_shift/"
                                                       "wifi: on/off/status; window: the layout; music: resume/"
                                                       "pause/next/previous; show: what; settings: the page"),
@@ -540,6 +569,9 @@ def tool(args: dict) -> str:
             return show(value)
         if control == "settings":
             return settings(value)
+        if control in QUICK:
+            from mint.tools import switches
+            return switches.control(control, value)
     except Exception as error:
         log.exception("mac %s failed", control)
         return f"FAILED: {control}: {error}"

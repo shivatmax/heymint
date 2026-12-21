@@ -56,7 +56,8 @@ def test_every_page_reads_off_the_main_thread():
 BLOCKING = ("subprocess.", "shortcut_library.installed(", "user_shortcuts(", "connectors.snapshot(",
             "usage.totals(", "usage.daily(", "updater.info(", "updater.install(", "telegram.status(",
             "telegram.unpair(", "audio_devices.", "skillbook.all_skills(", "membank.blocks(", "registry.load(",
-            "catalog.settings(", "gemini_keys.status(", "active_phrases(", "voices.catalog(", "starts_at_login(")
+            "catalog.settings(", "gemini_keys.status(", "active_phrases(", "voices.catalog(", "starts_at_login(",
+            "switches.available(")
 
 
 @pytest.mark.parametrize("source", [

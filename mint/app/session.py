@@ -4368,6 +4368,7 @@ class Mint:
             # app. Let that land before clicking or typing there.
             await asyncio.sleep(0.35)
         from mint.app import instant
+        await instant.settled(name, args)
         already = instant.claim(name, args)     # done the instant the user stopped talking: not twice
         if already:
             result, image = already, None
@@ -4417,9 +4418,15 @@ class Mint:
                 args = await asyncio.to_thread(instant.resolve, name, args)
                 if instant.model_just_ran(name):
                     return
-                instant.ran(name, args, heard.strip())
+                entry, result = instant.ran(name, args, heard.strip()), "FAILED: it stopped with an error."
+                instant.started(entry)
                 self._print(f"[instant] {label}")
-                await tools.dispatch(name, args)
+                from mint.app import background
+                try:
+                    async with background.hold(background.Screen.YOU, name, args):      # not in the middle of a job's step
+                        result, _image = await tools.dispatch(name, args)
+                finally:
+                    instant.ended(entry, result)
             except Exception:
                 log.exception("instant %s failed", name)
         self.loop.create_task(later())
@@ -5126,6 +5133,12 @@ class Mint:
         from mint.screen import operator
         if operator.busy():
             return False
+        try:
+            from mint.tools import mac
+            if mac.awake_left() is not None:     # "keep awake" ends with Mint: stay until it is over
+                return False
+        except Exception:
+            pass
         # A background screen watch (wait_until_done) reports back later; a Cody
         # run finished recently can be resumed ("make it darker") only while its
         # Run is in memory.

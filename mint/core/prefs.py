@@ -83,6 +83,8 @@ DEFAULTS: dict = {
     "notch_calendar": True,     # notch mode: the week and today's events in the open notch
     "notch_battery": True,      # notch mode: battery badge, and a peek when plugged in or unplugged
     "notch_search": True,       # notch mode: Spotlight in the notch - files and apps, grids, drag out
+    "notch_switches": True,     # notch mode: the Switches tab - dark mode, keep awake, hidden files, the Dock (switches.py)
+    "switches": {},             # which switches that tab shows: {key: bool}, only what the user changed (Settings ▸ Mac switches)
     "home_tips_dismissed": [],  # notch mode: "Set up" chips (notch_tips) the user closed with their ×
     # The character system (plans/grokbot-notch-overhaul.md)
     "status_badge": True,       # a little badge on Mint's face: dots while working, red on error, green when done
@@ -101,7 +103,7 @@ DEFAULTS: dict = {
     "motion": "full",           # animation: full (bouncy, playful) / calm (gentle, fewer extras) / minimal (fades only)
     "notch_open_after": 0.5,    # notch mode: resting on the small row this long (s) opens the full notch
     "notch_close_after": 1.0,   # notch mode: an opened notch folds this long (s) after the pointer leaves it
-    "notch_open_to": "auto",    # notch mode: the tab the open notch shows first - auto / home / search / shelf / agents
+    "notch_open_to": "auto",    # notch mode: the tab the open notch shows first - auto / home / switches / search / shelf / agents
     "menubar_icon": True,       # Mint's icon in the menu bar at all (Mint Lite shows it, loaded or not); off: none anywhere
     "menubar_face": True,       # the menu bar icon is Mint's face and shows its state
     # Claude mode (notch_agents): Claude Code and Codex in the notch. quiet = only a pop-up when one asks you something
