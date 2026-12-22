@@ -229,7 +229,7 @@ def test_the_resting_notch_has_a_dot_a_mic_off_look_and_tooltips_and_no_timer():
 def _mint(**kw):
     from mint.app import session
     m = session.Mint.__new__(session.Mint)
-    for name, value in dict(asleep=True, _busy=False, _timers=set(), enroller=None, _pending_text=None, _pending_wake=None,
+    for name, value in dict(asleep=True, _busy=False, _timers=set(), _ringing=set(), enroller=None, _pending_text=None, _pending_wake=None,
                             _ear_feeding=False, ui=types.SimpleNamespace(hud=None)).items():
         setattr(m, name, kw.get(name, value))
     return m
@@ -250,6 +250,8 @@ def test_no_unload_while_a_window_is_open_or_was_just_closed(monkeypatch):
     assert m._can_unload() is False                      # closed a moment ago
     m._window_seen = time.monotonic() - session.Mint.WINDOW_GRACE - 1
     assert m._can_unload() is True                       # long enough ago
+    m._ringing.add(object())
+    assert m._can_unload() is False                      # a timer that is over is being announced
 
 
 def test_a_reload_after_an_unload_prints_no_started_banner(monkeypatch, tmp_path):
