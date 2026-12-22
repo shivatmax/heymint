@@ -176,6 +176,7 @@ def test_which_one_is_no_message_sent(mint, monkeypatch):  # noqa: F811
         done.append(args["target"])
         return ("WHICH ONE? Nothing was done yet: 2 controls match" if len(done) == 1 else "CONFIRMED: typed, sent"), None
     monkeypatch.setattr(mint, "_run_detachable", tool)
+    monkeypatch.setattr(session, "_messaging_front", lambda: True)      # whatever is in front on this Mac
 
     async def scenario():
         for i, target in enumerate(("message", "number 2", "number 2")):
