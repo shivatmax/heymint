@@ -53,9 +53,9 @@
 - **No lost words.** What you say while the connection drops is sent when it returns (or Mint says it wasn't), and Mint
   keeps listening while it reconnects. Stop and sleep drop what was still waiting to be sent. Talk that wasn't for Mint no
   longer makes it reconnect. Your own internet trouble no longer makes it switch voice models.
-- **"Cancel my 3pm meeting" cancels the meeting.** Mint took "cancel the timer" or "cancel my meeting" as "stop" and left
-  them in place. "Cancel", "cancel that" and "cancel the job" still stop everything at once. Timers can be cancelled, and
-  "how long is left on my timer?" is answered.
+- **Timers can be cancelled,** and "how long is left on my timer?" is answered. A typed "cancel the timer" or "cancel my
+  3pm meeting" is a request, no longer taken as "stop" (spoken too, when it is heard in one piece). "Cancel", "cancel
+  that" and "cancel the job" still stop everything at once.
 - **Stop in Hindi too:** "ruko", "ruk jao", "bas karo", "rehne do". The message about an outage stays silent in a call.
 - **A voice or manner you ask for lasts for that conversation,** unless you say to keep it.
 - **Better in the browser.** Another video or search on the same site opens as its own page instead of reusing the open

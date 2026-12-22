@@ -73,9 +73,15 @@ _DETERMINERS = {"the", "my", "this", "that", "our"}
 _CANCELLED = {f"{w}{s}" for w in ("meeting", "event", "appointment", "timer", "alarm", "reminder", "subscription", "membership",
                                   "trial", "lunch", "dinner", "standup") for s in ("", "s")}
 _THE_WORK = {"job", "jobs", "task", "tasks", "request", "current", "everything", "it", "and", "then", "but"}
+_A_STOP = {"bus", "train", "tram", "metro", "taxi", "first", "last", "next", "a", "the", "to"}      # "... at the bus stop"
 _NEW_CLAUSE = {"i", "i'm", "i've", "we", "we're", "because", "since", "so", "there's"}      # "cancel that I have a meeting"
 _NOT_IT = {"about", "for", "to", "with", "stop", "don't", "dont", "not", "no", "wait", "email", "mail", "message", "draft",
            "reply", "search", "order", "payment", "call"}
+# What may follow the thing. Any other word may make it the work under way: "the lunch order", "the reminder you're making".
+_AFTER_IT = {"with", "at", "on", "for", "from", "in", "to", "about", "called", "named", "of", "by", "before", "after", "if", "and",
+             "then", "that", "this", "next", "today", "tomorrow", "tonight", "morning", "afternoon", "evening", "am", "pm",
+             "instead", "too", "also", "again", "scheduled", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+             "sunday"}
 _SKIPPED = {"mint", "hey", "please", "okay", "ok", "now"}
 
 
@@ -96,7 +102,9 @@ def _cancels_something(rest: list[str]) -> bool:
         return bool(rest) and rest[-1] in {"the", "my", "our"}
     for i, word in enumerate(named[:5]):
         if word in _CANCELLED:
-            return named[i + 1:i + 2] not in (["invite"], ["invites"], ["email"], ["mail"], ["message"], ["search"])
+            if named[i + 1:i + 2] and named[i + 1] in _CANCELLED:        # ("the lunch meeting")
+                continue
+            return not named[i + 1:] or named[i + 1] in _AFTER_IT
         if word in _THE_WORK | _NOT_IT or word.endswith("ing"):      # "cancel the email about lunch", "cancel sending the ..."
             return False
     return False
@@ -133,7 +141,8 @@ def is_stop(text: str, phrases: list[str] | None = None) -> bool:
     words, ends = _clauses(text)
     if not words:
         return False
-    # "Cancel my 3 pm meeting" is a request; a stop word said after it still stops, however long the sentence is by then.
+    # "Cancel my 3 pm meeting" is a request; a stop word said after it still stops, however long the sentence is by then:
+    # one that begins a clause, follows "no" or "wait", or ends it all. Not "... the reminder to stop smoking".
     asked = next((i for i, word in enumerate(words[:5]) if word == "cancel" and _cancels_something(
         words[i + 1:min(e for e in ends if e > i)])), len(words))
     for phrase in phrases or DEFAULT_WORDS:
@@ -155,6 +164,8 @@ def is_stop(text: str, phrases: list[str] | None = None) -> bool:
             if target[0] == "cancel" and _cancels_something(words[i + n:min(e for e in ends if e >= i + n)]):
                 continue
             # A command: the whole utterance is short, or it leads with the phrase.
-            if len(words) <= 5 or i == 0 or i > asked:
+            if len(words) <= 5 or i == 0 or i > asked and (
+                    i in ends or words[i - 1] in {"no", "wait", "actually", "oh"} or
+                    (i + n == len(words) and words[i - 1] not in _A_STOP)):
                 return True
     return False

@@ -1137,7 +1137,8 @@ def unwrap(name: str, args: dict | None) -> tuple[str, dict, str]:
             return name, args, _bad_json(inner, _schema_dict(known[inner]))
     required = list(getattr(known[inner].parameters, "required", None) or [])
     missing = [r for r in required if inner_args.get(r) in (None, "")]
-    if missing:
+    if missing or (len(inner_args) == 1 and
+                   not set(inner_args) <= set(getattr(known[inner].parameters, "properties", None) or {})):
         inner_args = _unnest(inner_args, required) or inner_args
         missing = [r for r in required if inner_args.get(r) in (None, "")]
     if missing:

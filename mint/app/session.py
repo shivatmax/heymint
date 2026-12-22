@@ -444,6 +444,7 @@ class Mint:
         # --- captions ---------------------------------------------------------
         self._heard = ""       # what the user said this turn
         self._said = ""        # what Mint said this turn
+        self._talked_over = False       # a request was typed while Mint was answering the one before
         self._turn_open = False
 
         self._timers: dict[asyncio.Task, tuple[str, float, float]] = {}      # running timer -> (name, its end, length)
@@ -2455,6 +2456,7 @@ class Mint:
             live.typed(asked or text)       # the user's own words decide what they asked (not a file name)
         except ImportError:
             pass
+        self._talked_over = bool(self._turn_open and self._said.strip())
         self._turn_open = True
         self._suppress_turn = False
         self._reset_verdict()
@@ -2895,9 +2897,12 @@ class Mint:
                     # The model said it is on it ("I'll start that research") and ended its turn: a tool call
                     # should follow. Watch that one does (_promise_watch).
                     self.loop.create_task(self._promise_watch(request, time.monotonic(), self._stop_epoch))
-                self._check_empty_done(finished_said)
+                # (22 Dec, live: "your tea timer is set" was corrected, as the next request had been typed meanwhile)
+                earlier, self._talked_over = self._talked_over, False
+                if not earlier:
+                    self._check_empty_done(finished_said)
                 self._check_false_done(finished_said)
-                if "IN_PROGRESS" not in str(getattr(server, "interaction_status", "") or ""):
+                if not earlier and "IN_PROGRESS" not in str(getattr(server, "interaction_status", "") or ""):
                     # (what it said before a request that came mid-turn was about the one before: "Sent it to Alex.
                     # Should I email Sam too?" - "yes" leaves that send as real as it was)
                     self._check_unbacked(finished_said[getattr(self, "_yes_to", 0):])
@@ -4662,30 +4667,39 @@ class Mint:
         task = asyncio.create_task(ring())
         self._timers[task] = (name, time.monotonic() + seconds, seconds)
         task.add_done_callback(lambda done: self._timers.pop(done, None))
-        return (f"Timer set: {name}, {_duration(seconds)}. (It can be stopped: set_timer cancel=true label=\"{name}\". "
+        which = name if label.strip() else _duration(seconds)
+        return (f"Timer set: {name}, {_duration(seconds)}. (It can be stopped: set_timer cancel=true label=\"{which}\". "
                 "get_status says how long is left.)")
 
     def _timers_left(self) -> str:
         now = time.monotonic()
-        return ", ".join(f"{name} ({_duration(max(1.0, round(ends - now)))} left)"
-                         for name, ends, _ in sorted(self._timers.values(), key=lambda t: t[1]))
+        return ", ".join(f"{name} ({_duration(length)}, {_duration(max(1.0, round(ends - now)))} left)"
+                         for name, ends, length in sorted(self._timers.values(), key=lambda t: t[1]))
 
     def _cancel_timer(self, label: str) -> str:
         """Stop the timer the label names (by its name or its length); the only one when it names none; every one for
         "all"."""
         def words(text: str) -> set[str]:
-            return {w.rstrip("s") for w in re.findall(r"[^\W_]+", text.lower())} - {"timer", "the", "my", "that", "thi"}
+            return {w.rstrip("s") for w in re.split(r"[\s_,.;:!?()'\"\u2019-]+", text.lower())} - \
+                {"", "timer", "the", "my", "that", "thi", "one"}
         if not self._timers:
             return "NOT DONE: no timer is running."
+        which = "Ask which one, or cancel label='all'."
         wanted = words(label)
-        if not wanted and len(self._timers) > 1:
-            return f"NOT DONE: several timers are running: {self._timers_left()}. Ask which one, or cancel label='all'."
-        known = {task: (words(name), words(_duration(length))) for task, (name, _, length) in self._timers.items()}
-        stop = list(known) if not wanted or wanted == {"all"} else \
-            [t for t, (name, length) in known.items() if wanted in (name, length)] or \
-            [t for t, (name, length) in known.items() if wanted <= name | length]
-        if not stop:
-            return f"NOT DONE: no timer by that name. Running: {self._timers_left()}."
+        if wanted == {"all"} or (not wanted and len(self._timers) == 1):
+            stop = list(self._timers)
+        elif not wanted:
+            return f"NOT DONE: several timers are running: {self._timers_left()}. {which}"
+        else:
+            seconds, rest = _length_in(label)
+            stop = [t for t, (name, _, _) in self._timers.items() if words(name) == wanted] or \
+                [t for t, (name, _, length) in self._timers.items()
+                 if seconds and abs(length - seconds) < 1 and words(rest) <= words(name)] or \
+                [t for t, (name, _, _) in self._timers.items() if wanted <= words(name)]
+            if not stop:
+                return f"NOT DONE: no timer by that name. Running: {self._timers_left()}."
+            if len(stop) > 1:
+                return f"NOT DONE: more than one timer fits that. Running: {self._timers_left()}. {which}"
         names = [self._timers.pop(task)[0] for task in stop]
         for task in stop:
             task.cancel()
@@ -5426,6 +5440,16 @@ def _duration(seconds: float) -> str:
     if minutes < 90:
         return f"{minutes:g} minutes".replace(".0 ", " ")
     return f"{minutes / 60:.1f} hours"
+
+
+_LENGTH = re.compile(r"(\d+(?:\.\d+)?|\ban?\b|\bone\b)[\s-]*(h|hours?|hrs?|m|minutes?|mins?|s|seconds?|secs?)\b", re.I)
+
+
+def _length_in(text: str) -> tuple[float, str]:
+    """The length a text names ("the 1 hour 30 min timer"), in seconds (0 when none), and the rest of the text."""
+    total = sum((float(n) if n[0].isdigit() else 1.0) * {"h": 3600, "m": 60, "s": 1}[unit[0].lower()]
+                for n, unit in _LENGTH.findall(text))
+    return total, _LENGTH.sub(" ", text)
 
 
 def _seconds(value) -> float:

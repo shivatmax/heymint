@@ -1070,6 +1070,46 @@ def test_a_timer_is_picked_by_its_exact_name_or_its_length_and_not_once_it_rings
     _run(mint, s)
 
 
+def test_two_timers_that_fit_are_asked_about_and_lengths_are_understood(mint):
+    async def s():
+        async def cancel(label):
+            return (await mint._run_one("set_timer", {"cancel": True, "label": label}))[0]
+        for minutes, label in ((5, "tea"), (5, "laundry"), (1, ""), (60, ""), (90, "roast"), (3, "\u091a\u093e\u092f")):
+            await mint._run_one("set_timer", {"minutes": minutes, "label": label})
+        assert (await cancel("5 minute timer")).startswith("NOT DONE: more than one") and len(mint._timers) == 6
+        assert "tea (5 minutes, " in mint._timers_left()
+        assert (await cancel("\u091a\u0942\u092f")).startswith("NOT DONE: no timer")           # (another word, not this one)
+        assert (await cancel("\u091a\u093e\u092f")).startswith("Timer cancelled")
+        assert await cancel("5 min laundry") == "Timer cancelled: laundry."
+        assert await cancel("the 1 minute timer") == "Timer cancelled: timer."
+        assert await cancel("one hour") == "Timer cancelled: timer."
+        assert await cancel("1 hour 30 min") == "Timer cancelled: roast."
+        assert await cancel("the 5 minute one") == "Timer cancelled: tea."
+    _run(mint, s)
+
+
+def test_a_wrapped_timer_call_is_unwrapped():
+    from mint.tools import diet
+    assert diet.unwrap("use_tool", {"name": "set_timer", "args": {"args": {"minutes": 5}}})[1] == {"minutes": 5}
+    assert diet.unwrap("use_tool", {"name": "set_timer", "args": {"cancel": True}})[1] == {"cancel": True}
+
+
+def test_an_answer_talked_over_by_a_typed_request_is_not_judged_by_it(mint, monkeypatch):
+    checked = []
+    monkeypatch.setattr(mint, "_check_unbacked", checked.append)
+    monkeypatch.setattr(mint, "_check_empty_done", lambda said: None)
+
+    async def s():
+        mint._turn_open, mint._said = True, "Your tea timer is set."
+        await mint.inject_text("Set a 10 minute timer")
+        await mint._handle(_msg(server_content=_content(turn_complete=True)))
+        assert checked == []                                  # that answer was about the tea
+        mint._turn_open, mint._said = True, "Set!"
+        await mint._handle(_msg(server_content=_content(turn_complete=True)))
+        assert checked == ["Set!"]                            # this one is the new request's
+    _run(mint, s)
+
+
 def test_timers_are_cancelled_by_name_and_listed(mint, monkeypatch):
     from mint.app import session
     monkeypatch.setattr(session.skills, "get_status", lambda: "It is noon.")
@@ -1084,9 +1124,9 @@ def test_timers_are_cancelled_by_name_and_listed(mint, monkeypatch):
             sent.append(text)
         monkeypatch.setattr(mint, "session", NS(send_realtime_input=send))
         await mint.inject_text("Cancel that timer")
-        assert "eggs (2 minutes left)" in sent[-1] and "cancel=true" in sent[-1]
+        assert "eggs (2 minutes, 2 minutes left)" in sent[-1] and "cancel=true" in sent[-1]
         both = (await mint._run_one("get_status", {}))[0]
-        assert "Timers running: eggs (2 minutes left), tea (10 minutes left)" in both
+        assert "Timers running: eggs (2 minutes, 2 minutes left), tea (10 minutes, 10 minutes left)" in both
         assert (await mint._run_one("set_timer", {"cancel": True}))[0].startswith("NOT DONE: several")
         assert (await mint._run_one("set_timer", {"cancel": True, "label": "pasta"}))[0].startswith("NOT DONE: no timer by")
         running = list(mint._timers)
