@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **"Check for updates" really checks.** Mint could answer "I'm up to date" without looking; it now has to look first.
 - **Switches in the notch.** A new tab in the open notch has the Mac's quick switches as tiles, each showing what the
   Mac really is now: dark mode, keep awake (right-click for 30 minutes to 5 hours), hidden files, hide the Dock, hide
   the menu bar, desktop icons, Do Not Disturb, mute, Night Shift, screen off and lock. More to add: file extensions,
