@@ -15,6 +15,8 @@ from __future__ import annotations
 import re
 import threading
 import time
+from collections import OrderedDict
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 MAX_AGE = 900.0            # seconds a note stays "recent"
 NAMES = 25                 # file names kept from a listing
@@ -25,6 +27,8 @@ _state: dict = {"listing": None, "opened": None, "result": None, "groups": None,
 def reset() -> None:
     with _lock:
         _state.update(listing=None, opened=None, result=None, groups=None, followup_at=None)
+        _shown.clear()
+        _searched_at[0] = -1e9
 
 
 def _fresh(entry, max_age: float = MAX_AGE):
@@ -43,6 +47,74 @@ def note_listing(where: str, names: list[str], title: str = "", total: int | Non
 def note_opened(path: str) -> None:
     with _lock:
         _state["opened"] = {"path": path, "at": time.monotonic()}
+
+
+_URL = re.compile(r"https?://(?:[^\s\"'<>()\]}|]|\([^\s\"'<>()]*\))+", re.I)      # with whole (brackets) in it
+_ERROR = re.compile(r"^(?:HTTP [45]\d\d\b|The page answered HTTP [45]|FAILED|Could ?n[o']t"
+                    r"|STILL RUNNING|ALREADY RUNNING|NOT RUN)", re.M)        # ...or no answer yet
+_TRACKING = re.compile(r"^(?:utm_\w+|authuser|fbclid|gclid|si|feature|ref|ref_src)$", re.I)
+_READS = {"read_url", "fetch_url"}
+_SEARCHES = _READS | {"web_search", "web_answer"}
+_shown: OrderedDict[str, None] = OrderedDict()     # address_key of the addresses seen in tool answers, newest last
+_searched_at = [-1e9]
+MAX_SHOWN = 500
+
+
+def address_key(url: str) -> str:
+    """The page an address names: host, path, the query without tracking, an app's #/ route. '' when it is no address."""
+    text = str(url or "").strip().rstrip(".,;:!?*`")
+    try:
+        parts = urlsplit(text if "://" in text else "https://" + text)
+        host = (parts.hostname or "").removeprefix("www.")
+        query = sorted((k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not _TRACKING.match(k))
+    except ValueError:
+        return ""
+    if not host:
+        return ""
+    route = "#" + parts.fragment if parts.fragment.startswith(("/", "!")) else ""
+    return host + parts.path.rstrip("/").lower() + ("?" + urlencode(query) if query else "") + route
+
+
+def _strings(value) -> list[str]:
+    """Every text in a call's arguments, however deep."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, (list, tuple)):
+        return [text for item in value for text in _strings(item)]
+    return [value] if isinstance(value, str) else []
+
+
+def note_urls(text: str, tool: str = "", args: dict | None = None) -> None:
+    """Addresses a tool really showed (a search, a page, the open tabs, a skill): page_check trusts these. An address
+    in the call itself proves nothing when it comes back ("Now on ...", "HTTP 404 for ...", "Started: open ..."): it
+    counts only when its page was read."""
+    text = str(text)
+    found = [key for key in map(address_key, _URL.findall(text)) if key]
+    asked = {address_key(v) for v in (args or {}).values() if isinstance(v, str) and "." in v and " " not in v.strip()}
+    written = asked | {address_key(url) for value in _strings(args or {}) for url in _URL.findall(value)}
+    failed = bool(_ERROR.search(text[:600]))
+    keys = [key for key in found if key not in written]
+    if tool in _READS and not failed:
+        keys += sorted(asked - {""})
+    with _lock:
+        if tool in _SEARCHES and not failed:
+            _searched_at[0] = time.monotonic()
+        for key in keys:
+            _shown.pop(key, None)
+            _shown[key] = None
+        while len(_shown) > MAX_SHOWN:
+            _shown.popitem(last=False)
+
+
+def was_shown(url: str) -> bool:
+    with _lock:
+        return address_key(url) in _shown
+
+
+def searched(within: float) -> bool:
+    """Did a tool look something up on the web in the last `within` seconds?"""
+    with _lock:
+        return time.monotonic() - _searched_at[0] < within
 
 
 def note_result(tool: str, text: str) -> None:

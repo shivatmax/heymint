@@ -328,8 +328,26 @@ def _delegate():
             except Exception:
                 log.exception("data view navigation")
 
+        def panelWillClose_(self, note):
+            _let_go(note.object())
+
     _nav = MintViewNav.alloc().init()
     return _nav
+
+
+def _let_go(panel) -> None:
+    """Closed: the web view goes too. Kept, it left WebKit's display clock running, ~100 wake-ups a second for as long
+    as Mint ran (22 Dec 2026). "Show it again" builds a new one."""
+    global _panel, _web
+    if panel is not _panel:
+        return
+    web, _panel, _web = _web, None, None
+    from Foundation import NSNotificationCenter
+    NSNotificationCenter.defaultCenter().removeObserver_name_object_(_delegate(), None, panel)
+    if web is not None:
+        web.stopLoading()
+        web.setNavigationDelegate_(None)
+        panel.setContentView_(None)
 
 
 def _present(view: dict) -> None:
@@ -345,8 +363,9 @@ def _present(view: dict) -> None:
         NSWindowStyleMaskMiniaturizable,
         NSWindowStyleMaskResizable,
         NSWindowStyleMaskTitled,
+        NSWindowWillCloseNotification,
     )
-    from Foundation import NSMakeRect
+    from Foundation import NSMakeRect, NSNotificationCenter
     WKWebView, WKWebViewConfiguration = _webkit()
     if _panel is None:
         frame = NSScreen.mainScreen().visibleFrame()
@@ -372,6 +391,8 @@ def _present(view: dict) -> None:
         _web.setAutoresizingMask_(18)              # width + height
         _web.setNavigationDelegate_(_delegate())
         _panel.setContentView_(_web)
+        NSNotificationCenter.defaultCenter().addObserver_selector_name_object_(
+            _delegate(), "panelWillClose:", NSWindowWillCloseNotification, _panel)
     _panel.setTitle_(view["title"])
     _web.loadHTMLString_baseURL_(render(view), None)
     _panel.makeKeyAndOrderFront_(None)

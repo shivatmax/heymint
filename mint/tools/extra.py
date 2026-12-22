@@ -1220,6 +1220,7 @@ async def _wrapped(core, name: str, args: dict):
     if prior is not None:
         result = await asyncio.to_thread(_give_front_back, prior, result)
     recent.note_result(name, result)
+    recent.note_urls(result, name, args)
 
     if name == "type_text" and result.startswith("FAILED") and "no text field" in result:
         # A menu, popover or dialog is in front (ChatGPT's project picker, in

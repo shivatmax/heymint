@@ -226,6 +226,12 @@ are. If the results cannot be summed up, Mint says it could not confirm the answ
 One `browser` tool gives full control of Chrome, Safari, Brave, Arc or Edge, including
 logged-in pages that `read_url` cannot see.
 
+**Made-up addresses.** `open_url`, `open_chrome`, `browser new_tab` and `browser go` open an address you said, one a
+search or page showed, a site's front page or a search straight away. One the model wrote from memory is checked first
+(`mint/tools/page_check.py`). When you asked for the latest or newest and the address names one item (`phone-15`), Mint
+has to search first. When the site says the page doesn't exist (404), it isn't opened the first time; a page behind your
+sign-in looks the same from outside, so the same address opens on a second try.
+
 **Which browser.** `open_url` and `browser new_tab` pick the browser themselves
 (`mint/tools/browser_choice.py`), first match wins:
 

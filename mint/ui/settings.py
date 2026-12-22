@@ -4667,6 +4667,10 @@ class SettingsWindow:
     def _closed(self) -> None:
         cancel_recording()
         self.window = None
+        self._handlers.clear()              # they hold the closed page's controls
+        self._ended_handlers.clear()
+        self._scroll = self._sidebar_items = self._search_field = self._advanced_control = None
+        self._query = ""
         self._free_wanted, self._free_waiting, self._typed_at = [], False, -1e9     # a reopened window starts clean
         from mint.ui import settings_sheets
         sheet = settings_sheets.current()

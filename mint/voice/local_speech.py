@@ -684,6 +684,10 @@ class _Worker:
         import subprocess
         import sys
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p), PYTHONUNBUFFERED="1")
+        # The engine keeps the model wired for the graphics chip with a thread that looks 200 times a second while the
+        # helper waits. Without it: 163 wake-ups a second -> under 1, and the same 40 ms for a 4 s clip (the first one
+        # after a pause ~100 ms instead of ~70; 22 Dec 2026).
+        env.setdefault("GGML_METAL_NO_RESIDENCY", "1")
         self.proc = subprocess.Popen([sys.executable, "-m", __name__, "--worker"], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
         self.model_id = ""

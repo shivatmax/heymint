@@ -3891,6 +3891,11 @@ _NAMES_PAGE = {"click", "fill", "select", "new_tab", "switch", "close_tab", "bac
 
 
 def browser(args: dict) -> str:
+    if str(args.get("action") or "").lower() in {"new_tab", "go"} and str(args.get("target") or "").strip():
+        from mint.tools import page_check
+        doubt = page_check.doubt(_url(str(args["target"])))
+        if doubt:
+            return doubt                    # Mint's own words, not the page's
     result = _browser(args)
     if str(args.get("action") or "").lower() not in _NAMES_PAGE:
         return result

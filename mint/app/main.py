@@ -920,9 +920,11 @@ def main() -> int:
                 "local.mint.debug", None, NSOperationQueue.mainQueue(), debug))
 
     observers: list = []
+    from mint.core import pools
+    pools.install_thread_pools()            # before the session's threads start
 
     def worker():
-        loop = asyncio.new_event_loop()
+        loop = pools.new_event_loop()       # it looks at windows and apps all day: what that leaves is freed each pass
         asyncio.set_event_loop(loop)
         try:
             loop.run_until_complete(mint.run())

@@ -15,6 +15,16 @@
   moving scene for each big feature, the crew, a comparison with Skydive, Freefall and Boring Notch with its sources,
   and Download and Star always at the top. It says plainly that Mint is free with a free Gemini API key. It works on
   phones, in the dark, with Reduce Motion and without scripts. The docs are unchanged.
+- **Mint stays light all day.** Every Settings window you had closed, and other leftovers, stayed in memory for as long as
+  Mint ran (seen at 460 MB after five hours). They are freed now.
+- **Less battery.** The on-Mac speech engine looked for work about 160 times a second while it waited, and a closed "show it
+  on screen" window kept the display clock running. Both rest now.
+- **Fewer made-up web pages.** Asked for "the page of the newest model", Mint could open an address it had made up, and say
+  it was the right one. When you want the latest or newest and the address names one item (`phone-15`), it now looks on the
+  web first. An address it wrote from memory isn't opened the first time when the site says there is no such page (a page
+  behind your sign-in looks the same from outside, so a second try opens it).
+- **Quicker start on some requests:** up to a second less before Mint picks its tools.
+- **No question about a note that isn't there.** Mint looks for the note before it asks if it may delete, move or change it.
 
 ## 1.5.0 (2026-12-22)
 
