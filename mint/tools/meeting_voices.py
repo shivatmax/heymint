@@ -192,6 +192,7 @@ def _embed_audio(samples):
     replace it). The model is the voice lock's own session: loaded on first use and let go afterwards unless the
     voice lock is on (then the gate may be using it)."""
     from mint.voice import voicelock
+    voicelock.ensure_model()            # meeting work, in the background: may wait for the one-time download
     return voicelock.lock.embed(samples)
 
 

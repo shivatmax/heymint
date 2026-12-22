@@ -86,6 +86,7 @@ def mint(monkeypatch):
     monkeypatch.setattr(telegram, "on_event", lambda *a, **k: None)
     monkeypatch.setattr(session, "_warm_claude", lambda: None)
     monkeypatch.setattr(local_speech, "ready", lambda *a: False)
+    monkeypatch.setattr(local_speech, "warm", lambda *a: None)
     m = session.Mint(text_mode=True)
     m.ui = MagicMock()
     m.session = _Live()

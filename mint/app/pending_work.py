@@ -183,14 +183,14 @@ def _undone(said: str, request: str, ordered: bool = False) -> str:
     """A note for the model when it says it did something and no successful call shows it, else "". Reports about
     earlier work (the user asked "did you...?"), Mint's own messages and called-off requests are left alone.
     `ordered`: the request is a yes to what Mint offered."""
-    from mint.app import autopilot
+    from mint.app import autopilot, seeing
     kind = claimed(said)
     if not kind:
         return ""
     if not request or request.startswith(("(", "[")) or _ASKING.match(request) or _CALLED_OFF.match(request):
         return ""
     if (_LOOKING.match(request) and not _LOOK_THEN_DO.search(request) and not claimed(said, deeds_only=True)
-            and autopilot.looked()):
+            and (autopilot.looked() or seeing.seen_lately())):
         return ""
     commands = {m[1].lower() for m in _COMMAND.finditer(request)}
     order = ordered or bool(commands)

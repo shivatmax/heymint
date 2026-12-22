@@ -1125,9 +1125,12 @@ class _Embedder:
         self.wav = V._open_wav(Path(wav))
         self.frames = self.wav.getnframes()
         self.was_loaded = V._model_loaded()
+        self.broken = False                               # no model to be had: not asked for again for every line
 
     def __call__(self, row):
         V = self.V
+        if self.broken:
+            return None
         a, b = max(0, int(float(row["s"]) * V.RATE)), min(self.frames, int(float(row["e"]) * V.RATE))
         if b - a < V.RATE * MIN_PIECE:
             return None
@@ -1137,8 +1140,10 @@ class _Embedder:
             return None
         try:
             return V._embed_audio(audio)
-        except Exception:
+        except Exception as error:
             log.info("voiceprint", exc_info=True)
+            from mint.core import extras
+            self.broken = isinstance(error, extras.Unavailable)
             return None
 
     def close(self) -> None:
@@ -1150,11 +1155,10 @@ class _Embedder:
 
 class _RoomEmbedder(_Embedder):
     """`_Embedder` for an in-person meeting: it gives up when the model cannot load, or after three pieces in a row fail
-    (one bad piece is just that piece), so a broken model is not tried on every line. A call's `_Embedder` is unchanged."""
+    (one bad piece is just that piece), so a broken model is not tried on every line."""
 
     def __init__(self, wav) -> None:
         super().__init__(wav)
-        self.broken = False
         self.failed = 0                                   # failures in a row
 
     def __call__(self, row):
@@ -1174,8 +1178,9 @@ class _RoomEmbedder(_Embedder):
             return vector
         except Exception as error:
             log.info("voiceprint", exc_info=True)
+            from mint.core import extras
             self.failed += 1
-            if isinstance(error, (ImportError, FileNotFoundError)) or self.failed >= 3:
+            if isinstance(error, (ImportError, FileNotFoundError, extras.Unavailable)) or self.failed >= 3:
                 self.broken = True
             return None
 

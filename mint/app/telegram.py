@@ -2815,7 +2815,7 @@ def send_guard(name: str, args: dict, request: str) -> str:
         target = str(args.get("target") or args.get("name") or args.get("text") or "").strip().lower()
         if not target or _SENDISH.search(target):
             why = f"a blind click in {front} could press Send"
-    elif name in ("click_text", "ui_act") and _messaging(front):
+    elif name in ("click_text", "ui_act") and action != "show" and _messaging(front):
         target = str(args.get("text") or args.get("target") or args.get("name") or "").strip().lower()
         if target in ("send", "send message", "reply", "post"):
             why = f"clicking {target} in {front} sends a message"

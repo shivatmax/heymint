@@ -19,7 +19,8 @@ from mint.core import config
 
 SAY_NOTIFICATION = "local.mint.say"
 # Settings the voice session only reads when it connects: its voice and words, and which tools it has.
-RECONNECT_KEYS = ("voice_name", "speaking_style", "reply_language", "personality", "operator_enabled")
+RECONNECT_KEYS = ("voice_name", "speaking_style", "reply_language", "personality", "operator_enabled",
+                  "see_while_talking")
 LOG_DIR = Path.home() / "Library" / "Logs" / "Mint"
 
 
@@ -547,6 +548,17 @@ def main() -> int:
     if not args.text:
         threading.Thread(target=meetings_upkeep, name="meetings-upkeep", daemon=True).start()
 
+    def fetch_addons() -> None:
+        """What this user relies on but the app doesn't carry (the voice lock's model, the Claude add-on): got
+        quietly after an update or on a new Mac. Nothing runs when all of it is there."""
+        time.sleep(10)
+        try:
+            from mint.core import extras
+            extras.fetch_in_background(*extras.needed())
+        except Exception:
+            logging.getLogger("mint.core.extras").exception("fetching add-ons")
+    threading.Thread(target=fetch_addons, name="fetch-addons", daemon=True).start()
+
     from mint.tools import fastinput
     if not args.text and not fastinput.has_accessibility():
         print("Note: no Accessibility permission yet, so clicking, typing, scrolling and key presses in\n"
@@ -723,6 +735,8 @@ def main() -> int:
             return
         if not prefs.get("mic"):
             prefs.set("mic", True)              # enrolment needs the microphone
+        from mint.core import extras
+        extras.fetch_in_background(extras.VOICE_MODEL)      # ready by the time the sentences are read
         # Record through the microphone this voiceprint will be checked on: echo cancellation (on speakers) for the
         # usual one, the plain mic for the low-power one - a voiceprint checked through the other mic turned the
         # user away (7-8 Oct).

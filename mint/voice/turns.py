@@ -4,6 +4,7 @@
 
     ReplyCut   a reply the user cut off stays cut off until the model's turn ends
     Endpoint   the user finished speaking (only used without a voice lock, whose gate says so itself)
+    ShortWords the sound of a short utterance, for the commands read on this Mac
     Backlog    what was said while the connection was being made again, a few seconds of it
     loud       a held clip with no quiet in it that is plainly not silence
 """
@@ -80,7 +81,7 @@ class Endpoint:
     WINDOW = 1.5        # the noise floor: the quietest frame of the last one or two of these
 
     def __init__(self) -> None:
-        self.speaking = False
+        self.speaking = self.loud = False
         self._voiced = self._quiet = self._peak = self._age = 0.0
         self._low = self._last_low = None
 
@@ -92,7 +93,8 @@ class Endpoint:
         if self._age >= self.WINDOW:
             self._last_low, self._low, self._age = self._low, None, 0.0
         threshold = max(self.LEAST, floor * 2.5) if self._last_low is not None else self.LEAST
-        if level > threshold:
+        self.loud = level > threshold
+        if self.loud:
             self._quiet = 0.0
             self._voiced += seconds
             self._peak = max(self._peak, level)
@@ -111,6 +113,62 @@ class Endpoint:
         self.speaking = False
         self._voiced = self._peak = 0.0
         return "end" if spoke else ""
+
+
+class ShortWords:
+    """The sound of a short utterance, kept until a moment after its last word: long enough for a command ("next tab"),
+    never for a whole request. session._quick_check reads it on this Mac."""
+
+    QUIET = 0.35        # seconds of quiet after the last word
+    LONGEST = 4.0       # seconds of speech: more than this is not a command
+    LEAST = 0.25
+    LEAD = 0.3          # kept from before the first loud frame: a word's soft beginning
+
+    def __init__(self) -> None:
+        self.utterance = 0               # goes up with each one, so a late answer knows it is late
+        self._frames: deque = deque()
+        self._size = 0
+        self._voiced = self._quiet = 0.0
+        self.speaking = self._long = False
+
+    def reset(self) -> None:
+        self._frames.clear()
+        self._size, self._voiced, self._quiet = 0, 0.0, 0.0
+        self.speaking = self._long = False
+
+    def skip(self) -> None:
+        """The rest of what is being said now is not a command: its beginning was not heard ("don't" of "don't stop")."""
+        self.reset()
+        self.speaking = self._long = True
+
+    def feed(self, pcm: bytes, loud: bool) -> bytes:
+        """One frame. The whole utterance, once, when it has just ended; b"" otherwise."""
+        seconds = len(pcm) / RATE_BYTES
+        if not self.speaking and not loud:
+            self._voiced = 0.0
+        if loud:
+            self._voiced += seconds
+            self._quiet = 0.0
+            if not self.speaking:
+                self.speaking = True
+                self.utterance += 1
+        elif self.speaking:
+            self._quiet += seconds
+        if not self._long:
+            self._frames.append(pcm)
+            self._size += len(pcm)
+        if not self.speaking:
+            while self._size > self.LEAD * RATE_BYTES and len(self._frames) > 1:
+                self._size -= len(self._frames.popleft())
+            return b""
+        if self._size > (self.LEAD + self.LONGEST + self.QUIET) * RATE_BYTES:
+            self._frames.clear()
+            self._size, self._long = 0, True
+        if self._quiet < self.QUIET:
+            return b""
+        whole = b"" if self._long or self._voiced < self.LEAST else b"".join(self._frames)
+        self.reset()
+        return whole
 
 
 class Backlog:

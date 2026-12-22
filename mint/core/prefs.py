@@ -175,6 +175,8 @@ DEFAULTS: dict = {
     "screen_memory": False,
     # screen requests done once are kept and replayed without a model (mint/screen/repeat.py)
     "operator_repeat": False,
+    # the screen operator runs a reply's steps one by one while the model is still writing it
+    "operator_stream": True,
     "screen_memory_skip": "",
     "screen_memory_paused_until": 0,
     "screen_memory_days": 14,
@@ -207,6 +209,12 @@ DEFAULTS: dict = {
     "meeting_speaker_timeline_apps": False,  # PREVIEW: the same for the Zoom, Teams and Webex apps (needs Accessibility)
     # Simple commands ("volume 30", "next song") run the moment you stop talking (instant.py).
     "instant_commands": True,
+    # ... read on this Mac by the speech model used for dictation, sooner than Gemini's transcript has them. None =
+    # when that model is downloaded and the Mac has 16 GB of memory or more; True = with less too; False = never.
+    "quick_commands": None,
+    # A picture of the window in front goes to Gemini as you begin to speak, so questions about the screen are answered
+    # sooner (seeing.py). Off until switched on.
+    "see_while_talking": False,
     # Voice lock: only the enrolled voice reaches Gemini (needs "Train my voice").
     "voice_lock": True,
     # Follow-ups are checked by Jev: said to Mint, or to someone else?

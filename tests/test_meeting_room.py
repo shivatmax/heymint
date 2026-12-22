@@ -561,7 +561,7 @@ def test_a_calls_embedder_is_the_one_of_the_last_release(monkeypatch):
     embedder, tries = _embedder(monkeypatch, [RuntimeError("bad")], sp._Embedder)
     assert [embedder(r) for r in ROWS6] == [None] * 6
     assert len(tries) == 6                                       # as before: every piece is tried
-    assert not hasattr(embedder, "broken")
+    assert not embedder.broken
 
 
 def test_with_the_preview_off_nothing_runs_and_nothing_changes(tmp_path, monkeypatch):

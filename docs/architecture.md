@@ -286,6 +286,25 @@ for a plain Return in a search box or the address bar (only the first action of 
 again before typing), and "reply" for a button or the Mail menu command that only opens a draft. The
 table of cases is in `tests/test_browser_jobs.py`.
 
+## Steps run while the reply is written
+
+A `steps` reply is run as it streams (`operator._Live`, fed by `claude_plan._Session.ask(on_text=...)` from a session
+started with `--include-partial-messages`; prefs `operator_stream` turns it off). Only Claude: the ChatGPT CLI, the
+screen-model providers and both Gemini brains either give no partial text or one action per reply.
+
+- **Before the first step** the reply must be the object itself and have said `"action": "steps"` and `"risky": false`
+  before `"steps"` (`_StepReader`); `SYSTEM` asks for that order. Anything else runs when the reply is complete.
+- **Whole-turn holds** (`_may_stream`): guided runs, another app's job, kept steps, an approved step (a yes is to
+  exactly one batch), two recent bad steps, a step being repeated, an unseen background click still pending.
+- **Each step** gets the batch's checks just before it runs: Stop, a change from the user, the batch rules, the
+  name/number check, app rules, risk words and the reviewer, then `act` with its fresh look and password rule. The
+  first one that can't simply run ends the early running.
+- **A step needing the user's yes:** the steps before it have run; it and the rest are asked about as one batch, and
+  the model is told what ran (`Run.carry`).
+- **Nothing runs twice:** the whole reply must start with exactly the steps that ran (`_Live.whole`). A reply that
+  breaks off, changes or isn't valid runs nothing more, is not asked for again, and the model is told which steps ran.
+  A new path that runs a step must keep this.
+
 ## Who looks at the screen
 
 `operator._brains()` orders the models that decide screen steps. With prefs `screen_model` empty (the default): the
@@ -457,6 +476,19 @@ its words are kept out of what Mint's voice model reads (`operator.status()`, th
 - AppleScript cannot run shell commands; the shell tool is off unless `MINT_ALLOW_SHELL=1`.
 - "Stop" (`mint.app.control`) cancels queued clicks and keys immediately.
 
+## Numbers, pointing and the picture on a question
+
+- `screen/numbers.py`: when controls tie on their name, `ground.act` tags them (`ui/tags.py` on the overlay of
+  `ui/effects.py`, which captures leave out) and keeps each element with its row's words. `number 2` is found again in
+  a fresh reading (same reference and row, else the only one alike) and never guessed. The session replaces the number
+  with the control's own name before any guard reads the target (`numbers.named`). A thread watches for Stop, scroll,
+  window and time only while tags are up.
+- `screen/where.py` (`ui_act action=show`): window, scrolled-off controls, menu bar (read closed), remembered pop-ups,
+  then `screen/pointer.py`.
+- `screen/ask_picture.py`: `operator._park` crops the picture the run already holds. No crop without a complete
+  reading of the window, with other apps in the picture, or with a secure field in it. It lives in the parked entry
+  and goes with it. The guard has no picture, so it only outlines.
+
 ## Which job the user means
 
 The voice model often picks the wrong tool for a follow-up (a second `background_task` for "make it five instead", three
@@ -485,6 +517,34 @@ changed; if neither, the tool answers "WHICH job". `background_task("stop task-3
   noise, then 0.7 s of quiet), and only counts once words were transcribed. It starts the same stall watch and resend.
   Both watches are dropped when silence is the right answer (not for Mint, half a sentence, only a "hmm", Stop).
 
+- **Short commands are heard twice.** `turns.ShortWords` keeps the sound of the utterance under way; 0.35 s after its
+  last word the dictation model reads it on this Mac (`Mint._quick_check`, ~0.05 s) and "stop" or an instant command
+  (`instant.match`) runs at once. Gemini's transcript has the same words about a second later and finds them done
+  (`_ears_had`); the model's own call is answered "already done" (`instant.claim`). Anything else is left to the model.
+  Not while Mint speaks, not for a voice the lock turned away, never Google Meet. The pref `quick_commands` is
+  automatic: only with the model downloaded and 16 GB of memory, since the model (~190 MB) is loaded on waking and given
+  back after five idle minutes.
+- **The end of a turn stays at 700 ms of quiet.** Less gained nothing (`bench/turn_end_probe.py`: 1.15 s to the first
+  sound at 700, 350 and with the audio closed by hand) and cut sentences with a pause in them in two.
+- **See my screen while I talk** (`mint.app.seeing`, pref `see_while_talking`, off): one picture of the window in front as
+  the user begins to speak. `screen_memory.may_not_see` decides what is never shown; the model takes the newest picture
+  for the screen now, so when the window may not be shown after another was, it gets a picture saying so.
+
+## What is fetched when needed
+
+The app leaves out what many people never use; `mint/core/extras.py` gets it into
+`~/Library/Application Support/Hey Mint`, which app updates keep.
+
+| Add-on | Fetched when | Where | Checked by |
+|---|---|---|---|
+| Video downloads (yt-dlp, Deno, ffmpeg) | the first video download | `extras/py3.12/video` | pip |
+| Claude library (`anthropic`) | there is an `ANTHROPIC_API_KEY` | `extras/py3.12/claude` | a pinned wheel's sha256 |
+| Voice lock model (`campplus.onnx`) | a voice is trained, or learned in meetings | `models/` | size and sha256 |
+
+The last two are also fetched quietly after start when this Mac already relies on them, with retries while offline.
+Until the voice lock model is there the lock fails closed: every score is 0, a "Hey Mint" is refused (during a
+call too), and hold to talk still works. Training waits for the download and saves nothing if it can't be had.
+
 ## Data on your Mac
 
 The installed app runs from `~/Library/Application Support/Mint`: keys (`.env`, mode 600),
@@ -496,7 +556,10 @@ the repository.
 ## Tool calls and the Live server
 
 While a tool call is pending, any realtime input to the Live session (text, audio) is read by the server as the
-user talking over it and cancels the call (`tool_call_cancellation`). `Mint._send_note` therefore holds Mint's own
+user talking over it and cancels the call (`tool_call_cancellation`). Slow lookups are therefore declared
+`NON_BLOCKING` (`session.TALK_OVER`): the model goes on listening and answering while one runs. If it repeats the call
+meanwhile, the repeat gets the first one's result (`Mint._while_running`); a different call after new words moves the
+first to the background, so it doesn't wait. Everything that acts on the screen stays blocking. `Mint._send_note` therefore holds Mint's own
 notes (nudges, corrections, carry-on) until the call has its answer, and the "reading ..." line is only shown, not
 sent. A cancelled call goes on in the background (`background.detach`). `background.duplicate_of` and
 `Mint._duplicate_call` make a repeated call join the running or just-answered one (reads in `background.FUZZY` match

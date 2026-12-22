@@ -653,10 +653,12 @@ Desktop icons (a neat grid; keep=true also keeps them sorted); nothing moves bet
 - steps {steps: [{action...}, ...]} - up to 8 simple actions in a row (click, type, key, scroll, wait, menu,
   verify) when you're sure of each, e.g. click a field, type, press Return, verify. It stops at the first one that
   fails or verifies no. Element ids all refer to the latest list. For example:
-  {"thought": "The search box is empty", "plan_step": 2, "action": "steps", "steps": [{"action": "click", "element": 4, "label": "Search"},
+  {"thought": "The search box is empty", "plan_step": 2, "action": "steps", "risky": false, "steps": [{"action": "click", "element": 4, "label": "Search"},
   {"action": "type", "text": "invoices", "enter": true}, {"action": "verify", "text": "invoices"}]}
   When the last step is a verify whose yes means the whole job is done and nothing is left to report from the screen,
   add "then_done": "<the done answer>" to the steps: a yes then finishes at once.
+  Write "steps" last, after "risky" and any "then_done", with "risky": false when none of them needs it: your steps
+  then start while you are still writing them.
 - done {answer: "<what you did / found, one or two plain sentences for the user>"}
 - fail {reason: "<why it can't be done>"}
 - ask {question: "<the one thing only the user can decide or provide>"}
@@ -734,8 +736,43 @@ def _decision(text: str) -> dict | None:
                 found = {k: v for k, v in data.items() if not str(k).startswith("_")}   # internal fields are ours
             start = text.find("{", start + max(1, length))
         except ValueError:
+            batch, inside = _cut_off(text, start)
+            if inside:                       # what follows are its steps, none of them the answer by itself
+                return batch
             start = text.find("{", start + 1)
     return found
+
+
+_STEPS_KEY = re.compile(r'"steps"\s*:\s*\[')
+
+
+def _cut_off(text: str, start: int) -> tuple[dict | None, bool]:
+    """A "steps" reply that ends in the middle of a step: (the batch with the steps that are whole, True), or
+    (None, False) when it is not one. Without its "risky" it counts as risky: the user is asked."""
+    key = _STEPS_KEY.search(text, start)
+    if not key:
+        return None, False
+    try:
+        head = json.loads(text[start:key.start()].rstrip().rstrip(",") + "}")
+    except ValueError:
+        return None, False
+    if str(head.get("action") or "").strip().lower() != "steps":
+        return None, False
+    steps, at = [], key.end()
+    while True:
+        while at < len(text) and text[at] in " \t\r\n,":
+            at += 1
+        if at >= len(text):
+            break                            # it ends between two steps
+        try:
+            step, at = json.JSONDecoder().raw_decode(text, at)
+        except ValueError:
+            break                            # ... or inside one
+        if isinstance(step, dict):
+            steps.append(step)
+    # (not its "then_done": that is said of all of the steps)
+    head = {k: v for k, v in head.items() if not str(k).startswith("_") and k != "then_done"}
+    return ({**head, "steps": steps, "risky": head.get("risky", True), "_cut": True} if steps else None), True
 
 
 def _from_the_user(brain) -> str:
@@ -752,6 +789,7 @@ def _from_the_user(brain) -> str:
 
 class ClaudeBrain:
     name = "claude"
+    streams = True                            # decide(on_step=...) gets the reply while it is written
 
     def __init__(self, goal: str, which: str | None = None) -> None:
         self.goal, self.which = goal, which
@@ -762,11 +800,12 @@ class ClaudeBrain:
 
     def _open(self) -> None:
         from mint.agents import claude_plan
-        self.session = claude_plan.seeing_session(SYSTEM, self.which)
+        early = {"partial": True} if _streaming() else {}
+        self.session = claude_plan.seeing_session(SYSTEM, self.which, **early)
         self.model = self.session.model
         self.turns = 0
 
-    def decide(self, shot: Shot, note: str) -> dict:
+    def decide(self, shot: Shot, note: str, on_step=None) -> dict:
         from mint.agents import claude_plan
         if self.session is None or self.turns >= RESTART or not self.session.alive():
             if self.session is not None:
@@ -787,11 +826,14 @@ class ClaudeBrain:
                    {"type": "text", "text": text}]
         self.turns += 1
         try:
-            reply = self.session.ask(content, 90)
+            reply = self.session.ask(content, 90, on_text=on_step) if on_step else self.session.ask(content, 90)
         except claude_plan.ClaudeError:
             self.session = None
             raise
         action = _decision(reply)
+        if on_step is not None and on_step.ran and action is None:
+            # Steps of it have run: asking "say it again" would bring them back. The loop tells it what ran.
+            action = {"action": "invalid", "reason": "the reply was not one whole JSON object"}
         if action is None:
             reply = self.session.ask('That had no action. Reply with exactly one JSON object with an "action" '
                                      "field (see the list).", 60)
@@ -1253,13 +1295,13 @@ def _show_step(a: dict, shot: Shot, thought: str) -> str:
         if kind == "goto":
             return f"SHOWN as words only: open {str(a.get('url') or '')[:200]} in a new tab."
         if kind in ("type", "key", "menu"):
-            if fx.highlight_focused(seconds=GUIDE_WAIT, label=instruction, always=True) is False:
+            if fx.highlight_focused(seconds=GUIDE_WAIT, label=instruction, always=True, waits=True) is False:
                 return f"SHOWN as words only (no field to point at): {instruction}."
             return f"SHOWN to the user: {instruction}."
         x, y, label = _point(shot, a)
         element = _element_of(shot, a, sx=x, sy=y)
         box = (element or {}).get("box") or (x - 18, y - 12, 36, 24)
-        if fx.highlight(box[0], box[1], box[2], box[3], seconds=GUIDE_WAIT, label=instruction, always=True) is False:
+        if fx.highlight(*box, seconds=GUIDE_WAIT, label=instruction, always=True, waits=True) is False:
             return f"SHOWN as words only (nothing to point at): {instruction}."
         return f"SHOWN to the user: {instruction} ({label or 'there'})."
     except Exception as error:
@@ -1852,6 +1894,32 @@ def _steps_problem(a: dict) -> str:
     return ""
 
 
+def _do_step(sub: dict, shot: Shot, run: "Run", n: int) -> str:
+    """The n-th action of a batch, on the batch's picture. ValueError: refused, nothing done."""
+    on = shot
+    if n > 1 and str(sub.get("action") or "").lower() == "verify":
+        try:                                  # the steps before it changed the app: look again, for it only
+            time.sleep(SETTLE)
+            on = capture(pid=shot.pid)
+            read_elements(on, about=run.goal)
+        except Exception:
+            log.debug("look again for verify", exc_info=True)
+            on = shot
+    return act(sub, on)
+
+
+_STEP_ENDS = ("NOT", "STOPPED", "CHECKED: no", "CHECKED: unsure")     # a result that ends the batch
+
+
+def _joined(said: list[str]) -> str:
+    """A batch's numbered results as one."""
+    from mint.screen import hands
+    text = " | ".join(said)
+    text = text.replace(f"; {hands.FROM_BEHIND}", "", max(0, text.count(hands.FROM_BEHIND) - 1))     # said once
+    return ("NOT ALL DONE: " + text) if any(x.startswith(("NOT", "STOPPED")) for x in
+                                            (r.split(": ", 1)[1] if ": " in r else r for r in said)) else text
+
+
 def _act_steps(a: dict, shot: Shot, run: "Run", generation: int) -> str:
     """Several simple actions in a row, on the same picture's elements; stops at the first one that fails (or a
     verify that says no). -> each one's result, numbered."""
@@ -1861,32 +1929,295 @@ def _act_steps(a: dict, shot: Shot, run: "Run", generation: int) -> str:
             said.append(f"{n}. STOPPED by the user")
             break
         sub = {k: v for k, v in sub.items() if not str(k).startswith("_") or k == "_field"}
-        on = shot
-        if n > 1 and str(sub.get("action") or "").lower() == "verify":
-            try:                                  # the steps before it changed the app: look again, for it only
-                time.sleep(SETTLE)
-                on = capture(pid=shot.pid)
-                read_elements(on, about=run.goal)
-            except Exception:
-                log.debug("look again for verify", exc_info=True)
-                on = shot
         try:
-            result = act(sub, on)
+            result = _do_step(sub, shot, run, n)
         except ValueError as problem:
             result = f"NOT DONE: {problem}"
         said.append(f"{n}. {sub.get('action')}: {result}")
         if n == len(a["steps"]) and str(sub.get("action") or "").lower() == "verify":
             run.checked_last = result.startswith("CHECKED: yes")      # (from the check itself, not the joined text)
-        if result.startswith(("NOT", "STOPPED", "CHECKED: no", "CHECKED: unsure")):
+        if result.startswith(_STEP_ENDS):
             if n < len(a["steps"]):
                 said.append(f"(stopped there; {len(a['steps']) - n} not done)")
             break
         time.sleep(0.25)
+    return _joined(said)
+
+
+# --- steps run while the model is still writing them ---------------------------------------------------------------
+
+class _StepReader:
+    """A reply as it is written -> each action of its "steps" as soon as its JSON object is complete.
+
+    Only for a reply that is the object itself (no words before it) and that has said "action": "steps" and
+    "risky": false before "steps": what decides the whole batch is then known before the first step. Anything else
+    reads as nothing, and the whole reply is acted on as ever."""
+
+    def __init__(self) -> None:
+        self.text, self.at, self.state = "", 0, "start"         # start | key | value | steps | end
+        self.head: dict = {}
+        self.key = ""
+
+    def _skip(self, chars: str = " \t\r\n") -> str:
+        while self.at < len(self.text) and self.text[self.at] in chars:
+            self.at += 1
+        return self.text[self.at:self.at + 1]
+
+    def _value(self):
+        """The JSON value here -> (value, where it ends), or None while it is incomplete."""
+        try:
+            return json.JSONDecoder().raw_decode(self.text, self.at)
+        except ValueError:
+            return None
+
+    def feed(self, piece: str) -> list[dict]:
+        self.text += piece
+        out: list[dict] = []
+        while self.state != "end":
+            if self.state == "start":
+                rest = self.text.lstrip()
+                if rest.startswith("```"):                      # a fence, then the object
+                    if "\n" not in rest:
+                        break
+                    rest = rest.split("\n", 1)[1].lstrip()
+                if not rest:
+                    break
+                if not rest.startswith("{"):
+                    self.state = "end" if not "```".startswith(rest) else "start"
+                    break
+                self.at, self.state = len(self.text) - len(rest) + 1, "key"
+            elif self.state == "key":
+                if not (next_ := self._skip(" \t\r\n,")):
+                    break
+                if next_ != '"':
+                    self.state = "end"
+                    break
+                if not (found := self._value()):
+                    break
+                key, end = found
+                colon = end
+                while colon < len(self.text) and self.text[colon] in " \t\r\n":
+                    colon += 1
+                if colon >= len(self.text):
+                    break
+                if self.text[colon] != ":" or key in self.head:
+                    self.state = "end"
+                    break
+                self.key, self.at, self.state = key, colon + 1, "value"
+            elif self.state == "value":
+                if not (next_ := self._skip()):
+                    break
+                if self.key == "steps":
+                    known = str(self.head.get("action") or "").lower() == "steps" and self.head.get("risky") is False
+                    self.state = "steps" if known and next_ == "[" else "end"
+                    self.at += 1
+                    continue
+                if not (found := self._value()):
+                    break
+                value, end = found
+                after = self.text[end:].lstrip()[:1]
+                if not after:                                   # "12" may be the start of "125"
+                    break
+                if after not in ",}":
+                    self.state = "end"
+                    break
+                self.head[self.key], self.at, self.state = value, end, "key"
+            else:                                               # inside "steps"
+                if not (next_ := self._skip(" \t\r\n,")):
+                    break
+                if next_ != "{":
+                    self.state = "end"
+                    break
+                if not (found := self._value()):
+                    break
+                step, self.at = found
+                out.append(step)
+        return out
+
+
+def _bare(step) -> dict:
+    """A step without the fields that are Mint's own."""
+    return {k: v for k, v in step.items() if not str(k).startswith("_")} if isinstance(step, dict) else {}
+
+
+class _Live:
+    """One reply's steps, run as they arrive (brain.decide(on_step=this)). Every step gets the checks a batch gets,
+    just before it runs. The first one that can't simply run - it needs the user's OK, it is wrong, the user said
+    something, it failed - ends the early running: nothing after it is run from the stream, and `finish` deals with
+    the rest once the whole reply is there."""
+
+    def __init__(self, run: "Run", shot: Shot, generation: int) -> None:
+        self.run, self.shot, self.generation = run, shot, generation
+        self.reader = _StepReader()
+        self.raw: list[dict] = []        # the steps run, as the model wrote them
+        self.ran: list[dict] = []        # ... and as checked and done
+        self.said: list[str] = []
+        self.waits: set = set()          # the words the next step needs the user's OK for
+        self.halt = ""                   # why no more runs early: ok | problem | changed | failed | stopped | over | error
+        self.problem = ""
+        self.unknown = False             # a step broke: nobody knows how far it got
+        self.spent = 0.0                 # s acting
+        self.began: float | None = None
+        self.front_before = None
+        self.turn = None
+        self.broke = False               # the reply broke off after steps had run
+
+    def __call__(self, piece: str | None) -> None:
+        if self.halt:
+            return
+        try:
+            if piece is None:            # the reply started over: what it says now is judged when it is whole
+                self.halt = "over"
+                return
+            for step in self.reader.feed(piece):
+                self.run.doing = " ".join(str(self.reader.head.get("thought") or "").split())[:200] or "steps"
+                if not self.take(_bare(step), len(self.ran) + 1):
+                    break
+        except Exception:
+            log.warning("running a step early", exc_info=True)
+            self.halt = "error"          # (nothing more of this reply runs)
+
+    def take(self, sub: dict, n: int) -> bool:
+        """Check the n-th step and do it. -> False: it was not done, or it ended the batch."""
+        run, shot = self.run, self.shot
+        raw = dict(sub)
+        if _stopped(run, self.generation):
+            self.halt = "stopped"
+            return False
+        if run.inbox or run.app_inbox:
+            self.halt = "changed"
+            return False
+        self.problem = _steps_problem({"steps": self.ran + [sub]}) or _by_name(sub, shot)
+        if self.problem:
+            self.halt = "problem"
+            return False
+        one = {"action": "steps", "steps": [sub], "thought": self.reader.head.get("thought")}
+        try:
+            words = _step_words(one, shot, run, first=n == 1)
+        except _NotAllowed:
+            words = {f"work in {shot.app}"}      # said properly once the reply is whole
+        if words:
+            self.waits, self.halt = words, "ok"
+            return False
+        if self.turn is None:                    # one actor at a time, from the first step to the last
+            turn = _my_turn("steps")
+            turn.__enter__()
+            self.turn = turn
+        if _stopped(run, self.generation):       # said while it waited for its turn
+            self.halt = "stopped"
+            return False
+        if self.began is None:
+            from mint.screen import hands
+            self.began, self.front_before, run.checked_last = time.monotonic(), hands.front_pid(), False
+        kind, noted = str(sub.get("action") or ""), _note_words(sub, shot)
+        _note_step(run, noted, "begun")
+        clock = time.monotonic()
+        try:
+            result = _do_step(sub, shot, run, n)
+        except ValueError as problem:
+            result = f"NOT DONE: {problem}"
+        except Exception as error:
+            log.exception("operator action failed")
+            result, self.unknown = f"NOT DONE: {type(error).__name__}: {error}", True
+        self.raw.append(raw)             # first: from here on it has run, whatever else goes wrong
+        self.ran.append(sub)
+        self.said.append(f"{n}. {kind}: {result}")
+        _note_step(run, noted, "failed" if result.startswith("NOT") else "done")
+        ends = result.startswith(_STEP_ENDS)
+        if ends:
+            self.halt = "failed"
+        else:
+            time.sleep(0.25)
+        self.spent += time.monotonic() - clock
+        return not ends
+
+    def whole(self, a: dict) -> bool:
+        """Is `a` the batch whose first steps ran?"""
+        steps = a.get("steps")
+        return str(a.get("action") or "").lower() == "steps" and isinstance(steps, list) and not a.get("_cut") \
+            and [_bare(s) for s in steps[:len(self.raw)]] == self.raw
+
+    def finish(self, a: dict) -> tuple[dict, str, list, set]:
+        """The whole reply is here. -> (what was decided, its result, the steps left that need the user's OK, the
+        words for that)."""
+        if self.halt == "error" and not self.broke:
+            a = self.cut("something went wrong while running them; nothing else in it was done")
+        if self.broke:
+            return a, _joined(self.said), [], set()
+        if not self.whole(a):
+            a = self.cut("the reply changed or wasn't whole after these had run; nothing else in it was done")
+            return a, _joined(self.said), [], set()
+        steps = a["steps"]
+        total = len(steps)
+        if a.get("risky") and self.halt in ("", "over") and len(self.ran) < total:
+            self.waits, self.halt = {"risky"}, "ok"
+        if self.halt == "over":
+            self.halt = ""
+        clock, spent = time.monotonic(), self.spent
+        while not self.halt and len(self.ran) < total:            # what the stream didn't bring early
+            sub = steps[len(self.ran)]
+            if not self.take(_bare(sub), len(self.ran) + 1):
+                break
+        self.spent = spent + time.monotonic() - clock
+        a = dict(a, steps=self.ran + steps[len(self.ran):])
+        left, rest = total - len(self.ran), []
+        if self.halt == "stopped":
+            self.said.append(f"{len(self.ran) + 1}. STOPPED by the user")
+        elif self.halt == "problem":
+            self.said.append(f"{len(self.ran) + 1}. NOT DONE: {self.problem}")
+            left -= 1
+        elif self.halt == "changed":
+            self.said.append(f"{len(self.ran) + 1}. NOT DONE: the user added something first")
+            left -= 1
+        elif self.halt == "ok":
+            rest = [_bare(s) for s in steps[len(self.ran):]]
+            self.said.append(f"{len(self.ran) + 1}. NOT DONE: needs the user's OK first")
+            left -= 1
+        if self.halt and left > 0:
+            self.said.append(f"(stopped there; {left} not done)")
+        if not self.halt and str(self.ran[-1].get("action") or "").lower() == "verify":
+            self.run.checked_last = self.said[-1].split(": ", 1)[1].startswith("CHECKED: yes")
+        if self.halt:
+            a.pop("then_done", None)
+        return a, _joined(self.said), rest, self.waits
+
+    def cut(self, why: str) -> dict:
+        """The reply broke off, or turned into something else, after these steps had run."""
+        self.broke = True
+        self.halt = self.halt or "over"
+        self.said.append(f"{len(self.ran) + 1}. NOT DONE: {why}")
+        return {"action": "steps", "thought": str(self.reader.head.get("thought") or ""), "steps": list(self.ran)}
+
+    def told(self) -> str:
+        """For the next turn after a pause: exactly what ran of that reply."""
+        return (f"Of your last steps these ran, don't do them again: {' | '.join(self.said[:len(self.ran)])}. "
+                "The rest did not run.")
+
+    def close(self) -> None:
+        turn, self.turn = self.turn, None
+        if turn is not None:
+            turn.__exit__(None, None, None)
+
+
+def _streaming() -> bool:
+    try:
+        from mint.core import prefs
+        return prefs.get("operator_stream") is not False
+    except Exception:
+        return False
+
+
+def _may_stream(brain, run: "Run", shot: Shot, note: str, recent: list, errors: int) -> bool:
+    """May this turn's steps run while they are being written? Not when something is known only for a whole reply:
+    a guided or another app's job, kept or approved steps (a yes is to exactly one batch), or a step that may be
+    repeating itself (the stuck rules and the unseen-click rule need the whole step before anything runs)."""
     from mint.screen import hands
-    text = " | ".join(said)
-    text = text.replace(f"; {hands.FROM_BEHIND}", "", max(0, text.count(hands.FROM_BEHIND) - 1))     # said once
-    return ("NOT ALL DONE: " + text) if any(x.startswith(("NOT", "STOPPED")) for x in
-                                            (r.split(": ", 1)[1] if ": " in r else r for r in said)) else text
+    if not getattr(brain, "streams", False) or not _streaming() or run.guide or run.source or run.trail \
+            or run.approved_step is not None or errors >= 4 or sum(bad for _s, bad in recent[-6:]) >= 2:
+        return False
+    if any(r in str(note) for r in ("do it once more", "nothing visible changed")):
+        return False
+    return shot.pid not in getattr(hands, "_unseen_at", {})
 
 
 # --- a run -----------------------------------------------------------------------------------------------------
@@ -1943,6 +2274,7 @@ class Run:
     app_changes: list = field(default_factory=list)
     did: list = field(default_factory=list)     # its steps that changed something, earlier tries' too (no typed text)
     restart: str = ""                           # what was done before a restart cut it off (part of `before`)
+    carry: str = ""                             # told with the next turn after a pause (steps that had run)
     next: str = ""                              # a failure of the loop's own: what the user can do about it
     key: str = field(default_factory=lambda: uuid.uuid4().hex)     # its one entry in the undo journal
 
@@ -2237,13 +2569,13 @@ def _acts_in(a: dict, shot: Shot) -> tuple[str, str]:
     return str(shot.app or ""), _bundle(shot.pid)
 
 
-def _step_words(a: dict, shot: Shot, run: "Run") -> set[str]:
+def _step_words(a: dict, shot: Shot, run: "Run", first: bool = True) -> set[str]:
     """Everything a step needs the user's OK for: the per-app rule always (a "never" app raises _NotAllowed even
     for a step the user would approve), the risky words, and - when no word already pauses it - the reviewer."""
     words = set(_app_rule(run, shot))
     if run.source:
         words |= outside.needs_ok(a, shot.app, shot.title, run.apps_ok, lambda step: _acts_in(step, shot))
-    risky = _risk_words(a, shot)
+    risky = _risk_words(a, shot, first)
     if str(a.get("action") or "").lower() == "goto":
         from mint.screen import browser_page
         risky |= browser_page.url_risk(_address(a), _users_words(run))
@@ -2299,16 +2631,16 @@ def _opens_draft(a: dict, shot: Shot) -> bool:
     return browser_page.focused_field(shot.pid)[0] not in ("", "text")
 
 
-def _risk_words(a: dict, shot: Shot) -> set[str]:
+def _risk_words(a: dict, shot: Shot, first: bool = True) -> set[str]:
     if str(a.get("action") or "").lower() == "steps":
         words: set[str] = set()
         for n, sub in enumerate(a.get("steps") or []):
             if isinstance(sub, dict):              # later in a batch the cursor may be anywhere: ask as ever
-                words |= _risk_words_one(sub, shot, first=not n)
+                words |= _risk_words_one(sub, shot, first=first and not n)
         if a.get("risky") and not words:
             words.add("risky")
         return words
-    return _risk_words_one(a, shot)
+    return _risk_words_one(a, shot, first)
 
 
 def _risk_words_one(a: dict, shot: Shot, first: bool = True) -> set[str]:
@@ -2414,6 +2746,9 @@ def _ask_words(a: dict, shot: Shot, thought: str = "") -> str:
     """What the user is asked to approve: the real button, menu command, keys and typed text, and the app - the
     model's own account of it comes after, never instead (a page could talk it into calling a Send "a preview").
     Typed text and addresses are whole: a card that can't show them all has no Yes (ui/island.py)."""
+    from mint.screen import ask_picture
+    ask_picture.note(a, shot)                 # _park makes the card's picture of it
+
     def one(step: dict) -> str:
         kind = str(step.get("action") or "").lower()
         if kind in ("click", "drag"):
@@ -2514,8 +2849,42 @@ def _park(run: Run, brain, why: str) -> None:
                             "is dropped. Tell the user.)")
         del _parked_before[:-(PARKED_MAX - 1)]
     _parked.clear()
-    _parked.update(run=run, brain=brain, at=time.time(), why=why, away=_away_time())
+    from mint.screen import ask_picture
+    picture = ask_picture.claim()            # always claimed, so no shot is left held
+    if why != "risk" or run.on_end is not None or run.source:
+        picture = None
+    _parked.update(run=run, brain=brain, at=time.time(), why=why, away=_away_time(), picture=picture)
     nudge.poke()                             # the "Needs you" card
+    if picture is not None:
+        ask_picture.outline(picture.box, picture.pid, picture.ref, lambda: _asked_first(run))
+
+
+_cards_closed: set = set()          # questions whose card the user closed: {(id(run), at)}; still to be answered
+
+
+def _on_card() -> dict | None:
+    """The question the card shows: the newest whose card was not closed."""
+    return next((a for a in asking() if (id(a["run"]), a["at"]) not in _cards_closed), None)
+
+
+def _asked_first(run: Run) -> bool:
+    ask = _on_card()
+    return ask is not None and ask["run"] is run
+
+
+def card_closed(question_id: tuple) -> None:
+    """The user closed that question's card: its control is outlined no more, the next card's is."""
+    open_ = {(id(a["run"]), a["at"]) for a in asking()}
+    _cards_closed.intersection_update(open_)
+    if question_id not in open_:
+        return
+    _cards_closed.add(question_id)
+    ask = _on_card()
+    if ask is not None and ask.get("picture") is not None:
+        from mint.screen import ask_picture
+        picture, run = ask["picture"], ask["run"]
+        threading.Thread(target=ask_picture.outline, daemon=True, name="ask-outline-next", args=(
+            picture.box, picture.pid, picture.ref, lambda: _asked_first(run))).start()
 
 
 def _dismiss(run: Run) -> None:
@@ -2612,7 +2981,9 @@ def _loop(run: Run, brain=None) -> None:
     run.brain_name = run.brain_name or brain.name
     fallbacks = [] if getattr(brain, "keeps_pictures", False) else \
         [f for f in _brains() if getattr(f, "name", None) != brain.name]
-    note, before, previous = "", None, None
+    note, before, previous = run.carry, None, None
+    run.carry = ""
+    live = None
     recent: list[tuple[str, bool]] = []          # (signature, changed nothing or failed) of the last steps
     errors_in_a_row = 0
     desktop_next = False
@@ -2671,9 +3042,17 @@ def _loop(run: Run, brain=None) -> None:
             clock = time.monotonic()
             a = None
             while a is None:
+                live = _Live(run, shot, generation) \
+                    if _may_stream(brain, run, shot, note, recent, errors_in_a_row) else None
                 try:
-                    a = brain.decide(shot, note)
+                    a = brain.decide(shot, note, on_step=live) if live else brain.decide(shot, note)
                 except Exception as error:                   # this brain can't: the next one carries on
+                    if live and live.ran:                    # part of it is done: that is this turn's step
+                        log.info("operator: the reply broke off after %d step(s): %s", len(live.ran), error)
+                        a = live.cut("the reply broke off there; nothing else in it was done")
+                        break
+                    if live:
+                        live.close()
                     if not fallbacks:
                         raise
                     log.info("operator: %s failed (%s); %s instead", brain.name, error, fallbacks[0].name)
@@ -2691,151 +3070,171 @@ def _loop(run: Run, brain=None) -> None:
                     if hasattr(brain, "history"):
                         brain.history = history       # told what was already done
                     run.brain_name = f"{brain.name} (after {run.brain_name} failed)"
-            took["think"] = time.monotonic() - clock
+            took["think"] = time.monotonic() - clock - (live.spent if live else 0.0)
+            done_early = bool(live and live.ran)
+            held = set(live.waits) if live and not done_early else set()
+            if live and not done_early:
+                live.close()
             kind = str(a.get("action") or "").lower()
             thought = " ".join(str(a.get("thought") or "").split())[:200]
             _take_plan(run, a)
-            if kind != "done" and _stopped(run, generation):     # said while it was deciding: no question, no step
+            if not done_early and kind != "done" and _stopped(run, generation):     # said while it was deciding: no question, no step
                 run.state, run.answer = "stopped", _stopped_words(run)
                 return
             if run.folder is not None:
                 _save_step(run, shot, a)
-            if kind in ("done", "ask"):
+            if kind in ("done", "ask") and not done_early:
                 _timed(n, took)
-            waiting = run.yes_at is not None and run.changed_things == run.yes_at       # a yes, and then nothing
-            idle = waiting or (_MAKES.search(run.goal) and not (run.steps or run.did or run.called_off))
-            if kind == "done" and idle and not (run.asked_to_check or run.guide):
-                # "It is already there" after one look: text typed earlier but never saved looks just like it (22 Dec).
-                run.asked_to_check = True
-                if run.refused:
-                    note = ("NOT DONE YET: you did nothing. Read their last answer again. If it was a no, say done with "
-                            "what you did NOT do; only if it asked for something else, do that.")
-                else:
-                    note = (f"NOT DONE YET: you did nothing{' since their yes' if waiting else ''}. "
-                            "If it is really there already, check that with verify {text}; if not, do it.")
-                brain.record(f"{n}. {thought} -> done -> {note}")
-                previous = None
-                continue
-            if kind == "done" and run.unchecked and not run.asked_to_check:
-                # It changed something and never checked it: once, before "done", it looks (a reminder typed but
-                # never saved was reported done - bench, 10 Dec).
-                run.asked_to_check = True
-                note = ("NOT DONE YET: before saying done, check the result is really there with verify {text} "
-                        "(or say why it can't be checked).")
-                brain.record(f"{n}. {thought} -> done -> {note}")
-                previous = None                       # nothing was acted this turn: no "screen did not change" hint
-                continue
-            if kind == "done":
-                with _lock:                    # what the user adds from here on is a request of its own (change())
-                    more = bool(run.inbox or run.app_inbox)
-                    if not more:
-                        run.state, run.answer = "done", str(a.get("answer") or "Done.")
-                if more:                       # said while it was deciding it was finished: not finished
-                    note, previous = "NOT DONE YET: the user added something.", None
-                    continue
-                if run.unsure and "confirm" not in run.answer.lower():
-                    run.answer += " (I couldn't confirm it was saved - please have a look.)"
-                _remember_run(run)
-                return
-            if kind == "fail":
-                _timed(n, took)
-                run.state = "failed"
-                run.answer = str(a.get("reason") or "I couldn't do that.")
-                return
-            if kind == "ask":
-                run.state, run.answer = "needs_user", str(a.get("question") or "I need you to decide something.")
-                run.parked = "ask"
-                return
-            if run.guide and kind in _GUIDED:
-                # Guided: nothing is done for the user - Mint shows the step, they do it, and the next picture shows.
-                if kind == "steps":
-                    a = next((sub for sub in a.get("steps") or [] if isinstance(sub, dict)), a)
-                run.doing = thought or kind
+            rest: list = []
+            if done_early:
+                # Its first steps ran while it was being written: the rest of the batch now, then as any batch.
+                acted_at, front_before, unknown = live.began, live.front_before, live.unknown
                 try:
-                    result = _show_step(a, shot, thought) + " " + _wait_for_user(run, generation)
+                    a, result, rest, need = live.finish(a)
                 finally:
-                    _clear_guide()                     # the box goes with its step (or a stop)
-                line = f"{n}. {thought} -> shown ({kind}) -> {result}"
-                run.steps.append(line)
-                brain.record(line)
-                _trace(run, f"step {n}", {"action": f"guide {kind}"}, line)
-                note, previous, before = result, None, shot.image
-                last_thought = thought
-                continue
-            if kind == "steps":
-                problem = _steps_problem(a)
-                if problem:
+                    live.close()
+                kind, words = "steps", set()
+                thought = " ".join(str(a.get("thought") or "").split())[:200]
+                run.doing = thought or kind
+                signature = last_acting = _signature(a, shot)
+                again = len([s for s, _bad in recent[-REPEATS:] if s == signature]) == REPEATS
+                noted = _note_words({"action": "steps", "steps": live.ran}, shot)
+                clock = time.monotonic() - live.spent
+            else:
+                waiting = run.yes_at is not None and run.changed_things == run.yes_at       # a yes, and then nothing
+                idle = waiting or (_MAKES.search(run.goal) and not (run.steps or run.did or run.called_off))
+                if kind == "done" and idle and not (run.asked_to_check or run.guide):
+                    # "It is already there" after one look: text typed earlier but never saved looks just like it (22 Dec).
+                    run.asked_to_check = True
+                    if run.refused:
+                        note = ("NOT DONE YET: you did nothing. Read their last answer again. If it was a no, say done with "
+                                "what you did NOT do; only if it asked for something else, do that.")
+                    else:
+                        note = (f"NOT DONE YET: you did nothing{' since their yes' if waiting else ''}. "
+                                "If it is really there already, check that with verify {text}; if not, do it.")
+                    brain.record(f"{n}. {thought} -> done -> {note}")
+                    previous = None
+                    continue
+                if kind == "done" and run.unchecked and not run.asked_to_check:
+                    # It changed something and never checked it: once, before "done", it looks (a reminder typed but
+                    # never saved was reported done - bench, 10 Dec).
+                    run.asked_to_check = True
+                    note = ("NOT DONE YET: before saying done, check the result is really there with verify {text} "
+                            "(or say why it can't be checked).")
+                    brain.record(f"{n}. {thought} -> done -> {note}")
+                    previous = None                       # nothing was acted this turn: no "screen did not change" hint
+                    continue
+                if kind == "done":
+                    with _lock:                    # what the user adds from here on is a request of its own (change())
+                        more = bool(run.inbox or run.app_inbox)
+                        if not more:
+                            run.state, run.answer = "done", str(a.get("answer") or "Done.")
+                    if more:                       # said while it was deciding it was finished: not finished
+                        note, previous = "NOT DONE YET: the user added something.", None
+                        continue
+                    if run.unsure and "confirm" not in run.answer.lower():
+                        run.answer += " (I couldn't confirm it was saved - please have a look.)"
+                    _remember_run(run)
+                    return
+                if kind == "fail":
+                    _timed(n, took)
+                    run.state = "failed"
+                    run.answer = str(a.get("reason") or "I couldn't do that.")
+                    return
+                if kind == "ask":
+                    run.state, run.answer = "needs_user", str(a.get("question") or "I need you to decide something.")
+                    run.parked = "ask"
+                    return
+                if run.guide and kind in _GUIDED:
+                    # Guided: nothing is done for the user - Mint shows the step, they do it, and the next picture shows.
+                    if kind == "steps":
+                        a = next((sub for sub in a.get("steps") or [] if isinstance(sub, dict)), a)
+                    run.doing = thought or kind
+                    try:
+                        result = _show_step(a, shot, thought) + " " + _wait_for_user(run, generation)
+                    finally:
+                        _clear_guide()                     # the box goes with its step (or a stop)
+                    line = f"{n}. {thought} -> shown ({kind}) -> {result}"
+                    run.steps.append(line)
+                    brain.record(line)
+                    _trace(run, f"step {n}", {"action": f"guide {kind}"}, line)
+                    note, previous, before = result, None, shot.image
+                    last_thought = thought
+                    continue
+                if kind == "steps":
+                    problem = _steps_problem(a)
+                    if problem:
+                        a = {"action": "invalid", "reason": problem, "thought": thought}
+                        kind = "invalid"
+                problem = next(filter(None, (_by_name(one, shot) for one in (a.get("steps") if kind == "steps" else [a]))), "")
+                if problem:                            # before anything of a batch is done
                     a = {"action": "invalid", "reason": problem, "thought": thought}
                     kind = "invalid"
-            problem = next(filter(None, (_by_name(one, shot) for one in (a.get("steps") if kind == "steps" else [a]))), "")
-            if problem:                            # before anything of a batch is done
-                a = {"action": "invalid", "reason": problem, "thought": thought}
-                kind = "invalid"
-            try:
-                words = _step_words(a, shot, run)
-            except _NotAllowed as no:
-                run.state, run.answer = "failed", f"I didn't: {no}."
-                return
-            step_key = _step_key(a, shot)
-            if run.inbox or run.app_inbox:                     # changed while it was deciding (see _take_changes)
-                run.approved_step = None
-            if not _approved(run, words, step_key):
-                run.state = "needs_user"
-                run.parked = "risk"
-                run.answer = f"Before I go on I need your OK: {_ask_words(a, shot, thought)}.{_SAY_YES}"
-                _remember_pause(run, words, step_key)
-                return
-            signature = _signature(a, shot)
-            if kind in _ACTING:
-                if signature != last_acting and kind not in ("click", "drag", "scroll"):
-                    # Typing, keys, a menu: the unseen spot from before is no retry any more. A click, drag or
-                    # scroll near it is one, however it is given (pixels a little off, or by element) - hands
-                    # compares the place (a slow Send must not go twice from behind).
+                try:
+                    words = _step_words(a, shot, run) | held
+                except _NotAllowed as no:
+                    run.state, run.answer = "failed", f"I didn't: {no}."
+                    return
+                step_key = _step_key(a, shot)
+                if run.inbox or run.app_inbox:                     # changed while it was deciding (see _take_changes)
+                    run.approved_step = None
+                if not _approved(run, words, step_key):
+                    run.state = "needs_user"
+                    run.parked = "risk"
+                    run.answer = f"Before I go on I need your OK: {_ask_words(a, shot, thought)}.{_SAY_YES}"
+                    _remember_pause(run, words, step_key)
+                    return
+                signature = _signature(a, shot)
+                if kind in _ACTING:
+                    if signature != last_acting and kind not in ("click", "drag", "scroll"):
+                        # Typing, keys, a menu: the unseen spot from before is no retry any more. A click, drag or
+                        # scroll near it is one, however it is given (pixels a little off, or by element) - hands
+                        # compares the place (a slow Send must not go twice from behind).
+                        from mint.screen import hands
+                        hands.new_step(shot.pid)
+                    last_acting = signature
+                if recent and recent[-1][0] == signature and shot.pid and \
+                        any(r in str(note) for r in ("do it once more", "nothing visible changed")):
                     from mint.screen import hands
-                    hands.new_step(shot.pid)
-                last_acting = signature
-            if recent and recent[-1][0] == signature and shot.pid and \
-                    any(r in str(note) for r in ("do it once more", "nothing visible changed")):
+                    hands.needs_front(shot.pid)        # the same step again: from behind it did nothing - do it in front
+                again = len([s for s, _bad in recent[-REPEATS:] if s == signature]) == REPEATS
+                stuck_steps = [s for s, bad in recent[-6:] if s == signature and bad]
+                if len(stuck_steps) >= 2 or errors_in_a_row >= 4:
+                    _give_up(run, f"I got stuck on one step in {_app_name(run.target_pid) or 'the app'}.")
+                    return
+                if any(w in words for w in ("quit", "close", "hide", "minimize")):
+                    a["_allowed"] = True                          # the user's OK (or request) covers exactly this
+                if _stopped(run, generation):                      # said while it was thinking: nothing more is done
+                    run.state, run.answer = "stopped", _stopped_words(run)
+                    return
+                run.doing = thought or kind
+                acted_at = time.monotonic()
                 from mint.screen import hands
-                hands.needs_front(shot.pid)        # the same step again: from behind it did nothing - do it in front
-            again = len([s for s, _bad in recent[-REPEATS:] if s == signature]) == REPEATS
-            stuck_steps = [s for s, bad in recent[-6:] if s == signature and bad]
-            if len(stuck_steps) >= 2 or errors_in_a_row >= 4:
-                _give_up(run, f"I got stuck on one step in {_app_name(run.target_pid) or 'the app'}.")
-                return
-            if any(w in words for w in ("quit", "close", "hide", "minimize")):
-                a["_allowed"] = True                          # the user's OK (or request) covers exactly this
-            if _stopped(run, generation):                      # said while it was thinking: nothing more is done
-                run.state, run.answer = "stopped", _stopped_words(run)
-                return
-            run.doing = thought or kind
-            acted_at = time.monotonic()
-            from mint.screen import hands
-            front_before = hands.front_pid()
-            noted = _note_words(a, shot) if kind in _ACTING or kind == "steps" else ""
-            _note_step(run, noted, "begun")
-            run.checked_last = False
-            unknown = False
-            if run.trail:
-                run.trail.before(shot, a)
-                if words:
-                    run.trail.spoil("a step needed your OK")
-            try:
-                with _my_turn(kind):           # one actor at a time: never between another job's click and its typing
-                    if _stopped(run, generation):          # said while it waited for its turn
-                        run.state, run.answer = "stopped", _stopped_words(run)
-                        return
-                    clock = time.monotonic()                # (the wait for its turn isn't the step's)
-                    result = _act_steps(a, shot, run, generation) if kind == "steps" else act(a, shot)
-                desktop_next = kind == "look_desktop" or (kind == "arrange_desktop" and not result.startswith("NOT"))
-                if kind == "zoom":
-                    zoom_next = (*_point(shot, a)[:2], float(a.get("factor") or 2.5))
-            except ValueError as problem:
-                result = f"NOT DONE: {problem}"
-            except Exception as error:
-                log.exception("operator action failed")
-                result = f"NOT DONE: {type(error).__name__}: {error}"
-                unknown = True
+                front_before = hands.front_pid()
+                noted = _note_words(a, shot) if kind in _ACTING or kind == "steps" else ""
+                _note_step(run, noted, "begun")
+                run.checked_last = False
+                unknown = False
+                if run.trail:
+                    run.trail.before(shot, a)
+                    if words:
+                        run.trail.spoil("a step needed your OK")
+                try:
+                    with _my_turn(kind):           # one actor at a time: never between another job's click and its typing
+                        if _stopped(run, generation):          # said while it waited for its turn
+                            run.state, run.answer = "stopped", _stopped_words(run)
+                            return
+                        clock = time.monotonic()                # (the wait for its turn isn't the step's)
+                        result = _act_steps(a, shot, run, generation) if kind == "steps" else act(a, shot)
+                    desktop_next = kind == "look_desktop" or (kind == "arrange_desktop" and not result.startswith("NOT"))
+                    if kind == "zoom":
+                        zoom_next = (*_point(shot, a)[:2], float(a.get("factor") or 2.5))
+                except ValueError as problem:
+                    result = f"NOT DONE: {problem}"
+                except Exception as error:
+                    log.exception("operator action failed")
+                    result = f"NOT DONE: {type(error).__name__}: {error}"
+                    unknown = True
             took["act"] = time.monotonic() - clock
             failed = result.startswith("NOT")
             if words and not failed:
@@ -2845,7 +3244,8 @@ def _loop(run: Run, brain=None) -> None:
                 run.did = (run.did + [noted + (" (it may not all have gone through)" if failed else "")])[-20:]
                 if len(run.did) == 1:
                     _journal(run)              # from now "undo that" means this, which can't be undone
-            _note_step(run, noted, "failed" if failed and kind != "steps" else "done")
+            if not done_early:                      # (each early step was noted as it ran)
+                _note_step(run, noted, "failed" if failed and kind != "steps" else "done")
             if run.trail:
                 run.trail.after(result)
             if kind in _CHANGES and (not failed or unknown or half or (
@@ -2865,6 +3265,26 @@ def _loop(run: Run, brain=None) -> None:
             brain.record(line)
             log.info("operator %s", line[:300])
             _trace(run, f"step {n}", {"action": kind, "took": _timed(n, took)}, line)
+            if rest and not _stopped(run, generation):
+                # A step that needs their OK ended the early running: what is left is asked about, as a batch is.
+                left = rest[0] if len(rest) == 1 else {"action": "steps", "steps": rest}
+                left = dict(left, thought=thought)
+                problem = next(filter(None, (_by_name(one, shot) for one in rest)), "")
+                if not problem:
+                    try:
+                        words = need | _step_words(left, shot, run, first=False)
+                    except _NotAllowed as no:
+                        run.state, run.answer = "failed", f"I didn't: {no}."
+                        return
+                    step_key = _step_key(left, shot)
+                    run.carry = live.told()
+                    run.state, run.parked = "needs_user", "risk"
+                    run.answer = f"Before I go on I need your OK: {_ask_words(left, shot, thought)}.{_SAY_YES}"
+                    from mint.screen import ask_picture
+                    ask_picture.claim()                 # the picture is from before the steps that ran: not shown
+                    _remember_pause(run, words, step_key)
+                    return
+                result += f" ({problem})"
             final = str(a.get("then_done") or "").strip() if kind == "steps" else ""
             if final and run.checked_last and not (failed or run.unchecked or run.unsure or _stopped(run, generation)):
                 # Its last check said yes, so nothing is unchecked or unsure: finished, without another turn.
@@ -2895,6 +3315,8 @@ def _loop(run: Run, brain=None) -> None:
         log.exception("operator run failed")
         _give_up(run, _plain_error(error), "Then press Try again.")
     finally:
+        if live:
+            live.close()
         if run.state == "failed":                  # what was done, what stopped it, what to do next
             last = f"Last done: {run.did[-1]}." if run.did else ""
             run.answer, run.next = " ".join(x for x in (run.answer, last, run.next) if x), ""
@@ -3295,7 +3717,7 @@ def asking() -> list[dict]:
         if run is not None and run.state == "needs_user" and run.on_end is None and \
                 _age(p) < PAUSE_KEEPS:
             out.append({"run": run, "at": p["at"], "why": p.get("why"),
-                        "question": question(run)})
+                        "question": question(run), "picture": p.get("picture")})
     from mint.app import use_server
     theirs = use_server.asks()
     return sorted(out + theirs, key=lambda a: -a["at"]) if theirs else out

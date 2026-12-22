@@ -329,8 +329,8 @@ LIVE: dict[str, str] = {
     "scroll": "Scroll the window under the pointer.",
     "media_key": "Play, pause, next or previous track (Spotify / Music told directly).",
     "set_volume": "Set the Mac's volume.",
-    "ui_act": "Click, type into or pick a control in an app's window, described in plain words; reports what "
-              "changed. One control per call.",
+    "ui_act": "Click, type into or pick a control in an app's window, in plain words; reports what changed. "
+              "One per call.",
     "click_text": "Click text you can see on screen, when ui_act can't find the control.",
     "click_at": "Last resort: click something in the latest look, named by target; x, y (0-1000) are hints.",
     "look": "See the screen: images, charts, layouts, why an action didn't work. Not routinely.",
@@ -354,8 +354,8 @@ LIVE_ARGS: dict[str, dict[str, str]] = {
                   "field": "A box to type into if not the focused one ('search box')."},
     "press_key": {"key": "return, escape, tab, space, arrows, a letter or digit."},
     "scroll": {"amount": "Steps; about 5 is one screen."},
-    "ui_act": {"action": "dismiss closes the open dialog, menu or popup.",
-               "target": "The control in plain words: 'Create project button in the dialog'.",
+    "ui_act": {"action": "show: only point, 'where is Export'. dismiss: close a popup.",
+               "target": "Plain words ('Save button'), 'numbers' (show numbers) or '2'.",
                "text": "For type: what to type.", "press_return": "For type: press Return after.",
                "app": "Optional: its app if not the front one."},
     "click_text": {"text": "The label as it appears.", "app": "Optional: its app if not the front one."},

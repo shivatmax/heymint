@@ -145,6 +145,11 @@ def own_act(action: str, target: str, text: str = "") -> str:
     if chat is None or not chat.is_open:
         from mint.core import prefs
         return f"FAILED: {prefs.name()}'s chat is not open; open it first (show_chat)."
+    if action in ("show", "point", "where", "locate"):
+        for c in own_controls():
+            if set(_words(c["label"])) & (set(_words(target)) - _FILLER):
+                return f"SHOWN, nothing pressed: the '{c['label']}' button is in Mint's chat."
+        return "FAILED: Mint's chat has no such button."
     if action == "type":
         def put():
             chat._field.setStringValue_(text)
@@ -1927,6 +1932,24 @@ def _changes(before: dict, after: dict) -> str:
     return "; ".join(notes)
 
 
+def show_numbers(app=None) -> str:
+    """Tag what can be clicked in the front window (or `app`'s)."""
+    from mint.screen import numbers
+    if not numbers.available():
+        return "FAILED: the numbers can't be drawn here. Name the control instead."
+    if app is not None and not is_own(app):
+        show_window(app)
+    inv = inventory(app)
+    inv = settle_pending(inv) or inv
+    found = numbers.clickable(inv)
+    if not found:
+        return (f"FAILED: {inv.get('app') or 'the app'} shows no controls to Accessibility, so there is nothing to "
+                "number. Use click_text with words you see.")
+    lines = numbers.offer(found, inv, "click")
+    return (f"SHOWN: {len(found)} numbered tags on {inv.get('app')}. Tell the user to say a number; then call ui_act "
+            "action=click target='number N'. The tags: " + "; ".join(lines))
+
+
 def dismiss() -> str:
     """Close the open dialog, menu or popover like a person: Escape, then its
     Close/Cancel button, then a click on the empty backdrop beside it. Some
@@ -2250,8 +2273,39 @@ def _read_menu(chosen: dict, name: str, why: str, plan: str, inv: dict, app, fro
                          [f"its menu listed {len(listed.titles)} choices (read while it was open)"]).render()
 
 
+def _which_one(target: str, action: str, inv: dict, app, front, text: str, press_return: bool,
+               replace: bool) -> str:
+    """Several controls carry the name asked for: tag them and ask which. '' when that is not so (or no tags
+    can be drawn), and the usual choosing goes on."""
+    from mint.screen import numbers
+    if action not in ("click", "double_click", "right_click", "type") or not numbers.available():
+        return ""
+    ties = numbers.tied(target, candidates(inv, action), inv.get("window"))
+    if not ties or len(ties) > numbers.MOST_ALIKE:
+        return ""
+    if front is not None and not front.need():          # the tags must be where the user can see them
+        return ""
+    lines = numbers.offer(ties, inv, action, text, press_return, replace)
+    return (f"WHICH ONE? Nothing was done yet: {len(ties)} controls in {inv.get('app')} match '{target}', now "
+            f"tagged 1-{len(ties)} on screen: " + "; ".join(lines) + ". Ask the user \"Which number?\" and wait. "
+            f"Then call ui_act action={action} target='number N'.")
+
+
+def which_one(action: str, target: str, text: str = "", press_return: bool = False, app=None) -> str:
+    """act()'s question about several controls alike, asked before the user's yes to pressing one of them is."""
+    from mint.app import control
+    from mint.screen import numbers
+    if control.stopped() or numbers.current() is not None and numbers.parse(target):
+        return ""
+    target_app = app or front_app()
+    if target_app is None or is_own(target_app) or _ID_TARGET.fullmatch(target or ""):
+        return ""
+    return _which_one(target, (action or "click").lower().replace(" ", "_"), inventory(target_app), target_app,
+                      _Front(target_app, False), text, press_return, True)
+
+
 def act(action: str, target: str, text: str = "", press_return: bool = False,
-        replace: bool = True, app=None) -> str:
+        replace: bool = True, app=None, number: int | None = None) -> str:
     """The whole thing: find it, do it, check it happened - and say so as an effect (effect.py).
 
     Doing it: through Accessibility first (AXPress, AXSelected, AXFocused, AXSelectedText): the
@@ -2262,14 +2316,38 @@ def act(action: str, target: str, text: str = "", press_return: bool = False,
     from mint.screen import effect
     if control.stopped():
         return "STOPPED by the user; nothing was done."
+    from mint.screen import numbers
     action = (action or "click").lower().replace(" ", "_")
+    tags = numbers.command(action, target)
+    if tags == "hide":
+        numbers.clear()
+        return "The numbers are gone."
+    if tags:
+        return show_numbers(app)
+    if action in ("show", "point", "where", "locate"):
+        from mint.screen import where
+        picked = numbers.take("show", target, number=number)
+        if picked is None:
+            return where.show(target, app)
+        if picked.problem:
+            return effect.refused(picked.problem)
+        return where._found(picked.element, inventory(picked.app))
     if action in ("dismiss", "close_dialog", "close"):
+        numbers.clear()
         return dismiss()
     if action in ("fill", "enter", "input", "type_into"):
         action = "type"
     started = time.monotonic()
-    by_id = None
-    if _ID_TARGET.fullmatch(target or ""):
+    by_id, by_number = None, ""
+    picked = numbers.take(action, target, text, press_return, replace, number)
+    if picked is not None:
+        if picked.problem:
+            return effect.refused(picked.problem)
+        by_id, app, by_number = picked.element, picked.app, f"exact: number {picked.number}"
+        action, text, press_return, replace = picked.action, picked.text, picked.press_return, picked.replace
+    else:
+        numbers.clear()                       # a new request: the old tags are over
+    if by_id is None and _ID_TARGET.fullmatch(target or ""):
         # An id from ui_elements ("s12:7"). Resolved before anything is read again: a new reading of
         # the window makes it stale. (A bare "7" stays a label - Calculator has a button called 7.)
         by_id, problem = resolve(target)
@@ -2295,8 +2373,12 @@ def act(action: str, target: str, text: str = "", press_return: bool = False,
             back = front.give_back()
             return picked + (f" ({back}.)" if back else "")
     before = inventory(app)
+    if by_id is None and not own:
+        asked = _which_one(target, action, before, app, front, text, press_return, replace)
+        if asked:
+            return asked
     if by_id is not None:
-        chosen, inv, why = dict(by_id), before, f"by id {target.strip(' []')}"
+        chosen, inv, why = dict(by_id), before, by_number or f"by id {target.strip(' []')}"
         box = axkit.frame(chosen["ref"])            # where it is now, for the pointer
         if box and box[2] >= 1 and box[3] >= 1:
             chosen["box"] = tuple(float(c) for c in box)

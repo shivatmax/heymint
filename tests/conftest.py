@@ -463,6 +463,9 @@ def _no_addon_downloads(tmp_path, monkeypatch):
             return
     monkeypatch.setenv("MINT_EXTRAS_DIR", str(tmp_path / "extras"))
     monkeypatch.setattr(extras, "ensure", lambda pack, say=None: False)
+    if hasattr(extras, "fetch"):                             # the voice model (28 MB from GitHub), likewise
+        monkeypatch.setattr(extras, "fetch", lambda item, say=None: False)
+        monkeypatch.setattr(extras, "fetch_in_background", lambda *items: None)
     yield
 
 
@@ -731,6 +734,11 @@ def _no_live_claude(tmp_path, monkeypatch):
     monkeypatch.setattr(agent_watch, "_claude_live", {"reading": None, "loaded": False, "busy": False,
                                                       "started": -1e9, "auto": -1e9})
     yield
+    # A read this test left running ends while its files are still the temporary ones, not in the next test's time.
+    import threading
+    for thread in threading.enumerate():
+        if thread.name == "claude-account":
+            thread.join(5)
 
 
 @pytest.fixture(autouse=True)

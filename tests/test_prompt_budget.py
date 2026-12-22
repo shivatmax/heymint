@@ -81,7 +81,8 @@ def test_the_heaviest_user_still_gets_a_small_prompt(heavy):
     config = session._live_config()
     instruction = config.system_instruction.parts[0].text
     declared = [d for t in config.tools for d in t.function_declarations or []]
-    tools_chars = len(json.dumps([d.model_dump(exclude_none=True, mode="json") for d in declared],
+    # (behavior is a switch for the server, not words the model reads.)
+    tools_chars = len(json.dumps([d.model_dump(exclude_none=True, mode="json", exclude={"behavior"}) for d in declared],
                                  ensure_ascii=False, separators=(",", ":")))
     assert "SKILL INDEX" not in instruction                  # skills are picked per request, never listed
     print(f"instruction {len(instruction)} + tools {tools_chars} = {len(instruction) + tools_chars}")

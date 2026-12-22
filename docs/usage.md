@@ -151,6 +151,19 @@ there); **Remove key** takes Composio out of Mint completely.
 | "press command shift T" | `press_key` | |
 | "scroll down" | `scroll` | Aimed at the front window without moving your pointer |
 
+**Which number?** If several controls share the name you said ("click Delete" with three of them), each gets a
+numbered tag (up to 9) and Mint asks which. Answer "two", "number 2", "the second one" or "do number". That exact
+control is found again before it is used: if it moved Mint follows it, and if it has gone Mint says so. "Show
+numbers" tags what you can click in the front window (up to 40); then say "click 12". The tags go when you answer, say
+"stop", scroll, switch window, or after about 20 seconds. Deleting, sending and buying still ask first.
+
+**Where is it?** "Where is the export button?" or "which button do I press to share this?" outlines the control and
+says where it is, without pressing it. It scrolls to one further down. For a menu command it says the path
+("File > Export as PDF…") and leaves the menu closed.
+
+**Before a risky click** during screen work, the "Needs you" card shows a small picture with the button outlined, and
+the button is outlined on screen until you answer, switch away or it moves. The card has no picture when a password box is nearby.
+
 If you move the focus (another field, window or app) while Mint is typing, it stops there, says how many characters
 went in, and doesn't press Return.
 
@@ -821,6 +834,7 @@ click it to open the chat.
 | "put all the invoices in Downloads into a spreadsheet" | `make_spreadsheet` reads every file, including scans and photos of receipts, and saves an .xlsx with one row per document |
 | "clean up my Downloads", "sort my Desktop by project" | `tidy` plans first (nothing moves), asks, then moves; "undo that" puts everything back; Desktop icons are moved by Finder's own positions and put back exactly |
 | "volume 30", "next song", "pause", "mute", "lock the screen" | runs the moment you stop talking (`mint/app/instant.py`) |
+| "scroll down", "a little more", "again", "open Safari"; in a browser "next tab", "new tab", "reopen the closed tab", "go back", "reload", "zoom in" | the same |
 | "save everything in my Dropbox from now on" | `set_preference storage_folder` |
 
 - **Editing selected text** (`mint/tools/rewrite.py`).
@@ -932,7 +946,18 @@ click it to open the chat.
   - No doubles: when the model's own call for the same tool arrives, it is answered "already done".
   - Not covered: longer requests ("pause the video in Chrome", "volume 30 and open Slack") go the
     usual way.
+  - Sooner on a Mac with 16 GB of memory: with a dictation speech model downloaded, the words are read on the Mac
+    itself, about a third of a second after the last one (`quick_commands` in `settings.json`: `true` = with less memory
+    too, `false` = never).
+  - "Open my calendar" and names like it are left to Gemini, which knows if you mean the one on the web; "open the
+    Calendar app" is instant.
   - Off switch: "turn off instant commands".
+- **Talking while Mint works.** Say something else while a lookup runs (weather, web, files, mail, your apps): it is
+  answered, and the lookup's answer comes when it is ready.
+- **See my screen while I talk** (Settings ▸ Permissions & Privacy, off by default). A picture of the window in front goes to
+  Gemini as you begin to speak, if it has changed. Questions about the screen are answered about 0.7 s sooner; other
+  answers can start a little later. Never password managers, private windows or apps on screen memory's
+  "Never remember" list, nor while you are in a password box.
 - **Mint storage** (Settings ▸ Storage & Privacy, or by voice).
   - Where: one folder, `~/Documents/Mint` unless you choose another.
   - Sub-folders: Documents, Meetings, Videos, Agents and Spreadsheets.
@@ -1161,7 +1186,7 @@ GPT-6 Luna; you can give any agent other models, and make your own agents.
 | Provider | Key | Models offered (plus the live list once the key works) |
 |---|---|---|
 | OpenAI | `OPENAI_API_KEY` | GPT-6 Luna, GPT-6 Sol, GPT-6.1 Sol, GPT-6 Astra, GPT-5.6 Luna / Sol / Terra |
-| Anthropic | `ANTHROPIC_API_KEY` | Claude Opus 5.5, Sonnet 5.5, Haiku 4.5, Fable 5.1 (official SDK) |
+| Anthropic | `ANTHROPIC_API_KEY` | Claude Opus 5.5, Sonnet 5.5, Haiku 4.5, Fable 5.1 (official SDK, fetched once when you add the key) |
 | Google Gemini | `GEMINI_API_KEY` (+ `GEMINI_API_KEY_2`) | Gemini 3.5 / 3.6 / 3.7 Flash, 3.1 Pro, Flash-Lite |
 | OpenRouter | `OPENROUTER_API_KEY` | any of its models, e.g. `openrouter/deepseek/deepseek-r2` |
 | Groq | `GROQ_API_KEY` | GPT-OSS 120B / 20B, Llama 3.3 70B, Llama 3.1 8B, Qwen |
@@ -1323,7 +1348,9 @@ and if anything hangs Mint exits anyway after 15 seconds.
 - **"Hey Mint"** is Mint's own on-device wake word model. Nothing leaves the Mac
   while it is asleep.
 - **Train my voice** (menu bar): about two minutes. Mint then only wakes for your
-  "Hey Mint", and only your speech reaches Gemini.
+  "Hey Mint", and only your speech reaches Gemini. The first time, Mint downloads the voice lock's model (28 MB),
+  so it needs the internet once. If that file is ever missing while the lock is on (a new Mac), Mint fetches it
+  and ignores live speech until it has it; hold to talk still works.
 - **Talking to someone else?** Jev classifies follow-ups as said to Mint or to
   someone in the room; the second kind is ignored.
 - **English and Hindi** (Hinglish included); names from `custom.json` are given to
@@ -1458,7 +1485,7 @@ each description.
 | `show_chat` | open | Open or close the chat window (conversation history, typing box, settings). |
 | `stop_listening` |  | Go back to sleep and wait for the wake word. |
 | `look` | display | Capture the screen and look at it. |
-| `ui_act` | action, target, text, press_return, app | THE way to click, type into or pick anything in an app's window. |
+| `ui_act` | action, target, text, press_return, app | THE way to click, type into or pick anything in an app's window. `action=show` only points; `target=numbers` tags what can be clicked. |
 | `ui_elements` |  | List the controls in the front window right now (numbered, with role, label and where they are; says if a dialog is open). |
 | `click_text` | text, double | Click a piece of text you can name on screen - a sidebar item, tab, button or link label - in apps the desktop tool cannot see into (Slack, some Electron apps). |
 | `click_at` | x, y, button, double | Click a point you can see in the latest look screenshot. |

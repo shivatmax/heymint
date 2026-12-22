@@ -24,7 +24,7 @@ import Quartz
 from PyObjCTools import AppHelper
 
 from mint.core import prefs
-from mint.ui import gfx
+from mint.ui import gfx, tags
 
 # MINT_CAPTURE=1 lets screenshots see the HUD and effects - for demos and
 # visual tests only; normally they must stay out of what Mint reads.
@@ -66,6 +66,7 @@ class Effects:
         for _, window, _, _ in self._overlays:
             window.orderOut_(None)
         self._overlays = []
+        self._guide_layers, self._number_layers, self._ask_layers = [], [], []      # they went with their windows
         for screen in AppKit.NSScreen.screens():
             frame = screen.frame()
             window = AppKit.NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
@@ -127,16 +128,18 @@ class Effects:
         return glide + 0.06
 
     def highlight(self, x: float, y: float, w: float, h: float, seconds: float = 2.2,
-                  label: str = "", always: bool = False) -> bool:
+                  label: str = "", always: bool = False, waits: bool = False) -> bool:
         """always=True: shown even with Mint's cursor effects off (a guided walkthrough is nothing without it).
+        waits=True: a guided step's box, which keeps the overlay up until clear_guide.
         -> whether a box goes up (False: effects off, no overlay, or a box too small to draw)."""
         _glow(point=(x + w / 2, y + h / 2), seconds=max(2.5, seconds))
         if (self.enabled() or (always and self.built)) and w > 3 and h > 3:
-            AppHelper.callAfter(self._highlight, x, y, w, h, seconds, label, always)
+            AppHelper.callAfter(self._highlight, x, y, w, h, seconds, label, waits)
             return True
         return False
 
-    def highlight_focused(self, seconds: float = 2.2, label: str = "", always: bool = False) -> bool:
+    def highlight_focused(self, seconds: float = 2.2, label: str = "", always: bool = False,
+                          waits: bool = False) -> bool:
         """Outline whatever has keyboard focus: the field about to be typed into."""
         _glow(seconds=max(2.5, seconds))      # typing goes to the front app's window
         if not (self.enabled() or (always and self.built)):
@@ -144,7 +147,7 @@ class Effects:
         frame = focused_frame()
         if frame is None:
             return False
-        shown = self.highlight(*frame, seconds=seconds, label=label, always=always)
+        shown = self.highlight(*frame, seconds=seconds, label=label, always=always, waits=waits)
         if not always:                        # a guided step: the box and its words, no typing animation
             AppHelper.callAfter(self._typing, frame[0] + min(frame[2] - 4, 18), frame[1] + frame[3] / 2,
                                 seconds, label or "Typing")
@@ -171,7 +174,8 @@ class Effects:
         if not getattr(self, "_shown", False):
             return
         idle = time.monotonic() - getattr(self, "_used_at", 0.0)
-        if getattr(self, "_guide_layers", None):          # a guided step's box waits for the user: keep it up
+        if getattr(self, "_guide_layers", None) or getattr(self, "_number_layers", None) \
+                or getattr(self, "_ask_layers", None):      # a box or tags that wait for the user: keep them up
             idle = 0.0
         if idle < IDLE_HIDE:
             AppHelper.callLater(IDLE_HIDE - idle + 0.05, self._maybe_hide)
@@ -586,6 +590,62 @@ class Effects:
         self._later(glide + seconds + 1.2, [trail])
         token = self._token
         AppHelper.callLater(glide + seconds + CURSOR_LINGER, lambda: self._hide_cursor(token))
+
+    def numbers(self, boxes: list, others: list = (), seconds: float = 20.0) -> None:
+        """Numbered tags 1, 2, 3... on the controls at `boxes` (Quartz), kept off their words and the boxes in
+        `others`. Shown even with cursor effects off: the question is about them."""
+        if self.built:
+            AppHelper.callAfter(self._numbers, list(boxes), list(others), seconds)
+
+    def clear_numbers(self) -> None:
+        if self.built:
+            AppHelper.callAfter(self._drop, "_number_layers")
+
+    def ask_outline(self, box) -> None:
+        """An outline round the control a question is about, until clear_ask_outline."""
+        if self.built:
+            AppHelper.callAfter(self._ask_outline, box)
+
+    def clear_ask_outline(self) -> None:
+        if self.built:
+            AppHelper.callAfter(self._drop, "_ask_layers")
+
+    def _drop(self, kept: str) -> None:
+        for layer in getattr(self, kept, []):
+            layer.removeFromSuperlayer()
+        setattr(self, kept, [])
+
+    def _numbers(self, boxes, others, seconds) -> None:
+        self._drop("_number_layers")
+        if not self._overlays:
+            return
+        self._wake_overlays()
+        primary, layers = _primary_height(), []
+        areas = [(f.origin.x, primary - f.origin.y - f.size.height, f.size.width, f.size.height)
+                 for f, _, _, _ in self._overlays]
+        spots = tags.place(boxes, others, areas)
+        for n, (box, spot) in enumerate(zip(boxes, spots), 1):
+            cx, cy = box[0] + box[2] / 2, box[1] + box[3] / 2
+            at = next((i for i, a in enumerate(areas)
+                       if a[0] <= cx < a[0] + a[2] and a[1] <= cy < a[1] + a[3]), 0)
+            frame, _, root, scale = self._overlays[at]
+            for layer in tags.layers(n, box, spot, frame.origin, primary, scale):
+                root.addSublayer_(layer)
+                layers.append(layer)
+        self._number_layers = layers
+        # Gone by themselves even if nothing else takes them down.
+        AppHelper.callLater(seconds + 1.0, lambda: getattr(self, "_number_layers", None) is layers
+                            and self._drop("_number_layers"))
+
+    def _ask_outline(self, box) -> None:
+        self._drop("_ask_layers")
+        found = self._locate(box[0] + box[2] / 2, box[1] + box[3] / 2)
+        if found is None:
+            return
+        root, (lx, ly), _, _ = found
+        outline = tags.outline((lx - box[2] / 2 - 4, ly - box[3] / 2 - 4, box[2] + 8, box[3] + 8))
+        root.addSublayer_(outline)
+        self._ask_layers = [outline]
 
     def clear_guide(self) -> None:
         """Take down the boxes a guided step showed (the step is done, the next one comes, the run ended)."""

@@ -36,6 +36,8 @@ __pycache__/
 
 # Large or downloaded
 /models/*.onnx
+/models/*.part
+/models/.*.lock
 
 # Cloudflare
 .wrangler/

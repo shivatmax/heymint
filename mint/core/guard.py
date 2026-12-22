@@ -49,6 +49,7 @@ import itertools
 import logging
 import os
 import re
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -364,6 +365,9 @@ def assess(name: str, args: dict) -> Danger | None:
         if name == "menu" and action not in ("click", ""):
             return None
         label = str(a.get("target") or a.get("text") or a.get("path") or "")
+        numbers = sys.modules.get("mint.screen.numbers")
+        if name == "ui_act" and numbers is not None:          # "number 2": judge the control it stands for
+            label = str(numbers.named(a).get("target") or "")
         m = _LABEL.search(label)
         if m:
             where = f" in {a.get('app')}" if a.get("app") else ""
@@ -564,13 +568,25 @@ def ask(danger: Danger, who: str = "Mint", timeout: float | None = None) -> bool
     return ok
 
 
+def _ask_showing(name: str, args: dict, danger: Danger, who: str) -> bool:
+    """ask(), with the control a click is about outlined on screen while the question is open."""
+    open_ = [True]
+    if name in ("ui_act", "click_text"):
+        from mint.screen import ask_picture
+        ask_picture.outline_call(name, args, lambda: open_[0])
+    try:
+        return ask(danger, who)
+    finally:
+        open_[0] = False
+
+
 async def check(name: str, args: dict, who: str = "Mint") -> str:
     """'' to go ahead, else what to tell the model (the user said no, or didn't answer)."""
     danger = assess(name, args)
     if not wanted(danger):
         return ""
     import asyncio
-    ok = await asyncio.to_thread(ask, danger, who)
+    ok = await asyncio.to_thread(_ask_showing, name, args, danger, who)
     if ok:
         return ""
     if tripped(_request_key(who)):
@@ -583,7 +599,7 @@ def check_sync(name: str, args: dict, who: str) -> str:
     danger = assess(name, args)
     if not wanted(danger):
         return ""
-    if ask(danger, who):
+    if _ask_showing(name, args, danger, who):
         return ""
     if tripped(_request_key(who)):
         return STOP_TASK.format(n=BREAKER)

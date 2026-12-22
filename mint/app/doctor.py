@@ -333,6 +333,10 @@ def check_mcp():
 def check_downloads():
     from mint.core import extras
     from mint.tools import video_download as vd
+    waiting = [item for item in extras.needed() if not extras._present(item)]
+    if waiting:
+        return WARN, "still to download: " + ", ".join(item.label for item in waiting), \
+            "keep the Mac online with Mint open: it fetches them by itself"
     if not extras.ready(extras.VIDEO):
         return OK, "the video add-on comes the first time you download a video (about 75 MB, once)", ""
     yt = vd._ytdlp()
