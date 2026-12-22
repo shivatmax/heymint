@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Your earbuds keep their full sound.** With Bluetooth earbuds connected, everything you played sounded thin and quiet for
+  as long as Mint was open. Mint listened with the Mac's own microphone, but for a moment took hold of the earbuds' one
+  too, and macOS kept them in call quality (16 kHz, mono). Mint now opens only the microphone it listens with, also in the
+  background. (With Echo cancellation set to On, Mint may still use macOS's echo canceller, which can do this to earbuds;
+  Auto, the default, doesn't use it while you listen through earbuds.)
+- **A microphone you plug in is noticed** also when the one before it had stopped working.
+- **Recording takes of your wake word** follows the same rule and doesn't switch your earbuds to call quality.
+
 ## 1.5.1 (2026-12-22)
 
 - **Setting Mint up with a coding agent works.** The instructions the README tells Claude Code, Codex or Cursor to read

@@ -3,8 +3,8 @@
 // The microphone while Mint is not loaded: 16 kHz mono frames for the wake
 // word, and the last few seconds kept for the hand-over.
 //
-// A plain input tap, no voice processing: nothing else on the Mac is ducked or
-// changed. Follows the microphone chosen in Settings (input_device), rebuilds
+// Plain where it can be (PlainMic), no voice processing: nothing else on the Mac
+// is ducked or changed. Follows the microphone chosen in Settings (input_device), rebuilds
 // when devices change, restarts if the tap stops delivering, and steps aside
 // while a call or meeting app has the microphone (share_mic), as Mint does.
 
@@ -17,12 +17,14 @@ final class EarAudio {
     var onLive: ((Data) -> Void)?              // every converted chunk (int16 LE), on `queue`
     let queue = DispatchQueue(label: "mint.ear.audio")
 
-    private var engine: AVAudioEngine?
+    private var engine: AVAudioEngine?         // with voice processing
+    private var plain: PlainMic?               // without
     private var pending: [Float] = []
     private var ring: [Int16] = []
     private let ringLimit = 16000 * 3
     private var lastTap = Date()
     private var watchdog: Timer?
+    private var retry: Timer?
     private var observer: NSObjectProtocol?
     private(set) var running = false
     private(set) var voiceProcessing = false
@@ -64,8 +66,6 @@ final class EarAudio {
             startTest(path)           // tests: a 16 kHz int16 file instead of the microphone
             return
         }
-        let engine = AVAudioEngine()
-        let input = engine.inputNode
         // Hear exactly as Mint does, or the voice lock does not know the voice:
         // the voiceprint was recorded through voice processing and Mint's own
         // 48 -> 16 kHz averaging, and through a plain tap and Apple's converter
@@ -83,50 +83,87 @@ final class EarAudio {
         quietSince = nil
         floorRaw = nil
         floorProcessed = nil
-        if voiceProcessing {
-            _ = engine.outputNode                  // voice processing needs the output side too
-            do {
-                try input.setVoiceProcessingEnabled(true)
-                input.voiceProcessingOtherAudioDuckingConfiguration =
-                    AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
-            } catch {
-                Log.write("[ear] voice processing unavailable (\(error))")
-                voiceProcessing = false
-            }
+        guard voiceProcessing else {
+            startPlain()
+            return
+        }
+        // (Made only here: an engine's input takes hold of the default microphone, see PlainMic.)
+        let engine = AVAudioEngine()
+        let input = engine.inputNode
+        _ = engine.outputNode                      // voice processing needs the output side too
+        do {
+            try input.setVoiceProcessingEnabled(true)
+            input.voiceProcessingOtherAudioDuckingConfiguration =
+                AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+        } catch {
+            Log.write("[ear] voice processing unavailable (\(error))")
+            voiceProcessing = false
+            startPlain()
+            return
         }
         if let device = listeningDevice(), let unit = input.audioUnit {
             var id = device
             AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global,
-                                 voiceProcessing ? 1 : 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size))
+                                 1, &id, UInt32(MemoryLayout<AudioDeviceID>.size))
         }
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0 else {
             Log.write("[ear] no usable microphone (\(format))")
+            retryLater()
             return
         }
         inputRate = format.sampleRate
         input.installTap(onBus: 0, bufferSize: 4800, format: format) { [weak self] buffer, _ in
-            self?.convert(buffer)
+            guard let channel = buffer.floatChannelData?[0] else { return }
+            self?.convert(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
         }
         do {
             try engine.start()
         } catch {
             Log.write("[ear] microphone did not start: \(error)")
             input.removeTap(onBus: 0)
+            retryLater()
             return
         }
-        if voiceProcessing {
-            // As Mint does: undo the flat duck macOS puts on other apps' sound, now and once settled.
-            EarAudio.unduck()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { EarAudio.unduck() }
-        }
+        // As Mint does: undo the flat duck macOS puts on other apps' sound, now and once settled.
+        EarAudio.unduck()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { EarAudio.unduck() }
         self.engine = engine
-        running = true
-        lastTap = Date()
         observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine,
                                                           queue: .main) { [weak self] _ in
             self?.restart("devices changed")
         }
+        watch()
+    }
+
+    /// The microphone by itself, without voice processing.
+    private func startPlain() {
+        guard let device = listeningDevice() ?? EarAudio.defaultInput(),
+              let mic = PlainMic(device: device, heard: { [weak self] in self?.convert($0) }) else {
+            Log.write("[ear] no usable microphone")
+            retryLater()
+            return
+        }
+        inputRate = mic.rate
+        if let problem = mic.start(onChange: { [weak self] in self?.restart("the default microphone changed") }) {
+            Log.write("[ear] microphone: \(problem)")
+            retryLater()
+            return
+        }
+        plain = mic
+        watch()
+    }
+
+    /// A microphone that would not open (a device coming or going): tried again, until stop().
+    private func retryLater() {
+        retry?.invalidate()
+        retry = Timer.scheduledTimer(withTimeInterval: 30, repeats: false) { [weak self] _ in self?.start() }
+        retry?.tolerance = 5
+    }
+
+    private func watch() {
+        running = true
+        lastTap = Date()
         let dog = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             guard let self, self.running else { return }
             if Date().timeIntervalSince(self.lastTap) > 3 { self.restart("no audio for 3 s"); return }
@@ -152,6 +189,8 @@ final class EarAudio {
     }
 
     func stop() {
+        retry?.invalidate()
+        retry = nil
         guard running else { return }
         testTimer?.invalidate()
         testTimer = nil
@@ -162,6 +201,8 @@ final class EarAudio {
         engine?.inputNode.removeTap(onBus: 0)
         engine?.stop()
         engine = nil
+        plain?.stop()
+        plain = nil
         running = false
         queue.sync { pending = [] }
     }
@@ -226,11 +267,10 @@ final class EarAudio {
     /// Channel 0 to 16 kHz int16, the way mint/voice/engine.py does it (_resample):
     /// an integer ratio averages each group then decimates; otherwise linear
     /// interpolation.
-    private func convert(_ buffer: AVAudioPCMBuffer) {
+    private func convert(_ source: UnsafeBufferPointer<Float>) {
         lastTap = Date()
-        let frames = Int(buffer.frameLength)
-        guard frames > 0, let channel = buffer.floatChannelData?[0] else { return }
-        let source = UnsafeBufferPointer(start: channel, count: frames)
+        let frames = source.count
+        guard frames > 0 else { return }
         if voiceProcessing {
             var energy: Float = 0
             for value in source { energy += value * value }

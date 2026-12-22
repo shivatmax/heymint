@@ -1287,7 +1287,7 @@ def run():
         assert entry["kind"] == "image" and entry["label"].startswith("image "), entry
         sizes.append(footprint())
 t = threading.Thread(target=run); t.start(); t.join()
-print(max(sizes) - sizes[2])
+print(max(sizes[5:]) - max(sizes[:5]))                       # peaks: one reading in five or so dips by 44 MB
 """
 
 

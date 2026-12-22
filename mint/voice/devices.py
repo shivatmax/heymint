@@ -25,6 +25,7 @@ import logging
 import os
 import struct
 import sys
+import threading
 
 log = logging.getLogger("mint.voice.devices")
 
@@ -118,6 +119,57 @@ def devices() -> list[dict]:
 
 def default_device(output: bool) -> int | None:
     return _uint(SYSTEM, "dOut" if output else "dIn ")
+
+
+def sample_rate(device: int | None) -> float | None:
+    """The rate a device runs at now."""
+    value = _get(device, "nsrt", ctypes.c_double) if device else None
+    return value[0] if value and value[0] > 0 else None
+
+
+_Listener = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p)
+_ca.AudioObjectAddPropertyListener.argtypes = [ctypes.c_uint32, ctypes.POINTER(_Address), _Listener, ctypes.c_void_p]
+_ca.AudioObjectAddPropertyListener.restype = ctypes.c_int32
+_input_watchers: dict[object, object] = {}
+_inputs_seen: list = [None]
+
+
+def _inputs() -> tuple:
+    """The default microphone and every one connected. (Not aggregates: macOS makes private ones as Mint's own audio
+    starts, which would look like a change each time.)"""
+    return (default_device(output=False),
+            tuple(sorted(d["uid"] for d in devices() if d["inputs"] and d["transport"] != "aggregate")))
+
+
+@_Listener
+def _inputs_changed(_object, _count, _addresses, _data) -> int:
+    try:
+        now = _inputs()
+        if now != _inputs_seen[0]:
+            _inputs_seen[0] = now
+            for told in list(_input_watchers.values()):
+                told()
+    except Exception:
+        log.debug("a microphone watcher failed", exc_info=True)
+    return 0
+
+
+_listening = threading.Event()
+
+
+def watch_inputs(told):
+    """Call `told()` (a CoreAudio thread) when another microphone becomes the default, or one comes or goes. -> stop()."""
+    key = object()
+    _input_watchers[key] = told
+    if not _listening.is_set():                # listeners for good: taking one away can race with its last call
+        _listening.set()
+        _inputs_seen[0] = _inputs()
+        for selector in ("dIn ", "dev#"):
+            address = _Address(_fourcc(selector), GLOBAL, 0)
+            status = _ca.AudioObjectAddPropertyListener(SYSTEM, ctypes.byref(address), _inputs_changed, None)
+            if status:
+                log.warning("changes of the microphones can't be watched (%s: %s)", selector, status)
+    return lambda: _input_watchers.pop(key, None)
 
 
 def builtin_mic() -> dict | None:

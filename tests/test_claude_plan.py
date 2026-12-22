@@ -94,6 +94,9 @@ def fake(tmp_path, monkeypatch):
     yield Fake()
     claude_plan.close_all()
     claude_plan._login[0] = None
+    deadline = time.monotonic() + 10                  # a sign-in check still running would hide the next test's own
+    while claude_plan._refreshing.is_set() and time.monotonic() < deadline:
+        time.sleep(0.02)
 
 
 def _assistant(out):

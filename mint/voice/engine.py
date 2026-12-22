@@ -12,6 +12,8 @@ Living alongside other apps (calls, music, meetings) shaped the rest:
 * Voice processing ducks every other app's audio. The adjustable part is set
   to its minimum; the flat -15 dB applied when the unit is created is lifted
   for Mint's process (audio_devices.unduck).
+* Without voice processing the microphone is opened by itself (plain_mic), never through an AVAudioEngine: that
+  one takes hold of the default microphone, and with earbuds connected their sound turned to call quality.
 * With headphones or AirPods there is no echo to cancel, so in "auto" mode
   voice processing is simply off - no ducking at all, no hidden aggregate
   device.
@@ -42,12 +44,14 @@ import logging
 import threading
 import time
 import warnings
+import weakref
 
 import AVFoundation as A
 import numpy as np
 
 from mint.core import config
 from mint.voice import devices as audio_devices
+from mint.voice import plain_mic
 
 log = logging.getLogger("mint.voice.audio")
 
@@ -177,6 +181,8 @@ class VoiceAudio:
     _rest_token = None
     _built_rates: tuple | None = None
     playing = False
+    _changed_meanwhile = ""                    # a device change noticed during a rebuild (its reason)
+    _unwatch = None                            # stops _watch_inputs
     _retired: list | None = None              # [(token, (engine, out_engine, player, mic))] (RETIRE_FOR)
     _unplayed = None                           # deque of the chunks scheduled and not yet played (STALL_FOR)
     _carry: tuple | list = ()                  # those chunks, kept across a start/rebuild to be scheduled again
@@ -246,10 +252,23 @@ class VoiceAudio:
         # then zeros). So the engine is built at the first start, once the user
         # has paused.
         self._deferred = defer
+        self._watch_inputs()
         if defer:
             self.status = "starting after the hand-over"
         else:
             self._build()
+
+    def _watch_inputs(self) -> None:
+        """For as long as this object lives, also while the microphone won't start: another one plugged in, or made the
+        default, is looked at (_after_notice rebuilds only when it matters). Holds no reference to it."""
+        me = weakref.ref(self)
+
+        def changed() -> None:
+            audio = me()
+            if audio is not None:
+                audio._schedule_restart("the microphones changed", device_change=True)
+        self._unwatch = audio_devices.watch_inputs(changed)
+        weakref.finalize(self, self._unwatch)
 
     # --- building the engine ------------------------------------------------------
 
@@ -306,9 +325,14 @@ class VoiceAudio:
         # a single engine without voice processing cannot use different
         # devices for input and output (in testing the mic went silent, or
         # Mint's voice went to the chosen mic's device).
+        # The one that records is no AVAudioEngine: that would grab the default microphone first, whichever is
+        # chosen after it, and put earbuds in call mode (plain_mic).
         self._retire()                         # the old engine outlives this build (RETIRE_FOR)
-        self.engine = A.AVAudioEngine.alloc().init()
-        self.mic = self.engine.inputNode()
+        if want_vp:
+            self.engine = A.AVAudioEngine.alloc().init()
+            self.mic = self.engine.inputNode()
+        else:
+            self.engine = self.mic = plain_mic.PlainMic(in_id)
         self.out_engine = self.engine if want_vp else A.AVAudioEngine.alloc().init()
         self.player = A.AVAudioPlayerNode.alloc().init()
         self.out_engine.attachNode_(self.player)
@@ -343,7 +367,7 @@ class VoiceAudio:
         self._observers = [center.addObserverForName_object_queue_usingBlock_(
             A.AVAudioEngineConfigurationChangeNotification, engine, None,
             lambda note: self._schedule_restart("the audio setup changed", device_change=True))
-            for engine in {id(self.engine): self.engine, id(self.out_engine): self.out_engine}.values()]
+            for engine in (self.out_engine,)]  # (microphones that come and go: _watch_inputs)
         self.status = self._describe(in_id, out_id)
         log.info("audio: %s", self.status)
 
@@ -478,7 +502,7 @@ class VoiceAudio:
             else:
                 if self.output_uid and out_id:
                     self.out_engine.outputNode().AUAudioUnit().setDeviceID_error_(out_id, None)
-                if (self.input_uid or override) and in_id:
+                if (self.input_uid or override) and in_id and not isinstance(self.mic, plain_mic.PlainMic):
                     self.mic.AUAudioUnit().setDeviceID_error_(in_id, None)
                     if self.mic.AUAudioUnit().deviceID() != in_id:
                         log.warning("microphone choice did not take; using the system default")
@@ -683,6 +707,7 @@ class VoiceAudio:
             was_speaking = bool(self.playing or self._pending)
             self._restart_pending = False
             self._restart_after_play = ""      # this rebuild is the one that was waiting
+            self._changed_meanwhile = ""
             self._restarting = True
             log.warning("audio: restarting (%s)", reason)
             print(f"  [audio: restarting - {reason}]", flush=True)
@@ -718,6 +743,9 @@ class VoiceAudio:
             finally:
                 self._restarting = False
                 self._restarted_at = time.monotonic()
+            changed, self._changed_meanwhile = self._changed_meanwhile, ""
+            if changed and self._started and self._setup_changed():
+                self._schedule_restart(changed)
             if was_speaking and not replayed:
                 self._maybe_idle()             # the reply was cut by this rebuild: the session must hear "idle"
             if self.on_reconfigure is not None:
@@ -734,6 +762,8 @@ class VoiceAudio:
         blocks nothing (no _restart_pending): the reply and the watchdog go on until a rebuild really runs."""
         if device_change and not (self._closed or self.suspended or self.resting):
             self._failed_rounds, self._retry_after, self.degraded = 0, 0.0, False
+        if device_change and self._restarting:
+            self._changed_meanwhile = reason   # perhaps after this rebuild chose its devices: looked at when it ends
         if self._closed or self._notice_armed or self.suspended or self.resting or self._restarting:
             return
         if not self._may_retry():
@@ -880,8 +910,7 @@ class VoiceAudio:
             was_speaking = bool(self.playing or self._pending or self._carry)
             self.suspended = True
             self._forget_kept()                # a call has the speaker: the reply is not played after it
-            self._teardown()
-            self._graph_dropped = True         # (observers are gone: a rest that ends later must rebuild)
+            self._drop_graph()                 # (a rest that ends later must rebuild)
         if was_speaking:
             self._maybe_idle()                 # (a call took the speaker mid-reply)
         log.info("audio suspended: %s", reason)
@@ -911,6 +940,15 @@ class VoiceAudio:
         timer.start()
         log.info("audio resting: the microphone is off")
 
+    def _drop_graph(self) -> None:
+        """Under the build lock: let go of the stopped graph (the next start builds a new one). A stopped engine that
+        is only kept still holds the microphone: earbuds connected later went into call mode for it (plain_mic)."""
+        self._teardown()
+        self._graph_dropped = True
+        self._retire()
+        self.engine = self.out_engine = self.player = self.mic = None
+        self.bypassed = False
+
     def _release_rest(self, token) -> None:
         """Timer, REST_KEEP into a rest: a long rest is not the hold-to-talk cadence. Whether a stopped voice-
         processing engine still holds the microphone (or ducks others) can't be known without hardware, so the
@@ -918,8 +956,7 @@ class VoiceAudio:
         with self._build_lock:
             if self._closed or not self.resting or token is not self._rest_token or self._graph_dropped:
                 return
-            self._teardown()
-            self._graph_dropped = True
+            self._drop_graph()
         log.info("audio resting for a while: the stopped engine is let go")
 
     def _reusable(self) -> bool:
@@ -1133,15 +1170,21 @@ class VoiceAudio:
 
     def _ensure_output(self) -> bool:
         if self.out_engine is self.engine:
-            return True
+            return self.out_engine is not None
         with self._output_lock():
-            if self.out_engine.isRunning():
+            out, player = self.out_engine, self.player      # (a call may let go of them meanwhile, _drop_graph)
+            if out is None or player is None:
+                return False
+            if out.isRunning():
                 return True
-            ok, error = self.out_engine.startAndReturnError_(None)
+            ok, error = out.startAndReturnError_(None)
             if not ok:
                 log.warning("the speaker did not start: %s", error)
                 return False
-            self.player.play()
+            if self.out_engine is not out:
+                out.stop()
+                return False
+            player.play()
             self._played_since_start = False
             return True
 
@@ -1161,8 +1204,9 @@ class VoiceAudio:
             if self._pending:
                 return
         with self._output_lock():
-            if self.out_engine.isRunning() and not self.playing:
-                self.out_engine.pause()
+            out = self.out_engine
+            if out is not None and out.isRunning() and not self.playing:
+                out.pause()
 
     async def play(self, in_queue: asyncio.Queue, on_idle=None, on_chunk=None) -> None:
         self._loop = asyncio.get_running_loop()
@@ -1239,7 +1283,8 @@ class VoiceAudio:
         """Schedule one chunk of Mint's voice (24 kHz 16-bit mono) on the player; the caller holds the schedule
         lock. Kept in _unplayed until it has played, for _keep_unplayed. False: nothing to play it on (a call has
         the speaker, closed, or not started) - nothing is kept for later either."""
-        if self.suspended or self._closed or not self._started:
+        player = self.player
+        if self.suspended or self._closed or not self._started or player is None:
             return False
         samples = np.frombuffer(chunk, dtype=np.int16).astype(np.float32) / 32768
         if samples.size == 0:
@@ -1260,7 +1305,6 @@ class VoiceAudio:
             self._unplayed.append(chunk)
         self.playing = True
         self._speech_until = max(self._speech_until, now) + samples.size / config.RECEIVE_SAMPLE_RATE
-        player = self.player
         player.scheduleBuffer_completionHandler_(buffer, lambda: self._finished_one(gen))
         self._arm_stall_check()
         return True
@@ -1323,9 +1367,10 @@ class VoiceAudio:
     def duck(self, on: bool) -> None:
         """Turn Mint's voice down while it is not yet sure the voice cutting
         in is the user's (the voice lock needs ~1 s); back up if it is not."""
-        if self._deferred:
+        player = self.player if not self._deferred else None
+        if player is None:                     # (or let go of: a call, a long rest)
             return
-        self.player.setVolume_(0.25 if on else 1.0)
+        player.setVolume_(0.25 if on else 1.0)
 
     def flush(self) -> None:
         """Stop speaking now: drop everything scheduled (the user cut in)."""
@@ -1334,10 +1379,11 @@ class VoiceAudio:
         self._forget_kept()
         with self._lock:
             self._pending = 0
-        if self._started:
-            self.player.stop()
-            if self.out_engine.isRunning():    # (paused while idle: it starts again with the next sound)
-                self.player.play()
+        out, player = getattr(self, "out_engine", None), getattr(self, "player", None)
+        if self._started and player is not None:
+            player.stop()
+            if out is not None and out.isRunning():    # (paused while idle: it starts again with the next sound)
+                player.play()
         self.playing = False
         self._speech_until = 0.0
         self._drop_speech()
@@ -1354,5 +1400,7 @@ class VoiceAudio:
     def close(self) -> None:
         with self._build_lock, self._schedule_lock():
             self._closed = True
+            if self._unwatch is not None:
+                self._unwatch()
             self._forget_kept()
             self._teardown()

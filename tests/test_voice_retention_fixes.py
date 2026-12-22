@@ -150,13 +150,19 @@ def test_record_samples_releases_capture_and_stream_on_error(monkeypatch):
             closed.append("close")
 
     class Audio:
+        def get_default_input_device_info(self):
+            return {"index": 0, "name": "Microphone", "maxInputChannels": 1, "defaultSampleRate": 48000.0}
+
+        def get_device_count(self):
+            return 0
+
         def open(self, **k):
             return Stream()
 
         def terminate(self):
             closed.append("terminate")
 
-    fake = types.SimpleNamespace(PyAudio=Audio, paInt16=8)
+    fake = types.SimpleNamespace(PyAudio=Audio, paInt16=8, paFloat32=1)
     monkeypatch.setitem(sys.modules, "pyaudio", fake)
     with pytest.raises(OSError):
         wake_train.record_samples(n=1, seconds=1.0)
