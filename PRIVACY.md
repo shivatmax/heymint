@@ -15,16 +15,21 @@ collects nothing. What leaves your Mac goes straight from your Mac to the AI ser
   clipboard history, memory or logs.
 - **Text recognition** of screenshots and documents uses Apple's Vision framework on your Mac.
 
-## Sent to services you set up
+## Sent from your Mac
 
 | When | What is sent | To |
 |---|---|---|
 | Mint is awake (after the wake word, a shortcut or a typed request) | Your voice and words, and screenshots or text from the screen when a task needs them | Google Gemini API |
 | Dictation | The audio you hold the key for | Google Gemini API |
 | Meeting notes, video watching and editing, translations, documents | The recorded audio, video frames or captions, and the document text being worked on | Google Gemini API |
-| Background agents and Codex (optional) | The task and the files or pages it works on | OpenAI |
+| Thinking, background agents, web tasks or screen work with another AI provider (optional; only once you add its key, connect its plan or pick its model; for coding jobs, also when Codex is already signed in on your Mac) | The task and what it works on: files, pages, and pictures or text from the screen | That provider: Anthropic (Claude), OpenAI (ChatGPT, Codex), OpenRouter, Groq, xAI, or an address of your own. A model that runs on your Mac through Ollama gets it without it leaving your Mac (Ollama's cloud models do not run there) |
+| Memory | Short pieces of what Mint remembers, so it can find the ones that fit a request | Google Gemini API |
+| Looking things up on the web (when you ask, or a task needs it) | The search words or the address of the page, and for a quick answer the country set on your Mac | Google (through Gemini), DuckDuckGo, Yahoo or Wikidata, and the sites it opens; Exa or Tavily if you add their key |
+| Weather and headlines | The place or topic. Without a place, the weather service works out roughly where you are from your IP address | wttr.in; Google News |
+| Apps you connect in Settings ▸ Connectors, such as Notion, Linear or Slack (optional) | What a request needs to read or change there; the app's name, when you ask Mint to find a new one | That app; for finding one, the MCP Registry (registry.modelcontextprotocol.io), your thinking model with web search, and the app's own site; Composio as well, for the apps you connect through it with your Composio key |
+| Downloading an extra, such as a speech model or the voice lock (when you turn on a feature that needs one) | A request for the file, with no data about you | GitHub, Hugging Face (blob.handy.computer if it is down) or PyPI |
 | Other AI apps (optional; off until you turn it on) | The state and outcome of the jobs they ask Mint for, which can include text read from the screen | The AI app you connected, and its provider |
-| Quick choices and the screen-control engine (optional) | The request, and the names of the controls in the app in front (no screenshots) | TypeSafe Jev |
+| Quick choices and the screen-control engine (optional) | The request and what Mint is choosing between: names of controls, apps, accounts and skills, text on the screen, and on a web task the page's address, text and filled-in fields. Also the latest words of your conversation, and words Mint heard while awake, to tell whether they were meant for it. No screenshots | TypeSafe Jev, once you add its key |
 | Telegram remote control (optional; off until you add your own bot token and switch it on) | The requests and voice notes you send your bot, Mint's steps and replies, and screenshots or files from those requests | Telegram (your own bot, through the Bot API; voice notes are transcribed by the Google Gemini API) |
 | Email control (optional; off until you set it up) | Mint reads new mail in the address you give it (only messages from senders you allowed, with the subject prefix) and sends its replies to them | Your mail provider (IMAP / SMTP, or Apple Mail) |
 | Google Meet calls (optional; only when you ask for a call) | Mint's voice, and your screen while it is shared, to the people in the call | Google Meet (in a separate Chrome window) |
@@ -32,7 +37,7 @@ collects nothing. What leaves your Mac goes straight from your Mac to the AI ser
 | Watching or editing a web video | The video's address | The video site (via yt-dlp) |
 | Checking for updates (the downloaded app, at launch and every 12 hours; off with Settings ▸ Automatic updates) | A request for the latest release, with no data about you (GitHub sees your IP address, as with any download) | GitHub |
 
-Read each provider's terms: Google's for the Gemini API, OpenAI's and TypeSafe's. Some free tiers
+Read each provider's terms: Google's for the Gemini API, TypeSafe's, and those of any provider you added. Some free tiers
 may use your data to improve their models. Paid tiers usually don't.
 
 ## You are in control
@@ -52,4 +57,4 @@ may use your data to improve their models. Paid tiers usually don't.
 Questions or concerns: open an issue, or contact the Maintainer through
 [github.com/shivatmax](https://github.com/shivatmax).
 
-*Last updated: 7 October 2026.*
+*Last updated: 22 December 2026.*
