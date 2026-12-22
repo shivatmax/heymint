@@ -820,7 +820,7 @@ def session_busy(mint) -> str:
                 return "working on a task"
         except Exception:
             pass
-    if getattr(mint, "_timers", None):
+    if getattr(mint, "_timers", None) or getattr(mint, "_ringing", None):
         return "a timer is running"
     if getattr(mint, "enroller", None) is not None or getattr(mint, "_recalibrating", False):
         return "training the voice"

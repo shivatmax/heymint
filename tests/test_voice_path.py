@@ -672,6 +672,7 @@ def test_hindi_stop_words_count_only_alone(said, stops):
     ("Can you cancel my gym membership before they stop offering refunds", False),
     ("can you cancel the meeting with the hold on list", False), ("cancel my meeting with Alex tomorrow. Stop talking", True),
     ("cancel my meeting with Alex tomorrow no stop talking", True),
+    ("No, no, stop!", True), ("wait, no, stop", True), ("Oh no, stop!", True), ("no no don't stop", False),
     ("No, stop!", True), ("no stop", True), ("no, don't stop", False),
     ("cancel that, open Slack", True), ("cancel, and start a meeting", True), ("Mint, cancel", True), ("don't cancel", False)])
 def test_cancelling_a_meeting_or_a_timer_is_a_request_not_a_stop(said, stops):

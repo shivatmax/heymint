@@ -157,7 +157,8 @@ def is_stop(text: str, phrases: list[str] | None = None) -> bool:
         for i in range(len(words) - n + 1):
             if words[i:i + n] != target:
                 continue
-            if i > 0 and words[i - 1] in _NEGATIONS and not (words[i - 1] == "no" and (i == 1 or i > asked)):       # ("No, stop!")
+            if i > 0 and words[i - 1] in _NEGATIONS and not (
+                    words[i - 1] == "no" and (i > asked or set(words[:i]) <= {"no", "oh", "wait"})):       # ("No, no, stop!")
                 continue
             if target[-1] == "stop" and _about_something(words, i + n):
                 continue

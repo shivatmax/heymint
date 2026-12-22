@@ -2996,7 +2996,7 @@ class Mint:
             self._new_segment()
         if not self._turn_open:
             self._heard = self._said = ""
-            self._yes_to = 0
+            self._yes_to, self._talked_over = 0, False
             self.ui.new_exchange()
             self._turn_open = True
             self._stop_armed = True
@@ -4827,7 +4827,7 @@ class Mint:
                         self._state(self._idle_state())     # (a held request on its way keeps "thinking")
                     self._unanswered = "" if self._held_clip else self._unanswered or self._lost_words()
                     self._heard = self._said = ""
-                    self._yes_to = 0
+                    self._yes_to, self._talked_over = 0, False
                     if self._unanswered and self._unanswered not in self._pending_text:
                         # The last session dropped (1011) before answering: it never heard it. Send it again.
                         self._print(f"[sending again after the drop: {self._unanswered[:80]}]")
@@ -5116,7 +5116,7 @@ class Mint:
 
     def _can_unload(self) -> bool:
         from mint.agents.runtime import hub
-        busy = (not self.asleep or self._busy or self._timers or self.enroller is not None
+        busy = (not self.asleep or self._busy or self._timers or self._ringing or self.enroller is not None
                 or self._pending_text or self._pending_wake or self._ear_feeding
                 or getattr(self, "_recalibrating", False)
                 or any(run.active for run in hub.runs.values()) or hub._finished or hub._outbox)

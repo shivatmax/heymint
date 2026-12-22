@@ -1048,13 +1048,15 @@ def test_cancel_my_meeting_heard_whole_is_a_request(mint):
 
 
 def test_a_timer_is_picked_by_its_exact_name_or_its_length_and_not_once_it_rings(mint, monkeypatch):
-    from mint.app import session
+    from mint.app import updater
     monkeypatch.setattr(session.skills, "notify", lambda *a: None)
-    said = asyncio.Event()
+    said, busy = asyncio.Event(), []
 
     async def s():
         async def told(text):
             await asyncio.sleep(0.05)
+            mint.asleep = True
+            busy.append((len(mint._timers), updater.session_busy(mint), mint._can_unload()))
             said.set()
         monkeypatch.setattr(mint, "inject_text", told)
         for minutes, label in ((5, "tea"), (6, "green tea"), (10, "")):
@@ -1067,6 +1069,7 @@ def test_a_timer_is_picked_by_its_exact_name_or_its_length_and_not_once_it_rings
         await asyncio.sleep(1.02)
         assert (await cancel("eggs"))[0].startswith("NOT DONE")
         await asyncio.wait_for(said.wait(), 1)
+        assert busy == [(0, "a timer is running", False)]      # (no restart while it is being said)
     _run(mint, s)
 
 
@@ -1107,6 +1110,9 @@ def test_an_answer_talked_over_by_a_typed_request_is_not_judged_by_it(mint, monk
         mint._turn_open, mint._said = True, "Set!"
         await mint._handle(_msg(server_content=_content(turn_complete=True)))
         assert checked == ["Set!"]                            # this one is the new request's
+        mint._talked_over = True                              # (that turn never ended: the connection dropped)
+        await mint._on_heard("what time is it")
+        assert not mint._talked_over
     _run(mint, s)
 
 
