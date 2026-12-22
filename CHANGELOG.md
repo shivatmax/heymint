@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.4.0 (2026-12-22)
+
 - **Switches in the notch.** A new tab in the open notch has the Mac's quick switches as tiles, each showing what the
   Mac really is now: dark mode, keep awake (right-click for 30 minutes to 5 hours), hidden files, hide the Dock, hide
   the menu bar, desktop icons, Do Not Disturb, mute, Night Shift, screen off and lock. More to add: file extensions,
