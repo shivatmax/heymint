@@ -38,7 +38,7 @@ Two models, each doing what it is best at:
 | Gemini Flash (lite first) | Background work: conversation summaries, fact extraction, writing skills, vision grounding |
 | GPT-6 Luna / Cody (Claude Code or Codex) | Sub-agents for long background jobs (research, code, documents, building sites) |
 
-Mint acts through **79 tools**. Wherever it can, it uses a direct route (an API,
+Mint acts through **more than 100 tools**. Wherever it can, it uses a direct route (an API,
 the accessibility tree, a menu command, AppleScript) rather than guessing pixels.
 
 ## 2. Getting started

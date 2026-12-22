@@ -10,6 +10,11 @@
   dependencies are installed it saves the key and says it is not checked yet, instead of stopping with an error.
 - **[PRIVACY.md](PRIVACY.md) says more:** it now names the other AI providers you can add, web searches, weather and
   headlines, connected apps and model downloads.
+- **A new website.** The landing page is made again from scratch around the notch: a live one you can try, with Mint on
+  the page doing what you type (find a button, number everything you can press, compare, turn the lights off), a small
+  moving scene for each big feature, the crew, a comparison with Skydive, Freefall and Boring Notch with its sources,
+  and Download and Star always at the top. It says plainly that Mint is free with a free Gemini API key. It works on
+  phones, in the dark, with Reduce Motion and without scripts. The docs are unchanged.
 
 ## 1.5.0 (2026-12-22)
 

@@ -163,7 +163,8 @@ under pytest. Add a check next to the code you changed when you can.
 ## The guide website
 
 The illustrated guide at [hey-mint.pages.dev](https://hey-mint.pages.dev/) is plain HTML in
-`guide/`. Edit the page sources in `guide/src/*.html`, then:
+`guide/`. Edit the page sources in `guide/src/*.html` (the landing page is `guide/src/index.html`; its design rules are in
+[landing-design.md](landing-design.md)), then:
 
 ```sh
 make guide                                  # rebuilds guide/*.html, the sitemap and the search index
