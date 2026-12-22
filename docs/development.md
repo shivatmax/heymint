@@ -195,12 +195,20 @@ What `packaging/build_app.sh` does:
 
 1. Downloads a standalone Python 3.12 (checksum verified) and installs `requirements.txt` into it.
 2. Copies `portaudio` into the app and relinks PyAudio to it (with `delocate`).
-3. Fetches the wake word feature models and the voice lock model (checksum verified).
-4. Trims the runtime (tests, headers, pip, unused standard library).
-5. Copies `mint/`, the models and the example configs into `Contents/Resources/app`.
+3. Fetches the wake word feature models (checksum verified), and checks that the voice lock model, which is not
+   in the app, can still be downloaded with the checksum Mint expects.
+4. Trims the runtime (tests, headers, pip, unused standard library, the `anthropic` library), strips local symbols
+   and the Intel half of universal libraries, and imports every requirement with the app's Python.
+5. Copies `mint/`, the wake word models and the example configs into `Contents/Resources/app`, then fetches the
+   Claude add-on with the app's own Python and imports it.
 6. Compiles the Swift launcher and the screen-control engine, draws the icon and writes
    `Info.plist` (with the permission prompts' wording).
-7. Signs every binary, then the engine, then the app, then makes the DMG.
+7. Signs every binary, then the engine, then the app, then makes the DMG (LZMA).
+
+**Size budget.** The build stops if the app or the DMG is over `MAX_APP_MB` / `MAX_DMG_MB` (at the top of the
+script), if `campplus.onnx` or `anthropic` is back in the app, or if compiled `.pyc` files land among the
+libraries. Something most people never use belongs in `mint/core/extras.py`, fetched when needed. To move the
+Claude add-on to a new version, change the wheel's address and sha256 there together.
 
 Build requirements: an Apple silicon Mac, `python3` 3.11+, the Xcode command line tools,
 `brew install portaudio`, and `git` (the build id comes from the current commit). The version
@@ -307,7 +315,23 @@ nothing is played or recorded). `pictures` compares the ways of handing a `look`
 with `--spoken`; `nonblocking` shows what a model does with a `NON_BLOCKING` tool. Run it again before changing how
 tool results carry pictures, or for a new voice model.
 
+Three more, run the same way (`--env-file`, `--trials`; requests are synthesised with `say` into files):
+
+- `bench/turn_end_probe.py`: time from the last word to the first sound for different end-of-speech settings, and
+  whether a pause cuts a request in two.
+- `bench/talkover_probe.py`: talks over a running tool with Mint's real prompt and tools. Is the call lost, are both
+  answered? Run it before changing `session.TALK_OVER`.
+- `bench/seeing_probe.py`: a picture sent as the user begins to speak, against the `look` tool: speed, stale pictures,
+  and what it costs questions that are not about the screen.
+
 ## Measuring the screen operator
+
+`bench/operator_speed.py` measures the operator's loop offline: the real `_loop` against a pretend app, hands and
+Claude session on virtual time, so it takes seconds and repeats exactly. It prints p50/p95 per stage, time to the first
+action and to the finished job, and model calls and pictures per job. `--json out.json` saves a run, `--compare
+old.json` sets one against another, `--no-stream` turns early steps off, and `--from-log` summarises the step times in
+your own `~/Library/Logs/Mint/tools.log`. The model and app delays are settings in the file (`DELAYS`): use it to
+compare two versions of the loop, not to quote real speeds. Run it before and after changing the loop.
 
 `scripts/operator_bench.py` runs the real operator on real apps on your Mac (TextEdit, Notes, Calculator, Reminders):
 each task sets itself up, checks its own result and cleans up (everything it makes is tagged `MintBench`). Besides

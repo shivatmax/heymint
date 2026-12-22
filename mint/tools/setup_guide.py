@@ -189,6 +189,9 @@ def _voice() -> dict:
     if getattr(lock, "stale", False):
         return _r(PARTIAL, "Needs training again (the voice model was upgraded)",
                   step="Under Your voice, click Retrain my voice and follow along - about two minutes.")
+    if lock.enrolled and lock.model_missing():
+        return _r(PARTIAL, "Trained; still downloading what it needs (about 28 MB)",
+                  step="Keep the Mac online for a minute: Mint fetches it by itself.")
     if lock.enrolled:
         return _r(READY, f"Trained {getattr(lock, 'enrolled_at', '') or ''}".strip())
     return _r(MISSING, "Not trained yet")

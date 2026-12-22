@@ -316,7 +316,8 @@ def test_an_instant_switch_that_failed_is_told_to_the_model(monkeypatch):
     async def ask(result):
         answers["now"] = result
         me = types.SimpleNamespace(loop=asyncio.get_running_loop(), _heard="show hidden files", _turn_open=True,
-                                   _suppress_turn=False, _print=lambda *_: None)
+                                   _suppress_turn=False, _print=lambda *_: None, _ears_had=lambda *a: False)
+        me._do_instant = lambda *a: session.Mint._do_instant(me, *a)
         session.Mint._instant_poke(me)
         await asyncio.sleep(0.05)                                               # the model asks while Finder restarts
         args = {"control": "hidden_files", "value": "show"}
@@ -405,7 +406,8 @@ def test_restarting_finder_waits_for_the_screen(monkeypatch):
     async def go():
         background.screen.operator_steps = 1                                    # the operator is clicking in Finder
         me = types.SimpleNamespace(loop=asyncio.get_running_loop(), _heard="show hidden files", _turn_open=True,
-                                   _suppress_turn=False, _print=lambda *_: None)
+                                   _suppress_turn=False, _print=lambda *_: None, _ears_had=lambda *a: False)
+        me._do_instant = lambda *a: session.Mint._do_instant(me, *a)
         session.Mint._instant_poke(me)
         await asyncio.sleep(0.1)
         assert not ran

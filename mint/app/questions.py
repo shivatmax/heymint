@@ -44,7 +44,8 @@ def _screen(ask: dict) -> dict:
                       said.startswith("STARTED") and not _refused(words)) if said else ""
     source = ask.get("source") or ""         # another AI app asked for it: its words, and only an answer given here counts
     return {"id": (id(run), at), "title": f"{source} asked: {run.goal}" if source else run.goal,
-            "question": ask["question"], "source": source, "approval": why in ("risk", "space"), "send": send}
+            "question": ask["question"], "source": source, "approval": why in ("risk", "space"), "send": send,
+            "picture": ask.get("picture")}
 
 
 def _job(hub, run) -> dict:

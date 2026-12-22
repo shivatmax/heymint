@@ -176,6 +176,22 @@ def skip_app(app: dict, skips: list[str] | None = None) -> str:
     return ""
 
 
+def may_not_see(app: dict, seen: dict, browsers, private_window) -> str:
+    """Why this window is not looked at ('' = it may be): a password box, a private window. `seen` =
+    memory_sources.read; `browsers` = every app that opens web pages; `private_window` asks the browser."""
+    if seen.get("secure"):
+        return "a password field"
+    bundle, title = str(app.get("bundle") or ""), str(seen.get("title") or "")
+    if private_title(title):
+        return "a private window"
+    if bundle not in BROWSERS and bundle in browsers and (
+            seen.get("web") or seen.get("url") or seen.get("truncated") or BROWSERISH.search(bundle)):
+        return "a private window"                       # a browser Mint can't ask (Vivaldi, Chrome Canary...)
+    if bundle in BROWSERS and private_window(bundle, seen.get("window_id"), title):
+        return "a private window"
+    return ""
+
+
 def private_title(title: str) -> bool:
     low = (title or "").lower()
     return any(marker in low for marker in PRIVATE_TITLES)
@@ -1087,16 +1103,10 @@ class Watcher:
         bundle, name = str(app.get("bundle") or ""), str(app.get("name") or "")
         seen = self.sources.read(int(app["pid"]))
         self.budget.note(bundle, float(seen.get("ms") or 0.0), bool(seen.get("truncated")))
-        if seen.get("secure"):
-            return "skipped: a password field"
         raw_title = str(seen.get("title") or "")
-        if private_title(raw_title):
-            return "skipped: a private window"
-        if bundle not in BROWSERS and bundle in self._browsers() and (
-                seen.get("web") or seen.get("url") or seen.get("truncated") or BROWSERISH.search(bundle)):
-            return "skipped: a private window"          # a browser Mint can't ask (Vivaldi, Chrome Canary...)
-        if bundle in BROWSERS and self.sources.private_window(bundle, seen.get("window_id"), raw_title):
-            return "skipped: a private window"
+        why = may_not_see(app, seen, self._browsers(), self.sources.private_window)
+        if why:
+            return f"skipped: {why}"
         title, hidden = scrubbed(raw_title)
         text, dropped = scrubbed(str(seen.get("text") or ""))
         hidden += dropped

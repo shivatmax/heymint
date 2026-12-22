@@ -298,9 +298,12 @@ def declarations() -> list[types.FunctionDeclaration]:
             "describe (an open dialog always wins), moves the pointer there and clicks like a "
             "person, then checks what changed. For typing it clicks the field, pastes the text "
             "and checks the field holds it. One control per call; call again for the next step.",
-            {"action": {**STRING, "enum": ["click", "type", "double_click", "right_click", "dismiss"],
+            {"action": {**STRING, "enum": ["click", "type", "double_click", "right_click", "dismiss", "show"],
                         "description": "dismiss closes the open dialog, menu or popup (Escape, its close "
-                                       "button, or a click beside it); target can be empty."},
+                                       "button, or a click beside it); target can be empty. show only points at "
+                                       "a control and never presses it ('where is the Export button', 'which "
+                                       "button do I press'; not for files or people); target 'numbers' tags "
+                                       "everything clickable with numbers."},
              "target": {**STRING, "description":
                         "The control in plain words, as specific as you can: 'Create project button "
                         "in the dialog', 'Project name field', 'New project in the menu', 'the chat "
@@ -525,6 +528,20 @@ async def _run_routine(name: str) -> str:
     return f"Ran '{chosen}':\n" + "\n".join(results)
 
 
+def ui_act_which(args: dict) -> str:
+    """When this click names several controls alike: tag them, nothing pressed, and the question to ask. Else ''."""
+    from mint.screen import ground
+    app = ground.running_app(str(args["app"])) if args.get("app") else None
+    if args.get("_number") or (args.get("app") and app is None) or (not args.get("app") and ground.OWN_CHAT_OPEN):
+        return ""
+    try:
+        return ground.which_one(str(args.get("action", "click")), str(args.get("target", "")), str(args.get("text", "")),
+                                bool(args.get("press_return", False)), app)
+    except Exception:
+        log.debug("which one?", exc_info=True)
+        return ""
+
+
 def _ui_act(args: dict) -> str:
     from mint.screen import ground
     if args.get("app"):
@@ -543,8 +560,10 @@ def _ui_act(args: dict) -> str:
         # Not brought forward here: ground.act presses through Accessibility in the background when
         # it can, and brings the app forward itself only for the pointer or keyboard.
         return ground.act(str(args.get("action", "click")), str(args.get("target", "")),
-                          str(args.get("text", "")), bool(args.get("press_return", False)), app=app)
-    if ground.OWN_CHAT_OPEN and not args.get("app") and str(args.get("action", "click")) == "click":
+                          str(args.get("text", "")), bool(args.get("press_return", False)), app=app,
+                          number=args.get("_number"))
+    if ground.OWN_CHAT_OPEN and not args.get("app") and not args.get("_number") \
+            and str(args.get("action", "click")) == "click":
         # Mint's chat is open: "the Sleep button" means Mint's own, if it has one.
         target = set(ground._words(str(args.get("target", ""))))
         if any(set(ground._words(c["label"])) & target - {"button", "the", "in", "chat"} for c in ground.own_controls()):
@@ -552,7 +571,7 @@ def _ui_act(args: dict) -> str:
             if not result.startswith("FAILED"):
                 return result
     return ground.act(str(args.get("action", "click")), str(args.get("target", "")),
-                      str(args.get("text", "")), bool(args.get("press_return", False)))
+                      str(args.get("text", "")), bool(args.get("press_return", False)), number=args.get("_number"))
 
 
 _KEY_WORDS = {

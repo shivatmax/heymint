@@ -186,7 +186,7 @@ def _what_claude_reads(monkeypatch):
 
         def close(self):
             pass
-    monkeypatch.setattr(claude_plan, "seeing_session", lambda *a: Session())
+    monkeypatch.setattr(claude_plan, "seeing_session", lambda *a, **_: Session())
     return read
 
 

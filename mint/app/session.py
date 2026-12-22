@@ -192,7 +192,7 @@ def _live_config() -> types.LiveConnectConfig:
     now = local.strftime("%A %B %-d %Y, %-I:%M %p")
     offset = local.strftime("%z")
     zone = f"{local.tzname()} (UTC{offset[:3]}:{offset[3:]})"
-    from mint.app import compaction
+    from mint.app import compaction, seeing
     from mint.core import custom
     from mint.knowledge.conversation import memory
     from mint.tools.diet import clip
@@ -216,6 +216,7 @@ def _live_config() -> types.LiveConnectConfig:
                       f"(your own notes; use them, do not recite them):\n{remembered}" if remembered else "")
                    + (f"\n\n{jobs}" if (jobs := _jobs_note()) else "")
                    + (f"\n\n{brain}" if (brain := _claude_note()) else "")
+                   + (f"\n\n{seeing.NOTE}" if seeing.enabled() else "")
                    + (f"\n\n{compaction.framed(clip(untrusted.notes_for_prompt(_carry_over), 2000))}"
                       if _carry_over else ""))
     from mint.tools import diet as tool_diet
@@ -258,8 +259,21 @@ def _live_config() -> types.LiveConnectConfig:
             )
         ),
         # The everyday tools plus find_tools/use_tool for the rest (tool_diet.py; pref tool_diet false = all).
-        tools=_named(tool_diet.live_tools(tools.tools()), name),
+        tools=_talk_over(_named(tool_diet.live_tools(tools.tools()), name)),
     )
+
+
+def _talk_over(declared: list) -> list:
+    """TALK_OVER, as the server knows it. On copies: the catalog's declarations go to other models too."""
+    kept = []
+    for tool in declared:
+        functions = getattr(tool, "function_declarations", None) or []
+        if any(f.name in TALK_OVER for f in functions):
+            tool = tool.model_copy(update={"function_declarations": [
+                f.model_copy(update={"behavior": types.Behavior.NON_BLOCKING}) if f.name in TALK_OVER else f
+                for f in functions]})
+        kept.append(tool)
+    return kept
 
 
 def _named(declared: list, name: str) -> list:
@@ -271,6 +285,13 @@ def _named(declared: list, name: str) -> list:
             if function.description:
                 function.description = function.description.replace("Mint", name)
     return declared
+
+
+# The model may go on talking while one of these runs. Of a tool the server waits for, the default voice model lost the
+# call when the user spoke meanwhile: neither the question nor, later, the tool's answer was heard
+# (bench/talkover_probe.py).
+TALK_OVER = frozenset({"web_answer", "weather", "read_window", "use_tool",
+                       "web_search", "read_url", "ask_apps", "find_files", "list_emails", "read_email"})
 
 
 _FUZZY_READS = {"web_answer", "ask_apps"}      # = background.FUZZY (tests/test_tool_storm.py keeps them equal)
@@ -551,52 +572,102 @@ class Mint:
         except Exception:
             log.debug("voice lock notice", exc_info=True)
 
-    def refresh_voice_lock(self) -> None:
-        """Turn the voice lock on or off to match settings and enrolment."""
+    def _addon_fetched(self, name: str) -> None:
+        """A download that was waited for arrived (on the fetching thread)."""
+        if name != "voice_model":
+            return
+        told = getattr(self, "_told_broken_lock", False)
+
+        def arrived() -> None:
+            self.refresh_voice_lock()           # loads it, and rebuilds an old voiceprint now that it can
+            from mint.core import prefs
+            from mint.voice import voicelock
+            if told and self._gate is not None and not getattr(self, "_recalibrating", False) \
+                    and not voicelock.health().get("blocking"):
+                self._print("[voice lock: ready]")
+                skills.notify(prefs.name(), "Your voice lock is ready.")
+        if getattr(self, "loop", None) is not None:
+            self.loop.call_soon_threadsafe(arrived)
+        else:
+            arrived()
+
+    def refresh_voice_lock(self, rebuild: bool = True) -> None:
+        """Turn the voice lock on or off to match settings and enrolment. `rebuild`: make an old voiceprint anew from
+        the saved recordings (False after that failed: the lock then goes off, rather than shut its owner out)."""
         from mint.core import prefs
         from mint.voice import voicelock
         lock = voicelock.lock
-        on = bool(prefs.get("voice_lock")) and lock.enrolled
         outdated = lock.stale or (lock.enrolled and lock.templates is None)
-        if outdated and voicelock.RECORDINGS.exists() and not getattr(self, "_recalibrating", False):
+        if (lock.enrolled or lock.stale or voicelock.plain.enrolled) and lock.model_missing():
+            from mint.core import extras
+            extras.on_fetched(self._addon_fetched)
+            extras.fetch_in_background(extras.VOICE_MODEL)      # until it is here the lock refuses (voicelock)
+        if rebuild and outdated and voicelock.RECORDINGS.exists() and not lock.model_missing() \
+                and not getattr(self, "_recalibrating", False) and not getattr(self, "_rebuild_failed", False):
             # A voiceprint from an older version (other features, or before the
             # wake-phrase check): rebuild it - and the personal "Hey Mint" -
             # from the saved enrolment audio. No retraining needed. (The user's
             # voiceprint went stale on 24 Sep and the lock silently stayed off
             # for two days; their recordings were on disk the whole time.)
-            self._recalibrating = True
+            self._recalibrating = voicelock.rebuilding = True
+            wanted = voicelock.as_of(voicelock._epoch)          # until "Forget my voice" or a new training
+
+            def refresh(**how) -> None:
+                if self.loop is not None:
+                    self.loop.call_soon_threadsafe(lambda: self.refresh_voice_lock(**how))
+                else:
+                    self.refresh_voice_lock(**how)
 
             def recalibrate():
+                dropped = False
                 try:
                     recorded = voicelock.load_recordings()
                     if not recorded or not recorded[0] or not voicelock.RECORDINGS.exists():
                         return                  # nothing to rebuild from (or "Forget my voice" came meanwhile)
                     self._print("[voice lock: rebuilding from your saved recordings (about a minute)…]")
-                    report = lock.enroll(*recorded)
+                    report = lock.enroll(*recorded, wanted=wanted)
                     from mint.voice.enroll import train_personal_wake
-                    report["hey_mint"] = train_personal_wake(recorded[1], recorded[0])
+                    # "Hey Mint" from both microphones, as low-power training makes it.
+                    low = voicelock.load_recordings(voicelock.RECORDINGS_PLAIN) or ([], [])
+                    try:
+                        report["hey_mint"] = train_personal_wake(recorded[1] + low[1], recorded[0] + low[0], wanted)
+                    except voicelock.Dropped:
+                        raise
+                    except Exception as error:           # the lock is renewed all the same
+                        log.exception("the personal wake word was not renewed")
+                        report["hey_mint"] = f"not renewed ({error})"
                     self._print(f"[voice lock: rebuilt from your saved recordings: consistency "
                                 f"{report['consistency']}, Hey Mint {report['hey_mint']}]")
                     skills.notify(prefs.name(), "Your voice lock is on again - rebuilt from your "
                                                 "saved voice recordings, no retraining needed.")
-                    if self.loop is not None:
-                        self.loop.call_soon_threadsafe(self.refresh_voice_lock)
-                    else:
-                        self.refresh_voice_lock()
+                    refresh()
+                except voicelock.Dropped:
+                    dropped = True
+                    self._print("[voice lock: the old voiceprint is no longer wanted: not renewed]")
                 except Exception as error:
                     log.exception("rebuilding the voiceprint failed")
                     self._print(f"[voice lock: could not rebuild from the recordings ({error}) - "
                                 "please retrain your voice]")
                 finally:
-                    self._recalibrating = False
+                    self._recalibrating = voicelock.rebuilding = False
+                    failed = lock.stale and not dropped and not lock.model_missing()
+                    if failed:
+                        self._rebuild_failed = True      # the same recordings fail again: not at every settings change
+                        if not lock.broken and prefs.get("voice_lock"):       # (a broken one stays shut, and says so)
+                            skills.notify(prefs.name(), "Your voice lock is off: Mint couldn't renew your voiceprint. "
+                                                        "Train your voice again in Settings, Your voice.")
+                    if lock.stale or not lock.enrolled:
+                        refresh(rebuild=not failed)      # (dropped by a "Forget my voice" that failed: once more)
             threading.Thread(target=recalibrate, daemon=True, name="voiceprint-rebuild").start()
+        # Shut, not off, while an old voiceprint waits for its model or is being made anew.
+        on = bool(prefs.get("voice_lock")) and (lock.enrolled or voicelock.waits_to_rebuild())
         # The voiceprint was recorded through echo cancellation; the plain microphone
         # (used while waiting, so other apps' sound is not ducked) hears a voice so
         # differently that the user's own "Hey Mint" scored 0.0-0.25 against a 0.5
         # bar (7-8 Oct log) and was ignored as "another voice". With the lock on,
         # Mint listens through the microphone it was trained on.
         set_mode = getattr(self.audio, "set_mode", None)
-        if set_mode is not None:
+        if set_mode is not None and getattr(self, "enroller", None) is None:     # (training chose its microphone)
             set_mode(quiet_asleep=self._quiet_asleep_wanted(on),
                      reason="voice lock: the microphone it was trained on" if on else "voice lock off")
         if on and self._gate is None:
@@ -650,10 +721,13 @@ class Mint:
         if reason != "shortcut":
             # Opening the console keeps the last exchange on screen to read.
             self.ui.new_exchange()
+        self._open_quick_ears()
         if self._preroll is not None and reason == "wake word":
             # Replay the moment just before waking, so the words spoken right
             # after the wake phrase are not lost - minus the phrase itself.
             tail = self._after_wake_phrase(self._preroll.drain())
+            if self.__dict__.get("_ears") is not None and tail:
+                self._ears.feed(tail, True)           # "Hey Mint, next song" in one breath
             if tail and self.session is not None:
                 await self.out_queue.put(tail)
             elif tail:
@@ -736,6 +810,10 @@ class Mint:
         older = getattr(self, "_held_clip", None)
         if older and not older["sends"]:
             self._print("[the newer words replace the ones still waiting to be sent]")
+        if self.__dict__.get("_ears") is None:
+            self._open_quick_ears()              # (paused: no wake_up to do it)
+        if self.__dict__.get("_ears") is not None and seconds <= turns.ShortWords.LONGEST:
+            self._spawn(self._quick_check(pcm, None))
         clip = self._held_clip = {"pcm": pcm, "at": time.monotonic(), "sends": 0, "words": ""}
         self._spawn(self._expire_clip(clip))
         session = self.session
@@ -1445,6 +1523,10 @@ class Mint:
                 self._turn_levels.append(level)
             if self._gate.state in ("pending", "open") and level > self._gate.speech_threshold():
                 self._user_voice_at = time.monotonic()
+            if self._gate.state == "open" and level > self._gate.speech_threshold():      # (once it is the user's)
+                self._see_ahead()
+            self._hear_short(pcm, self._gate.state in ("pending", "open") and level > self._gate.speech_threshold(),
+                             event)
             if out:
                 Mint._outbound(self, out)
             return
@@ -1453,6 +1535,9 @@ class Mint:
         self._window.sound(time.monotonic(), level > max(0.012, self._noise_floor * 4))
         self._barge_in_check(level)
         Mint._hear_end(self, level, len(pcm))
+        self._hear_short(pcm, self._endpoint.loud)
+        if self._endpoint.loud:
+            self._see_ahead()
         Mint._outbound(self, pcm)
 
     def _outbound(self, pcm: bytes) -> None:
@@ -1475,6 +1560,7 @@ class Mint:
         """A new connection: the old one's reply is over, its unsent audio goes, and what was said meanwhile is
         sent - after any typed or repeated request, which is older."""
         self.session = session
+        self._seeing().reset()
         self._reply_cut().turn_over()
         while not self.out_queue.empty():
             self.out_queue.get_nowait()
@@ -1525,6 +1611,120 @@ class Mint:
             self._voice_sent(ended)
         elif now - ended > 3.0:
             self._speech_end = 0.0                  # nothing transcribed: it was noise
+
+    # --- the screen, while the user talks (seeing.py) ---------------------------------------------------------
+
+    def _seeing(self):
+        from mint.app import seeing
+        found = self.__dict__.get("_ahead")
+        if found is None:
+            found = self._ahead = seeing.Ahead()
+        return found
+
+    def _see_ahead(self) -> None:
+        """The user's voice is heard: as they begin to speak, a picture of the window in front goes to the model."""
+        from mint.app import seeing
+        if self.audio.playing or self.session is None or self.loop is None or not seeing.enabled():
+            return                                   # (what they say over Mint's voice begins once it has stopped)
+        if self._seeing().begins(time.monotonic()):
+            self._spawn(self._send_seen(self.session))
+
+    async def _send_seen(self, session) -> None:
+        from mint.app import seeing
+        began = time.monotonic()
+        picture, real = await asyncio.to_thread(self._seeing().next)
+        # (that an older picture is out of date is said however late it is)
+        if not picture or session is not self.session or self.asleep or \
+                (real and time.monotonic() - began > seeing.LATEST):
+            return
+        try:
+            await session.send_realtime_input(video=types.Blob(data=picture, mime_type="image/jpeg"))
+            self._seeing().sent(picture, real)
+        except Exception:
+            log.debug("the picture of the window was not sent", exc_info=True)
+
+    # --- short commands, read on this Mac --------------------------------------------------------------------
+
+    def _quick_ears(self) -> bool:
+        """Is there an on-device speech model for the instant commands? Only the one the user already has for
+        dictation, and not on a Mac with little memory (the model takes ~190 MB while loaded)."""
+        from mint.app import instant
+        from mint.core import prefs
+        wanted = prefs.get("quick_commands")
+        if wanted is False or not instant.enabled():
+            return False
+        try:
+            from mint.voice import local_speech
+            enough = wanted is True or os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") >= 15 * 2 ** 30
+            return enough and local_speech.ready()
+        except Exception:
+            log.debug("no on-device speech", exc_info=True)
+            return False
+
+    def _open_quick_ears(self) -> None:
+        """Mint woke: have the model loaded by the time the user has said something."""
+        self._ears = turns.ShortWords() if self._quick_ears() else None
+        self._ears_wait, self._ears_fed, self._ears_did = None, time.monotonic(), []
+        if self._ears is not None:
+            from mint.voice import local_speech
+            local_speech.warm()
+
+    def _hear_short(self, pcm: bytes, loud: bool, event: str | None = None) -> None:
+        ears = self.__dict__.get("_ears")
+        if ears is None or self.loop is None:
+            return
+        now, last = time.monotonic(), self.__dict__.get("_ears_fed", 0.0)
+        self._ears_fed = now
+        if self.audio.playing or (event or "").startswith("closed") or (last and now - last > 0.6):
+            self._ears_wait = None
+            ears.skip()              # Mint's own voice, someone else's, or the microphone was away meanwhile
+            return
+        whole = ears.feed(pcm, loud)
+        # With a voice lock: only once it has said this was the user (its own end of speech comes ~0.1 s later).
+        if whole and self._gate is not None and self._gate.state == "pending":
+            self._ears_wait = (ears.utterance, whole)
+        elif whole:
+            self._spawn(self._quick_check(whole, ears.utterance))
+        elif event and event.startswith("open") and self.__dict__.get("_ears_wait"):
+            utterance, kept = self._ears_wait
+            if utterance == ears.utterance:
+                self._spawn(self._quick_check(kept, utterance))
+        if event:
+            self._ears_wait = None
+
+    async def _quick_check(self, pcm: bytes, utterance: int | None) -> None:
+        """The words of a short utterance, about a second before Gemini's transcript has them: "stop" and the
+        instant commands act on them at once. Everything else is left to the model, which hears the same audio.
+        No `utterance`: a clip held on the talk keys, which is over when they are let go."""
+        from mint.app import control, instant
+        from mint.core import prefs
+        from mint.voice import local_speech
+        ears, ended, epoch = self._ears, time.monotonic(), self._stop_epoch
+        # (A lone "stop" with no quiet before it comes back empty.)
+        words = await asyncio.to_thread(local_speech.transcribe_preview, bytes(int(turns.RATE_BYTES * 0.3)) + pcm)
+        if words is None:
+            local_speech.warm()                 # given back after a quiet while: there for the next words
+        if not words or ears is None or self.asleep or (self.paused and utterance is not None) \
+                or epoch != self._stop_epoch or time.monotonic() - ended > 1.5:
+            return
+        if len(words.split()) <= 3 and control.is_stop(words, prefs.get("stop_words")):
+            self._print(f"[heard on this Mac: {words}]")
+            self._ears_stop = (time.monotonic(), bool(self._batch))
+            await self.stop_everything("voice")
+            return
+        found = instant.match(words)
+        if found is None or found[0] == "google_meet":          # (never into or out of a call on a quick guess)
+            return
+        if utterance is not None and (instant.hesitant(words) or found[0] not in instant.HARMLESS):
+            await asyncio.sleep(max(0.0, instant.PAUSE - ears.QUIET - (time.monotonic() - ended)))
+        if utterance not in (None, ears.utterance) or self._suppress_turn or self.asleep or epoch != self._stop_epoch \
+                or instant.just_did(found[0], found[1], within=1.0):
+            return
+        self._ears_did.append((time.monotonic(), found[0], found[1]))
+        if utterance is None and self.session is None:
+            self._held_clip = None               # done without a connection: not sent, and done again, when it is back
+            self._state(self._idle_state())
+        await self._do_instant(words, found)
 
     def user_speaking(self) -> bool:
         """The user is saying something, or has just said it and nothing has come back: a note sent now would
@@ -1948,12 +2148,17 @@ class Mint:
         Slack" gives it plenty); see the pending-wake branch in _on_audio."""
         if self._gate is None:
             return True
+        from mint.voice import voicelock
+        if voicelock.lock.model_missing():
+            from mint.core import extras
+            extras.fetch_in_background(extras.VOICE_MODEL)
+            self._print("[Hey Mint - ignored: the voice lock's model is still downloading; hold to talk works]")
+            return False
         if self._in_call:
             # During a call the mic is the plain one (no echo cancellation beside the call's), which the voiceprint
             # was not recorded with: the wake word alone wakes Mint, and the user is right there.
             self._print(f"[Hey Mint during the {self._in_call} call - voice check skipped]")
             return True
-        from mint.voice import voicelock
         audio = voicelock.voiced(voicelock.to_float(self._preroll.peek()),
                                  floor=self._gate.speech_threshold())
         verdict, phrase, voice = voicelock.current().wake_verdict(audio)
@@ -2944,6 +3149,7 @@ class Mint:
             if any(f.name not in self._QUIET_TOOLS for f in response.tool_call.function_calls):
                 self._tools_unspoken = getattr(self, "_tools_unspoken", 0) + 1
             self._mute = False               # the model moved on to work: its words are about that
+            self._while_running(response.tool_call)
             # In the background, so this loop keeps reading the server while a
             # tool runs: the user's words (and "stop") are heard mid-task.
             task = asyncio.create_task(self._run_tools(response.tool_call, self._stop_epoch))
@@ -2966,6 +3172,26 @@ class Mint:
                 detach = getattr(self, "_detach_now", None)
                 if detach is not None:
                     detach.set()
+
+    def _while_running(self, tool_call) -> None:
+        """The model makes a call while another still runs (TALK_OVER): the user said something meanwhile. The same
+        call again is not work to do twice - asked a sum while the weather was coming, the model asked for the
+        weather once more. Anything else is a new request: it must not wait for the first one's end, which goes on
+        in the background."""
+        open_calls = self.__dict__.setdefault("_open_calls", {})        # id -> call: running, or waiting its turn
+        first_of = {call: call_id for call_id, call in open_calls.items()}
+        new = False
+        for function in tool_call.function_calls:
+            first = first_of.get(_call_key(function))
+            if first is not None:
+                self.__dict__.setdefault("_asked_twice", {})[function.id] = first
+            else:
+                open_calls[function.id] = _call_key(function)
+                new = True
+        detach = getattr(self, "_detach_now", None)
+        # (Words that came within a second of the call are the end of the request it is for.)
+        if new and self._batch and detach is not None and self._last_chunk_at > getattr(self, "_batch_at", 0.0) + 1.0:
+            detach.set()
 
     async def _on_heard(self, chunk: str) -> None:
         """A piece of the transcript of what the microphone heard."""
@@ -3035,7 +3261,13 @@ class Mint:
         self._last_voice = time.monotonic()
         if self._stop_armed and control.is_stop(said, prefs.get("stop_words")):
             self._stop_armed = False
-            await self.stop_everything("voice")
+            stopped_at, had_call = self.__dict__.get("_ears_stop", (-10.0, False))
+            if now - stopped_at > 4.0:
+                await self.stop_everything("voice")
+            elif not had_call:                   # already stopped (_quick_check): only the model's answer to the word
+                self._unanswered = ""            # itself is still to be dropped. (Of a call: "Stopped by you" is said.)
+                self._disarm_watches()
+                self._cut_reply(awaiting=False)
 
     async def compact(self, source: str = "button") -> str:
         """Like /compact: a Flash model summarises the conversation, and a new
@@ -3929,6 +4161,13 @@ class Mint:
         If anything goes wrong the model still gets a result for each call: a
         batch that died without answering left Gemini waiting forever, silent
         (seen in testing after opening ZCode)."""
+        try:
+            await self._run_in_turn(tool_call, epoch)
+        finally:
+            for function in tool_call.function_calls:
+                self.__dict__.get("_open_calls", {}).pop(function.id, None)
+
+    async def _run_in_turn(self, tool_call, epoch: int | None) -> None:
         async with self._tool_lock:
             if epoch is not None and epoch != self._stop_epoch:
                 # Queued before the user said stop.
@@ -3989,11 +4228,15 @@ class Mint:
         self._heard_during_work = False
         self._batch = [(f.id, f.name) for f in tool_call.function_calls]
         self._batch_results = {}
+        asked, told = self.__dict__.setdefault("_asked_twice", {}), self.__dict__.setdefault("_told", {})
+        twice = {f.id: told[asked.pop(f.id)] for f in tool_call.function_calls if asked.get(f.id) in told}
+        self._batch_at = time.monotonic()
         opened = False
         ahead: dict = {}                       # call id -> a lookup already under way (_start_reads)
         try:
             self._batch_cancelled = False
-            ahead = self._start_reads(tool_call.function_calls) if len(tool_call.function_calls) > 1 else {}
+            ahead = self._start_reads([f for f in tool_call.function_calls if f.id not in twice]) \
+                if len(tool_call.function_calls) > 1 else {}
             for function in tool_call.function_calls:
                 if control.stopped() or self._batch_cancelled:
                     return
@@ -4003,8 +4246,14 @@ class Mint:
                 # trace, undo and the screen lease all see the real name and arguments (tool_diet.py).
                 from mint.tools import diet as tool_diet
                 name, args, unusable = tool_diet.unwrap(name, args)
+                if name == "ui_act":                 # "number 2" -> that control's name, so the guards judge it
+                    from mint.screen import numbers
+                    args = numbers.named(args)
                 if unusable:
                     result, image = unusable, None
+                elif function.id in twice:
+                    result, image = (f"ALREADY DONE, not repeated: you asked for this while it was running. Its result: "
+                                     f"{twice[function.id][:1500]} If you have said that already, say nothing."), None
                 elif name in _OPENERS and opened:
                     # Each open brings a new tab or window to the front, and the
                     # next read or type acts on whatever is in front. In testing
@@ -4072,7 +4321,7 @@ class Mint:
                             # A click may have moved to another field: the same words can go there. Not a key press -
                             # ⌘K brought back the same search box with the words still in it (10 Oct).
                             typed_map.clear()
-                        if send_key:
+                        if send_key and not result.startswith("WHICH ONE?"):        # (nothing was typed yet)
                             sends[send_key] = (time.monotonic(), result)
                 if str(result).startswith(("STARTED, not finished", "STILL RUNNING")):
                     self._started_turn = True               # this turn began work that is not finished (pending_work)
@@ -4088,6 +4337,10 @@ class Mint:
                 responses.append(types.FunctionResponse(
                     id=function.id, name=function.name, response={"result": result}))
                 self._batch_results[function.id] = result
+                if image is None and not _looks_failed(result):          # (a failed one may be tried again)
+                    told[function.id] = result
+                    while len(told) > 8:
+                        del told[next(iter(told))]
                 from mint.app import autopilot
                 autopilot.note(name, args, result)
                 if name not in ("plan_task", "step_done", "task", "find_tools", "find_skill", "recall"):
@@ -4252,6 +4505,10 @@ class Mint:
         if lacking:
             return permit.request(lacking, name, resume=self._permission_on), None
         from mint.core import guard
+        if name == "ui_act" and guard.assess(name, args) is not None:
+            which = await asyncio.to_thread(tools.ui_act_which, args)
+            if which:                                # which "Delete"? The yes is asked for the one they pick
+                return which, None
         refused = await guard.check(name, args)      # deletes, overwrites, risky commands: the user's yes first
         if refused:
             return refused, None
@@ -4369,11 +4626,11 @@ class Mint:
             await asyncio.sleep(0.35)
         from mint.app import instant
         await instant.settled(name, args)
-        already = instant.claim(name, args)     # done the instant the user stopped talking: not twice
+        already = instant.claim(name, args, self._heard)     # done the instant the user stopped talking: not twice
         if already:
             result, image = already, None
         else:
-            instant.model_ran(name)             # and the instant path will not run it after this
+            instant.model_ran(name, args)             # and the instant path will not run it after this
             from mint.app import background
 
             def waiting(what: str) -> None:
@@ -4402,34 +4659,52 @@ class Mint:
             found = instant.match(heard)
             if found is None or instant.model_just_ran(found[0]):
                 return
-            name, args, label = found
-            self._instant_last = (heard, time.monotonic())
-            if name == "google_meet":
-                instant.ran(name, args, heard.strip())
-                self._print(f"[instant] {label}")
-                if args.get("action") == "end":
-                    from mint.app import meet_call
-                    self.meet_note(meet_call.END_NOTE)
-                    threading.Thread(target=meet_call.end, name="meet-end", daemon=True).start()
-                else:
-                    self._meet_request(spoken=True)
-                return
-            try:
-                args = await asyncio.to_thread(instant.resolve, name, args)
-                if instant.model_just_ran(name):
-                    return
-                entry, result = instant.ran(name, args, heard.strip()), "FAILED: it stopped with an error."
-                instant.started(entry)
-                self._print(f"[instant] {label}")
-                from mint.app import background
-                try:
-                    async with background.hold(background.Screen.YOU, name, args):      # not in the middle of a job's step
-                        result, _image = await tools.dispatch(name, args)
-                finally:
-                    instant.ended(entry, result)
-            except Exception:
-                log.exception("instant %s failed", name)
+            if self._ears_had(found[0], found[1]):
+                return                                    # these very words, read on this Mac a moment ago
+            await self._do_instant(heard, found)
         self.loop.create_task(later())
+
+    def _ears_had(self, tool: str, args: dict) -> bool:
+        """Did _quick_check already act on these words? Each command it did answers for one transcript: "next tab"
+        said twice is two tabs."""
+        now = time.monotonic()
+        did = self._ears_did = [d for d in self.__dict__.get("_ears_did") or [] if now - d[0] < 6.0]
+        from mint.app import instant
+        for i, (_when, done, how) in enumerate(did):
+            if done == tool and (how == args or instant._same(tool, how, args)):
+                del did[i]
+                return True
+        return False
+
+    async def _do_instant(self, heard: str, found: tuple) -> None:
+        from mint.app import instant
+        name, args, label = found
+        self._instant_last = (heard, time.monotonic())
+        if name == "google_meet":
+            instant.ran(name, args, heard.strip())
+            self._print(f"[instant] {label}")
+            if args.get("action") == "end":
+                from mint.app import meet_call
+                self.meet_note(meet_call.END_NOTE)
+                threading.Thread(target=meet_call.end, name="meet-end", daemon=True).start()
+            else:
+                self._meet_request(spoken=True)
+            return
+        try:
+            args = await asyncio.to_thread(instant.resolve, name, args)
+            if instant.model_just_ran(name):
+                return
+            entry, result = instant.ran(name, args, heard.strip()), "FAILED: it stopped with an error."
+            instant.started(entry)
+            self._print(f"[instant] {label}")
+            from mint.app import background
+            try:
+                async with background.hold(background.Screen.YOU, name, args):      # not in the middle of a job's step
+                    result, _image = await tools.dispatch(name, args)
+            finally:
+                instant.ended(entry, result)
+        except Exception:
+            log.exception("instant %s failed", name)
 
     def _set_preference(self, setting: str, value: str) -> str:
         from mint.core import prefs
@@ -5437,6 +5712,10 @@ def own_result(result: str) -> str:
     text = str(result or "")
     cut = min([i for i in (text.find(n) for n in _ADDED_NOTES) if i >= 0], default=len(text))
     return text[:cut]
+
+
+def _call_key(function) -> str:
+    return f"{function.name} {json.dumps(dict(function.args or {}), sort_keys=True, default=str)}"
 
 
 def _looks_failed(result: str) -> bool:

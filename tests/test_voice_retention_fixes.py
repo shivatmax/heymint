@@ -130,6 +130,7 @@ def test_health_of_a_good_and_a_missing_voiceprint(tmp_path, monkeypatch):
     good = tmp_path / "good.json"
     good.write_text(json.dumps({"features": voicelock.FEATURES, "centroid": [1.0, 0.0]}))
     monkeypatch.setattr(voicelock, "lock", voicelock.VoiceLock(good))
+    monkeypatch.setattr(voicelock, "MODEL", good)        # the speaker model is there (a download: test_slim_addons)
     assert voicelock.health()["state"] == "on"
 
 

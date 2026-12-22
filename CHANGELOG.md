@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- **Keep talking while Mint looks something up.** Ask for the weather, a file or your mail, and say something else
+  before the answer is there: both are answered. Until now the voice model could lose the first request, or never hear
+  the second.
+- **More instant commands:** "scroll down", "a little more", "again", "open Safari" and, in a browser, "next tab", "new
+  tab", "reopen the closed tab", "go back", "reload" and "zoom in".
+- **Instant commands are quicker.** On a Mac with 16 GB of memory and a dictation speech model downloaded, the words are
+  read on the Mac itself: "next tab" and "stop" act about half a second after you say them instead of a second and a
+  half. They work without a connection on the talk keys, too.
+- **See my screen while I talk** (Settings ▸ Permissions & Privacy, off by default). Mint gets a picture of the window in
+  front as you start speaking, so "what does this error mean?" is answered about 0.7 seconds sooner. Never password
+  managers or private windows, nor while you are in a password box.
+- **"Which number?"** When several buttons share a name ("click Delete" with three of them), Mint puts a number on each
+  and asks. Say "two" and it presses exactly that one, or tells you it has gone. Say "show numbers" to number
+  everything you can click, then "click 12".
+- **"Where is the export button?"** Mint outlines it and says where it is, and doesn't press it. It scrolls to one
+  further down, and tells you the menu path for one that lives in a menu.
+- **You see what you are saying yes to.** The "Needs you" card shows a small picture with the button outlined, and the
+  real button is outlined on screen for as long as it stays in view. No picture is shown where there is a password box.
+- **Screen work starts sooner.** When Mint plans several clicks and keystrokes in one go with Claude, it now does the
+  first ones while the rest are still being worked out. A step that needs your yes still waits and asks.
+- **A much smaller download.** The disk image is about half what it was (55 MB instead of 114), and the app takes
+  188 MB instead of 310.
+- **Two parts now come when you need them.** The voice lock's model (28 MB) and the Claude library for your own
+  Anthropic key (3 MB to download) are no longer in the app. If you already use them, Mint keeps them or fetches
+  them by itself after the update. New voice training needs the internet once. While the voice lock's model is
+  missing, Mint ignores live speech (hold to talk still works) rather than letting anyone in.
+- **Your voice data does what you say.** "Forget my voice" and Cancel now hold even while Mint is still learning your
+  voice or renewing an old voiceprint: nothing is saved afterwards. While an old voiceprint is renewed the voice lock
+  stays shut, and Mint tells you if it could not renew it.
+
 ## 1.4.0 (2026-12-22)
 
 - **"Check for updates" really checks.** Mint could answer "I'm up to date" without looking; it now has to look first.

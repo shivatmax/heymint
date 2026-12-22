@@ -427,6 +427,20 @@ def test_the_action_is_the_last_json_object(monkeypatch):
     assert op._decision(reply)["action"] == "wait"
 
 
+def test_a_cut_off_batch_is_not_its_last_step():
+    whole = ('{"thought": "t", "action": "steps", "risky": false, "steps": [{"action": "click", "x": 1, "y": 2}, '
+             '{"action": "type", "text": "a {b"}, {"action": "key", "keys": "return"}]}')
+    assert len(op._decision(whole)["steps"]) == 3
+    cut = op._decision(whole[:whole.index('"return"')])
+    assert cut["action"] == "steps" and [s["action"] for s in cut["steps"]] == ["click", "type"] and not cut["risky"]
+    ends = whole.replace('"steps": [', '"then_done": "All saved", "steps": [')
+    assert op._decision(ends)["then_done"] and "then_done" not in op._decision(ends[:ends.index('"return"')])
+    assert op._decision(whole[:whole.index('"x"')]) is None                       # not one whole step
+    unsaid = whole.replace('"risky": false, ', "")
+    assert op._decision(unsaid[:unsaid.index('"return"')])["risky"] is True        # it did not get to say
+    assert op._decision('I see {"steps": [ in the text. {"action": "wait"}')["action"] == "wait"
+
+
 # --- audit round 2 regressions -------------------------------------------------------------------------------------
 
 def test_curly_dont_save_is_risky():

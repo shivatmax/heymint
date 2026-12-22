@@ -37,8 +37,20 @@ class AnthropicError(RuntimeError):
         self.kind = kind          # "key", "credit", "quota", "busy", "missing", "refusal", ""
 
 
-def _client():
+def _sdk():
+    """The `anthropic` library: an add-on in the app (mint/core/extras.py), there already in a developer setup."""
+    from mint.core import extras
+    try:
+        extras.ensure(extras.CLAUDE_SDK)
+    except (extras.Unavailable, OSError) as error:
+        extras.fetch_in_background(extras.CLAUDE_SDK)
+        raise AnthropicError(f"unreachable: {error}", "busy") from error     # "busy": the backup model takes over
     import anthropic
+    return anthropic
+
+
+def _client():
+    anthropic = _sdk()
 
     from mint.agents import catalog
     key, base = catalog.key("anthropic"), catalog.base_url("anthropic")
@@ -99,7 +111,7 @@ def _messages(model: str, messages: list[dict]) -> list[dict]:
 
 def chat(model: str, system: str, messages: list[dict], tools: list[dict], effort: str | None = None,
          timeout: float | None = None) -> dict:
-    import anthropic
+    anthropic = _sdk()
 
     body = {"model": model, "max_tokens": MAX_TOKENS, "system": system, "messages": _messages(model, messages)}
     if tools:

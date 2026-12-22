@@ -1448,12 +1448,20 @@ class _StuckCard(Scene):
         need = math.ceil(field.cell().cellSizeForBounds_(AppKit.NSMakeRect(0, 0, width, 4000)).height)
         return field, need
 
+    def _picture(self):
+        """A screen.ask_picture.Picture to show under the words, or None."""
+        return None
+
     def _text_height(self) -> float:
         return min(self.MOST, self._wrapped(self._words()[1], self.WIDTH - 32)[1])
 
+    def _picture_height(self) -> float:
+        from mint.screen import ask_picture
+        return ask_picture.HEIGHT + 8 if self._picture() is not None else 0
+
     def size(self):
         hint = 23 if self._words()[2] else 0
-        return (self.WIDTH, 14 + 32 + 10 + self._text_height() + hint + 12 + 26 + 14)
+        return (self.WIDTH, 14 + 32 + 10 + self._text_height() + self._picture_height() + hint + 12 + 26 + 14)
 
     def build(self, view, width, height):
         from mint.ui.notch_agents import MintAgentAct, _button_like
@@ -1479,6 +1487,7 @@ class _StuckCard(Scene):
         body.setFrame_(AppKit.NSMakeRect(16, top - 42 - shown, width - 32, shown))
         body.setToolTip_(text)
         view.addSubview_(body)
+        self._show_picture(view, width, top - 42 - shown - 8)
         self.hint = None
         if hint:
             self.hint = self.label(view, hint, 16, 14 + 26 + 10, width - 32, size=11, weight="medium", rgb=DIM)
@@ -1492,6 +1501,27 @@ class _StuckCard(Scene):
             at = edge[side] if side == "left" else edge[side] - w
             button.setFrameOrigin_(AppKit.NSMakePoint(at, 14))
             edge[side] += (w + 8) if side == "left" else -(w + 8)
+
+    def _show_picture(self, view, width: float, top: float) -> None:
+        picture = self._picture()
+        if picture is None:
+            return
+        from mint.screen import ask_picture
+        data = AppKit.NSData.dataWithBytes_length_(picture.png, len(picture.png))
+        image = AppKit.NSImage.alloc().initWithData_(data)
+        image.setSize_(AppKit.NSMakeSize(ask_picture.WIDTH, ask_picture.HEIGHT))
+        shown = AppKit.NSImageView.imageViewWithImage_(image)
+        shown.setFrame_(AppKit.NSMakeRect((width - ask_picture.WIDTH) / 2, top - ask_picture.HEIGHT,
+                                          ask_picture.WIDTH, ask_picture.HEIGHT))
+        shown.setImageScaling_(AppKit.NSImageScaleProportionallyUpOrDown)
+        shown.setWantsLayer_(True)
+        shown.layer().setCornerRadius_(8)
+        shown.layer().setMasksToBounds_(True)
+        shown.layer().setBorderWidth_(1)
+        shown.layer().setBorderColor_(_cg(INK, 0.18))
+        shown.setAccessibilityElement_(True)
+        shown.setAccessibilityLabel_("Picture of the screen, outlined: " + (picture.name or "the spot to click"))
+        view.addSubview_(shown)
 
     def _face_shown_left(self) -> bool:
         return island._face_shown() and island.face_top and not island.face_right
@@ -1527,6 +1557,8 @@ class AskScene(_StuckCard):
         self.closed &= {a["id"] for a in asks}
         asks = [a for a in asks if a["id"] not in self.closed]
         if not asks:
+            if self.ask.get("picture") is not None:          # the question closed: its picture goes
+                self.ask = {**self.ask, "picture": None}
             return None
         self.ask, self.others = asks[0], len(asks) - 1
         self.recording, self.hearing = _recording(), _hearing()
@@ -1535,6 +1567,9 @@ class AskScene(_StuckCard):
     def signature(self):
         first, at = self.ask["id"]
         return f"needs_you:{first}:{at}:{self.recording}:{self.hearing}"
+
+    def _picture(self):
+        return self.ask.get("picture")
 
     def _cut(self) -> bool:
         question = self.ask["question"]                # (measured once: tick() asks again and again)
@@ -1605,6 +1640,8 @@ class AskScene(_StuckCard):
 
     def close(self, ask: dict) -> None:
         self.closed.add(ask["id"])
+        from mint.screen import operator
+        operator.card_closed(ask["id"])
 
     def type(self, ask: dict) -> None:
         from mint.ui import answer_window

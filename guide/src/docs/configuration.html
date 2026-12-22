@@ -36,6 +36,8 @@
     {{setting listen_while_working | Keep hearing you while a task runs, so you can add to it or say “stop”.}}
     {{setting stop_words | Said on their own, any of these stops everything at once: “stop”, “cancel”, “never mind” and the like.}}
     {{setting instant_commands | Simple commands (“volume 30”, “next song”) run the moment you stop talking.}}
+    {{setting quick_commands | Read those commands on this Mac with the dictation speech model, about a second sooner. Empty = when that model is downloaded and the Mac has 16 GB of memory; <code>true</code> = with less memory too; <code>false</code> = never.}}
+    {{setting see_while_talking | Send Gemini a picture of the window in front as you begin to speak, so questions about the screen are answered sooner. Never password managers or private windows, nor while you are in a password box.}}
     {{setting voice_lock | Only your voice reaches Gemini. Needs <b>Train my voice</b> first; see <a href="#voice">Wake word and voice lock</a>.}}
     {{setting lock_strictness | How sure the voice lock must be that it is you: <code>relaxed</code>, <code>balanced</code> or <code>strict</code>.}}
     {{setting addressee_check | Ignore follow-ups that were said to someone else in the room.}}

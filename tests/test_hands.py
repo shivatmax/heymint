@@ -727,6 +727,19 @@ def test_escape_stops_the_run_while_its_app_is_in_front(monkeypatch):
     assert stopped == [1]
 
 
+def test_only_a_guided_steps_box_waits_for_the_user(monkeypatch):
+    from mint.ui import effects
+    waits = []
+    monkeypatch.setattr(effects.AppHelper, "callAfter", lambda f, *a: waits.append(a[-1]))
+    monkeypatch.setattr(effects, "_glow", lambda **k: None)
+    monkeypatch.setattr(effects, "focused_frame", lambda: (10, 10, 80, 20))
+    e = effects.Effects.__new__(effects.Effects)
+    e.built = True
+    assert e.highlight(10, 10, 80, 20, always=True)                    # "where is it?": the overlay sleeps again after
+    assert e.highlight(10, 10, 80, 20, always=True, waits=True) and e.highlight_focused(always=True, waits=True)
+    assert waits == [False, True, True]
+
+
 def test_a_guide_box_keeps_the_overlay_windows_up_while_mint_waits(monkeypatch):
     from mint.ui import effects
     later = []

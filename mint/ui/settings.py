@@ -263,7 +263,7 @@ SEARCH = [
                                                                        "screen recording microphone allow"),
     ("storage", "", "Permissions & Privacy ▸ Mint folder, clipboard, timeline", "folder storage clipboard "
                                                                                  "timeline privacy screenshots "
-                                                                                 "screen memory remember"),
+                                                                                 "screen memory remember see my screen while I talk"),
     ("usage", "", "Usage", "usage tokens limits cost"),
     ("help", "", "Updates & Help", "update updates version help log report"),
 ]
@@ -3390,6 +3390,11 @@ class SettingsWindow:
         self._row_switch(page, "timeline", "Activity timeline",
                          "Notes the app, window and web page in front (text only, 14 days). Never screenshots or "
                          "typing; private windows and password managers are skipped.")
+        self._row_switch(page, "see_while_talking", "See my screen while I talk",
+                         "Questions about what's on screen are answered sooner. Sends Google a picture of the window in "
+                         "front each time you speak; never password managers or private windows, nor while you are in a "
+                         "password box. Off: "
+                         f"{prefs.name()} looks only when you ask about the screen.")
         self._row_switch(page, "screen_memory", "Screen memory",
                          "Remembers the text of what you look at, so you can ask “what was that page I saw this "
                          "morning?”. Kept on this Mac for 14 days. Never passwords, password managers or private "

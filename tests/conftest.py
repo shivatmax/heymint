@@ -463,6 +463,9 @@ def _no_addon_downloads(tmp_path, monkeypatch):
             return
     monkeypatch.setenv("MINT_EXTRAS_DIR", str(tmp_path / "extras"))
     monkeypatch.setattr(extras, "ensure", lambda pack, say=None: False)
+    if hasattr(extras, "fetch"):                             # the voice model (28 MB from GitHub), likewise
+        monkeypatch.setattr(extras, "fetch", lambda item, say=None: False)
+        monkeypatch.setattr(extras, "fetch_in_background", lambda *items: None)
     yield
 
 
