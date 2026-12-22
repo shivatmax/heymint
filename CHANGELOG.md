@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.0 (2026-12-22)
+
 - **Keep talking while Mint looks something up.** Ask for the weather, a file or your mail, and say something else
   before the answer is there: both are answered. Until now the voice model could lose the first request, or never hear
   the second.
