@@ -1029,15 +1029,44 @@ def test_a_replayed_reply_still_under_way_is_recorded_once(mint, monkeypatch):
 
 # --- live, 22 Dec: "cancel that timer" ------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("rest, allowed", [(["my", "3pm", "meeting"], True), (["that", "timer"], True),
-                                           (["that,", "I", "have", "a", "meeting"], False), ([], False), (["the", "job"], False)])
-def test_cancel_heard_word_by_word_still_gets_the_meeting_cancelled(mint, rest, allowed):
+def test_cancel_heard_word_by_word_stops_at_once_and_stays_stopped(mint):
+    """It may be meant for what is running; and a "stop" right after must never be lost."""
     async def s():
-        await mint._on_heard("cancel")
-        assert mint._halted                       # at once: it may be meant for what is running
-        for word in rest:
-            await mint._on_heard(f" {word}")
-        assert mint._halted is not allowed
+        for word in ("cancel", " my", " 3pm", " meeting.", " No,", " stop!"):
+            await mint._on_heard(word)
+            assert mint._halted
+    _run(mint, s)
+
+
+def test_cancel_my_meeting_heard_whole_is_a_request(mint):
+    async def s():
+        await mint._on_heard("Cancel my 3 p.m. meeting")
+        assert not mint._halted
+        await mint._on_heard(" no, stop")
+        assert mint._halted
+    _run(mint, s)
+
+
+def test_a_timer_is_picked_by_its_exact_name_or_its_length_and_not_once_it_rings(mint, monkeypatch):
+    from mint.app import session
+    monkeypatch.setattr(session.skills, "notify", lambda *a: None)
+    said = asyncio.Event()
+
+    async def s():
+        async def told(text):
+            await asyncio.sleep(0.05)
+            said.set()
+        monkeypatch.setattr(mint, "inject_text", told)
+        for minutes, label in ((5, "tea"), (6, "green tea"), (10, "")):
+            await mint._run_one("set_timer", {"minutes": minutes, "label": label})
+        cancel = lambda label: mint._run_one("set_timer", {"cancel": True, "label": label})     # noqa: E731
+        assert (await cancel("tea"))[0] == "Timer cancelled: tea."
+        assert (await cancel("the 10 minute timer"))[0] == "Timer cancelled: timer."
+        assert (await cancel("green"))[0] == "Timer cancelled: green tea."
+        mint._start_timer(0.0, "eggs")                        # (one second at least)
+        await asyncio.sleep(1.02)
+        assert (await cancel("eggs"))[0].startswith("NOT DONE")
+        await asyncio.wait_for(said.wait(), 1)
     _run(mint, s)
 
 
@@ -1049,6 +1078,13 @@ def test_timers_are_cancelled_by_name_and_listed(mint, monkeypatch):
         assert (await mint._run_one("set_timer", {}))[0].startswith("FAILED")
         await mint._run_one("set_timer", {"minutes": 10, "label": "tea"})
         await mint._run_one("set_timer", {"minutes": 2, "label": "eggs"})
+        sent = []
+
+        async def send(text=None, **kw):
+            sent.append(text)
+        monkeypatch.setattr(mint, "session", NS(send_realtime_input=send))
+        await mint.inject_text("Cancel that timer")
+        assert "eggs (2 minutes left)" in sent[-1] and "cancel=true" in sent[-1]
         both = (await mint._run_one("get_status", {}))[0]
         assert "Timers running: eggs (2 minutes left), tea (10 minutes left)" in both
         assert (await mint._run_one("set_timer", {"cancel": True}))[0].startswith("NOT DONE: several")

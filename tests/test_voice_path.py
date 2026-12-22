@@ -658,6 +658,13 @@ def test_hindi_stop_words_count_only_alone(said, stops):
     ("Cancel that, I have a meeting.", True), ("cancel the job, I'm in a meeting", True), ("cancel, I have a meeting", True),
     ("cancel the current task, lunch is here", True), ("cancel all the jobs for the meeting", True), ("cancel that I have a meeting", True),
     ("cancel my meeting, I'm ill", False), ("cancel the 3.30pm meeting", False), ("okay cancel my standup", False),
+    ("cancel that email about lunch", True), ("cancel the email about the meeting", True), ("cancel sending the meeting invite", True),
+    ("cancel that meeting invite", True), ("cancel stop the meeting invite", True), ("cancel don't send the meeting invite", True),
+    ("cancel my 3 p.m. meeting", False), ("cancel the 10 a.m. standup", False), ("cancel my next team meeting", False),
+    ("cancel my 3 p.m. meeting no, stop", True), ("cancel my meeting with Alex tomorrow morning stop", True),
+    ("can you cancel my meeting. No, wait, stop!", True), ("cancel my meeting with Alex tomorrow, and don't stop the music", False),
+    ("cancel my meeting with Alex tomorrow morning at ten", False),
+    ("No, stop!", True), ("no stop", True), ("no, don't stop", False),
     ("cancel that, open Slack", True), ("cancel, and start a meeting", True), ("Mint, cancel", True), ("don't cancel", False)])
 def test_cancelling_a_meeting_or_a_timer_is_a_request_not_a_stop(said, stops):
     assert control.is_stop(said) is stops

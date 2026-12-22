@@ -74,6 +74,8 @@ _CANCELLED = {f"{w}{s}" for w in ("meeting", "event", "appointment", "timer", "a
                                   "trial", "lunch", "dinner", "standup") for s in ("", "s")}
 _THE_WORK = {"job", "jobs", "task", "tasks", "request", "current", "everything", "it", "and", "then", "but"}
 _NEW_CLAUSE = {"i", "i'm", "i've", "we", "we're", "because", "since", "so", "there's"}      # "cancel that I have a meeting"
+_NOT_IT = {"about", "for", "to", "with", "stop", "don't", "dont", "not", "no", "wait", "email", "mail", "message", "draft",
+           "reply", "search", "order", "payment", "call"}
 _SKIPPED = {"mint", "hey", "please", "okay", "ok", "now"}
 
 
@@ -92,17 +94,26 @@ def _cancels_something(rest: list[str]) -> bool:
         named = named[1:]
     if not named:
         return bool(rest) and rest[-1] in {"the", "my", "our"}
-    return named[0] not in _THE_WORK and any(w in _CANCELLED for w in named[:5])
+    for i, word in enumerate(named[:5]):
+        if word in _CANCELLED:
+            return named[i + 1:i + 2] not in (["invite"], ["invites"], ["email"], ["mail"], ["message"], ["search"])
+        if word in _THE_WORK | _NOT_IT or word.endswith("ing"):      # "cancel the email about lunch", "cancel sending the ..."
+            return False
+    return False
 
 
 def _words(text: str) -> list[str]:
     return re.findall(r"[a-z']+|[\u0900-\u0963]+", text.lower())      # (Devanagari without the full stop)
 
 
+def _plain(text: str) -> str:
+    return re.sub(r"\b([ap])\.\s?m\b\.?", r"\1m", text.lower().replace("\u2019", "'"))      # ("3 p.m." ends no clause)
+
+
 def _clauses(text: str) -> tuple[list[str], list[int]]:
     """The words of an utterance (without "Mint, please"), and where its clauses end among them."""
     words, ends = [], []
-    for piece in re.findall(r"[a-z']+|[\u0900-\u0963]+|[,.;:!?\u2013\u2014](?=\s|$)", text.lower().replace("\u2019", "'")):
+    for piece in re.findall(r"[a-z']+|[\u0900-\u0963]+|[,.;:!?\u2013\u2014](?=\s|$)", _plain(text)):
         if not (piece[0].isalpha() or piece[0] == "'" or "\u0900" <= piece[0] <= "\u0963"):
             ends.append(len(words))
         elif piece not in _SKIPPED:
@@ -110,13 +121,6 @@ def _clauses(text: str) -> tuple[list[str], list[int]]:
                 ends.append(len(words))
             words.append(piece)
     return words, [*ends, len(words)]
-
-
-def goes_on_to_cancel(text: str) -> bool:
-    """Words heard one by one: "cancel" stopped everything, and then it was "cancel my 3pm meeting"."""
-    words, ends = _clauses(text)
-    return words[:1] == ["cancel"] and len(words) > 2 and _cancels_something(words[1:min(e for e in ends if e >= 1)]) \
-        and any(w in _CANCELLED for w in words)
 
 
 def is_stop(text: str, phrases: list[str] | None = None) -> bool:
@@ -129,25 +133,28 @@ def is_stop(text: str, phrases: list[str] | None = None) -> bool:
     words, ends = _clauses(text)
     if not words:
         return False
+    # "Cancel my 3 pm meeting" is a request; a stop word said after it still stops, however long the sentence is by then.
+    asked = next((i for i, word in enumerate(words[:5]) if word == "cancel" and _cancels_something(
+        words[i + 1:min(e for e in ends if e > i)])), len(words))
     for phrase in phrases or DEFAULT_WORDS:
         target = _words(phrase)
         n = len(target)
         if not n:
             continue
         if " ".join(target) in _ALONE:
-            if words == target:
+            if words == target or (asked < len(words) - n and words[-n:] == target):
                 return True
             continue
         for i in range(len(words) - n + 1):
             if words[i:i + n] != target:
                 continue
-            if i > 0 and words[i - 1] in _NEGATIONS:
+            if i > 0 and words[i - 1] in _NEGATIONS and not (words[i - 1] == "no" and (i == 1 or i > asked)):       # ("No, stop!")
                 continue
             if target[-1] == "stop" and _about_something(words, i + n):
                 continue
             if target[0] == "cancel" and _cancels_something(words[i + n:min(e for e in ends if e >= i + n)]):
                 continue
             # A command: the whole utterance is short, or it leads with the phrase.
-            if len(words) <= 5 or i == 0:
+            if len(words) <= 5 or i == 0 or i > asked:
                 return True
     return False
