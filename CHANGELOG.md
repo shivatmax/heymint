@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.3.0 (2026-12-22)
+
 - **Fewer needless lookups.** Sums, jokes and common knowledge are answered straight away.
 - **"Look at my screen" sees the screen.** The picture now goes to the voice model inside the answer to its own
   `look` request. Sent separately, as a video frame, the model answered before it had seen it, describing a made-up
