@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.1 (2026-12-22)
+
 - **Setting Mint up with a coding agent works.** The instructions the README tells Claude Code, Codex or Cursor to read
   were missing from the repository. They are now in `docs/agent-setup/SKILL.md`.
 - **A new README:** short, with moving pictures of what Mint does.
