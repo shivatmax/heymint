@@ -650,6 +650,17 @@ def test_hindi_stop_words_count_only_alone(said, stops):
     assert control.is_stop(said, prefs.DEFAULTS["stop_words"]) is stops
 
 
+@pytest.mark.parametrize("said,stops", [
+    ("Cancel that timer", False), ("cancel the timer", False), ("Cancel my 3pm meeting", False), ("cancel lunch with Alex", False),
+    ("please cancel tomorrow's standup", False), ("cancel my", False), ("cancel all my alarms", False), ("cancel all", True), ("cancel all jobs", True), ("cancel my alarms", False),
+    ("cancel", True), ("Cancel!", True), ("cancel that", True), ("cancel this", True), ("cancel it", True),
+    ("cancel everything", True), ("cancel the job", True), ("cancel the email", True), ("cancel the order", True),
+    ("cancel that, open Slack", True), ("cancel, and start a meeting", True), ("Mint, cancel", True), ("don't cancel", False)])
+def test_cancelling_a_meeting_or_a_timer_is_a_request_not_a_stop(said, stops):
+    assert control.is_stop(said) is stops
+    assert control.is_stop(said, prefs.DEFAULTS["stop_words"]) is stops
+
+
 def test_own_stop_words_are_kept():
     assert control.is_stop("freeze", ["freeze"]) and not control.is_stop("ruko", ["freeze"])
 

@@ -22,6 +22,16 @@ if [[ "${1:-}" == "--undo" ]]; then
   rm -rf "$RUNTIME/mint" && mv "$BACKUP" "$RUNTIME/mint"
   echo "Restored the app's own code."
 else
+  # The app won't start with code newer than itself ("not downgrading"): say so now, before anything is copied.
+  APP="${MINT_APP:-/Applications/Hey Mint.app}"
+  shell="$(sed 's/-.*//' "$APP/Contents/Resources/app/BUILD_ID" 2>/dev/null | tr -d '[:space:]' || true)"
+  code="$(sed -n 's/^__version__ = "\([0-9.]*\)".*/\1/p' mint/__init__.py)"
+  if [[ -n "$shell" && -n "$code" && "$shell" != "$code" &&
+        "$(printf '%s\n%s\n' "$shell" "$code" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" == "$code" ]]; then
+    echo "The installed app is $shell and this checkout is $code: the app would refuse to start. Update the app to" \
+         "$code first (its own update, or the download), then run this again. Nothing was changed." >&2
+    exit 1
+  fi
   # Back up only the app's own code: a second dev install must not replace it with the first one.
   if [[ ! -f "$MARK" ]]; then
     rm -rf "$BACKUP" && cp -R "$RUNTIME/mint" "$BACKUP"

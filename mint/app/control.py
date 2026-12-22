@@ -68,6 +68,11 @@ _OBJECTS = {"recording", "record", "recordings", "screen", "video", "meeting", "
             "playback", "sharing", "share", "timer", "alarm", "caffeinate", "keeping", "watching", "tutor", "lesson",
             "teaching", "dictation", "notes", "automation", "reminder", "focus"}
 _DETERMINERS = {"the", "my", "this", "that", "our"}
+# "cancel my 3pm meeting", "cancel the timer": something to do, not the stop switch (it left the meeting there). Only
+# things that are never the work under way: "cancel the email" / "the order" may be meant for what Mint is doing now.
+_CANCELLED = {f"{w}{s}" for w in ("meeting", "event", "appointment", "timer", "alarm", "reminder", "subscription", "membership",
+                                  "trial", "lunch", "dinner", "standup") for s in ("", "s")}
+_THE_WORK = {"job", "jobs", "task", "tasks", "request", "current", "everything", "it", "and", "then", "but"}
 
 
 def _about_something(words: list[str], after: int) -> bool:
@@ -76,6 +81,15 @@ def _about_something(words: list[str], after: int) -> bool:
     while rest and rest[0] in _DETERMINERS:
         rest = rest[1:]
     return bool(rest) and rest[0] in _OBJECTS
+
+
+def _cancels_something(words: list[str], after: int) -> bool:
+    """The words right after "cancel" name such a thing, or will ("cancel my", heard so far)."""
+    rest = words[after:after + 6]
+    if rest[:1] == ["all"] and len(rest) > 1:                    # "cancel all my alarms", not "cancel all"
+        rest = rest[1:]
+    begun = bool(rest) and rest[-1] in {"the", "my", "our"} and len(rest) == 1
+    return begun or bool(rest) and rest[0] not in _THE_WORK and any(w in _CANCELLED for w in rest)
 
 
 def _words(text: str) -> list[str]:
@@ -107,6 +121,8 @@ def is_stop(text: str, phrases: list[str] | None = None) -> bool:
             if i > 0 and words[i - 1] in _NEGATIONS:
                 continue
             if target[-1] == "stop" and _about_something(words, i + n):
+                continue
+            if target[0] == "cancel" and _cancels_something(words, i + n):
                 continue
             # A command: the whole utterance is short, or it leads with the phrase.
             if len(words) <= 5 or i == 0:
