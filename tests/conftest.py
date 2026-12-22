@@ -734,6 +734,11 @@ def _no_live_claude(tmp_path, monkeypatch):
     monkeypatch.setattr(agent_watch, "_claude_live", {"reading": None, "loaded": False, "busy": False,
                                                       "started": -1e9, "auto": -1e9})
     yield
+    # A read this test left running ends while its files are still the temporary ones, not in the next test's time.
+    import threading
+    for thread in threading.enumerate():
+        if thread.name == "claude-account":
+            thread.join(5)
 
 
 @pytest.fixture(autouse=True)
