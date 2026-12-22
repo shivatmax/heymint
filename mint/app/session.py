@@ -446,7 +446,7 @@ class Mint:
         self._said = ""        # what Mint said this turn
         self._turn_open = False
 
-        self._timers: set[asyncio.Task] = set()
+        self._timers: dict[asyncio.Task, tuple[str, float]] = {}      # running timer -> (its name, when it ends)
         # The current long task, if any: {goal, steps, done: {step: result}}.
         self.task: dict | None = None
 
@@ -3027,6 +3027,9 @@ class Mint:
         if self._stop_armed and control.is_stop(said, prefs.get("stop_words")):
             self._stop_armed = False
             await self.stop_everything("voice")
+        elif self._halted and not self._stop_armed and control.goes_on_to_cancel(said):
+            self._halted = False              # ("cancel" ... "my 3pm meeting": a request after all, done and answered)
+            self._reply_cut().asked(now)
 
     async def compact(self, source: str = "button") -> str:
         """Like /compact: a Flash model summarises the conversation, and a new
@@ -4295,7 +4298,14 @@ class Mint:
             return ("Already asleep." if already else "Asleep.") + " Say nothing more - no goodbye, no summary.", None
 
         if name == "set_timer":
-            return self._start_timer(float(args.get("minutes", 1)), args.get("label", "")), None
+            if args.get("cancel") in (True, "true", "True"):
+                return self._cancel_timer(str(args.get("label") or "")), None
+            if args.get("minutes") in (None, ""):
+                return "FAILED: for how many minutes? (cancel=true stops a running timer.)", None
+            return self._start_timer(float(args["minutes"]), str(args.get("label") or "")), None
+
+        if name == "get_status" and self._timers:
+            return f"{await asyncio.to_thread(skills.get_status)} Timers running: {self._timers_left()}.", None
 
         if name == "plan_task":
             from mint.app import tasks
@@ -4646,9 +4656,30 @@ class Mint:
                 f"Tell the user now, in one short sentence.)")
 
         task = asyncio.create_task(ring())
-        self._timers.add(task)
-        task.add_done_callback(self._timers.discard)
+        self._timers[task] = (name, time.monotonic() + seconds)
+        task.add_done_callback(lambda done: self._timers.pop(done, None))
         return f"Timer set: {name}, {_duration(seconds)}."
+
+    def _timers_left(self) -> str:
+        now = time.monotonic()
+        return ", ".join(f"{name} ({_duration(max(1.0, round(ends - now)))} left)"
+                         for name, ends in sorted(self._timers.values(), key=lambda t: t[1]))
+
+    def _cancel_timer(self, label: str) -> str:
+        """Stop the timer the label names; the only one when it names none; every one for "all"."""
+        if not self._timers:
+            return "NOT DONE: no timer is running."
+        wanted = {w for w in re.findall(r"[^\W_]+", label.lower()) if w not in {"timer", "timers", "the", "my", "that", "this"}}
+        if not wanted and len(self._timers) > 1:
+            return f"NOT DONE: several timers are running: {self._timers_left()}. Ask which one, or cancel label='all'."
+        stop = [task for task, (name, _) in self._timers.items()
+                if not wanted or wanted == {"all"} or wanted <= set(re.findall(r"[^\W_]+", name.lower()))]
+        if not stop:
+            return f"NOT DONE: no timer by that name. Running: {self._timers_left()}."
+        names = [self._timers.pop(task)[0] for task in stop]
+        for task in stop:
+            task.cancel()
+        return f"Timer cancelled: {', '.join(names)}."
 
     # --- lifecycle -------------------------------------------------------------
 

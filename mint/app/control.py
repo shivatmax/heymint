@@ -73,6 +73,8 @@ _DETERMINERS = {"the", "my", "this", "that", "our"}
 _CANCELLED = {f"{w}{s}" for w in ("meeting", "event", "appointment", "timer", "alarm", "reminder", "subscription", "membership",
                                   "trial", "lunch", "dinner", "standup") for s in ("", "s")}
 _THE_WORK = {"job", "jobs", "task", "tasks", "request", "current", "everything", "it", "and", "then", "but"}
+_NEW_CLAUSE = {"i", "i'm", "i've", "we", "we're", "because", "since", "so", "there's"}      # "cancel that I have a meeting"
+_SKIPPED = {"mint", "hey", "please", "okay", "ok", "now"}
 
 
 def _about_something(words: list[str], after: int) -> bool:
@@ -83,17 +85,38 @@ def _about_something(words: list[str], after: int) -> bool:
     return bool(rest) and rest[0] in _OBJECTS
 
 
-def _cancels_something(words: list[str], after: int) -> bool:
-    """The words right after "cancel" name such a thing, or will ("cancel my", heard so far)."""
-    rest = words[after:after + 6]
-    if rest[:1] == ["all"] and len(rest) > 1:                    # "cancel all my alarms", not "cancel all"
-        rest = rest[1:]
-    begun = bool(rest) and rest[-1] in {"the", "my", "our"} and len(rest) == 1
-    return begun or bool(rest) and rest[0] not in _THE_WORK and any(w in _CANCELLED for w in rest)
+def _cancels_something(rest: list[str]) -> bool:
+    """The words after "cancel", up to the end of its clause, name such a thing, or will ("cancel my", heard so far)."""
+    named = rest
+    while named and named[0] in _DETERMINERS | {"all"}:
+        named = named[1:]
+    if not named:
+        return bool(rest) and rest[-1] in {"the", "my", "our"}
+    return named[0] not in _THE_WORK and any(w in _CANCELLED for w in named[:5])
 
 
 def _words(text: str) -> list[str]:
     return re.findall(r"[a-z']+|[\u0900-\u0963]+", text.lower())      # (Devanagari without the full stop)
+
+
+def _clauses(text: str) -> tuple[list[str], list[int]]:
+    """The words of an utterance (without "Mint, please"), and where its clauses end among them."""
+    words, ends = [], []
+    for piece in re.findall(r"[a-z']+|[\u0900-\u0963]+|[,.;:!?\u2013\u2014](?=\s|$)", text.lower().replace("\u2019", "'")):
+        if not (piece[0].isalpha() or piece[0] == "'" or "\u0900" <= piece[0] <= "\u0963"):
+            ends.append(len(words))
+        elif piece not in _SKIPPED:
+            if piece in _NEW_CLAUSE:
+                ends.append(len(words))
+            words.append(piece)
+    return words, [*ends, len(words)]
+
+
+def goes_on_to_cancel(text: str) -> bool:
+    """Words heard one by one: "cancel" stopped everything, and then it was "cancel my 3pm meeting"."""
+    words, ends = _clauses(text)
+    return words[:1] == ["cancel"] and len(words) > 2 and _cancels_something(words[1:min(e for e in ends if e >= 1)]) \
+        and any(w in _CANCELLED for w in words)
 
 
 def is_stop(text: str, phrases: list[str] | None = None) -> bool:
@@ -103,7 +126,7 @@ def is_stop(text: str, phrases: list[str] | None = None) -> bool:
     "stop, open Slack instead". Not "the bus stop" in a long sentence, and not
     "don't stop".
     """
-    words = [w for w in _words(text) if w not in {"mint", "hey", "please", "okay", "ok", "now"}]
+    words, ends = _clauses(text)
     if not words:
         return False
     for phrase in phrases or DEFAULT_WORDS:
@@ -122,7 +145,7 @@ def is_stop(text: str, phrases: list[str] | None = None) -> bool:
                 continue
             if target[-1] == "stop" and _about_something(words, i + n):
                 continue
-            if target[0] == "cancel" and _cancels_something(words, i + n):
+            if target[0] == "cancel" and _cancels_something(words[i + n:min(e for e in ends if e >= i + n)]):
                 continue
             # A command: the whole utterance is short, or it leads with the phrase.
             if len(words) <= 5 or i == 0:

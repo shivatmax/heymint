@@ -164,7 +164,7 @@ def phrase(name: str, args: dict) -> str:
         case "list_open":
             return "Checking what's open"
         case "set_timer":
-            return f"Timer · {a.get('minutes', '')} min"
+            return "Cancelling a timer" if a.get("cancel") else f"Timer · {a.get('minutes', '')} min"
         case "system_action":
             return f"System · {a.get('action', '')}"
         case "read_file":

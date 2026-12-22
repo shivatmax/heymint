@@ -415,7 +415,7 @@ password, key or card number, is never kept, and Mint never pastes into a passwo
 
 | Say | Tool |
 |---|---|
-| "set a ten minute timer for tea" | `set_timer` (says so out loud when done) |
+| "set a ten minute timer for tea", "cancel the tea timer" | `set_timer` (says so out loud when done) |
 | "what's on today?", "what's on this week?" | `calendar_events` |
 | "remind me to call Sam at five" | `create_reminder` |
 | "make a note: …" | `create_note` |
@@ -1416,7 +1416,7 @@ each description.
 | `type_text` | text, press_return, field | Instantly insert text at the cursor in whatever field is focused, in any app. |
 | `get_selected_text` |  | Read the text the user has selected in the front app, to answer about it ('summarise this', 'what does this mean'). |
 | `get_status` |  | Current local time and date, battery level, and volume. |
-| `set_timer` | minutes, label | Start a timer. |
+| `set_timer` | minutes, label, cancel | Start a timer, or stop one. |
 | `notify` | title, message | Show a macOS notification. |
 | `system_action` | action | Lock the screen, sleep the display, switch dark mode, or mute. |
 | `calendar_events` | days | The user's calendar events from today onwards. |

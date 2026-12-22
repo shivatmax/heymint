@@ -618,7 +618,7 @@ def guide(family: str) -> str:
 def prompt_line() -> str:
     # The everyday hidden tools by name, so a timer or the next meeting is one step, not find_tools and then
     # use_tool. The rest by topic only: find_tools says what there is.
-    return ("use_tool these directly: set_timer(minutes), create_reminder(title,when), calendar_events(), "
+    return ("use_tool these directly: set_timer(minutes,cancel), create_reminder(title,when), calendar_events(), "
             "find_files(query), get_selected_text(), mac(control,value), browser(action,target), web_goal(goal: a "
             "many-step job on a website). find_tools also has files, mail, documents, videos, meetings, memory, "
             "screenshots, settings, connected apps and more. A tool named in these instructions but not in your "

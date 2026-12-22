@@ -1025,3 +1025,41 @@ def test_a_replayed_reply_still_under_way_is_recorded_once(mint, monkeypatch):
         await mint._handle(_msg(server_content=_content(turn_complete=True)))
         assert added.count(("mint", QUESTION)) == 1
     _run(mint, s)
+
+
+# --- live, 22 Dec: "cancel that timer" ------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("rest, allowed", [(["my", "3pm", "meeting"], True), (["that", "timer"], True),
+                                           (["that,", "I", "have", "a", "meeting"], False), ([], False), (["the", "job"], False)])
+def test_cancel_heard_word_by_word_still_gets_the_meeting_cancelled(mint, rest, allowed):
+    async def s():
+        await mint._on_heard("cancel")
+        assert mint._halted                       # at once: it may be meant for what is running
+        for word in rest:
+            await mint._on_heard(f" {word}")
+        assert mint._halted is not allowed
+    _run(mint, s)
+
+
+def test_timers_are_cancelled_by_name_and_listed(mint, monkeypatch):
+    from mint.app import session
+    monkeypatch.setattr(session.skills, "get_status", lambda: "It is noon.")
+    async def s():
+        assert (await mint._run_one("set_timer", {"cancel": True}))[0].startswith("NOT DONE: no timer")
+        assert (await mint._run_one("set_timer", {}))[0].startswith("FAILED")
+        await mint._run_one("set_timer", {"minutes": 10, "label": "tea"})
+        await mint._run_one("set_timer", {"minutes": 2, "label": "eggs"})
+        both = (await mint._run_one("get_status", {}))[0]
+        assert "Timers running: eggs (2 minutes left), tea (10 minutes left)" in both
+        assert (await mint._run_one("set_timer", {"cancel": True}))[0].startswith("NOT DONE: several")
+        assert (await mint._run_one("set_timer", {"cancel": True, "label": "pasta"}))[0].startswith("NOT DONE: no timer by")
+        running = list(mint._timers)
+        assert (await mint._run_one("set_timer", {"cancel": True, "label": "the tea timer"}))[0] == "Timer cancelled: tea."
+        assert (await mint._run_one("set_timer", {"cancel": True, "label": "timer"}))[0] == "Timer cancelled: eggs."
+        await asyncio.sleep(0)
+        assert not mint._timers and all(t.cancelled() for t in running)
+        await mint._run_one("set_timer", {"minutes": 1})
+        await mint._run_one("set_timer", {"minutes": 2})
+        assert (await mint._run_one("set_timer", {"cancel": True, "label": "all"}))[0].startswith("Timer cancelled")
+        assert not mint._timers
+    _run(mint, s)
