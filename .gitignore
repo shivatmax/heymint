@@ -29,6 +29,7 @@ __pycache__/
 /made_files.json
 /agents-experience.jsonl
 /automations.json
+/operator-repeats.json
 /automations-next
 /automation-state/
 /voice-models.json
@@ -70,6 +71,7 @@ node_modules/
 /profile-*.txt
 /connections/
 /tasks.json
+/jobs.json
 /providers.json
 /update.json
 /timeline.jsonl

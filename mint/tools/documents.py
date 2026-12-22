@@ -104,7 +104,7 @@ def _terminal_text(window) -> str:
     return ""
 
 
-def read_window(max_chars: int = 12000, time_limit: float = 4.0, with_links: bool = False) -> str:
+def read_window(max_chars: int = 12000, time_limit: float = 4.0, with_links: bool = False, pid: int | None = None) -> str:
     """All the text in the front window, in reading order, through Accessibility.
 
     Unlike a screenshot this includes text scrolled out of view, and it is
@@ -115,7 +115,8 @@ def read_window(max_chars: int = 12000, time_limit: float = 4.0, with_links: boo
 
     if not fastinput.has_accessibility():
         return "FAILED: Mint lacks Accessibility permission, so it cannot read windows."
-    front = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+    front = (AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid) if pid else     # (the
+             AppKit.NSWorkspace.sharedWorkspace().frontmostApplication())        # operator's app, maybe behind)
     if front is None:
         return "FAILED: no app is in front."
     app = AX.AXUIElementCreateApplication(front.processIdentifier())
@@ -182,7 +183,7 @@ def read_window(max_chars: int = 12000, time_limit: float = 4.0, with_links: boo
     body = "\n".join(lines)
     truncated = total >= max_chars or time.monotonic() >= deadline
     print(f"  [read_window: {len(lines)} lines, {total} chars from '{title[:60]}']", flush=True)
-    if total < 300:
+    if total < 300 and not pid:
         # Apps like Slack expose almost nothing to Accessibility (19 controls,
         # no messages). Fall back to reading the pixels on the Mac itself.
         visible = _ocr_front_window()

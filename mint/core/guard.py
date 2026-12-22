@@ -525,9 +525,14 @@ def ask(danger: Danger, who: str = "Mint", timeout: float | None = None) -> bool
             threading.Thread(target=_telegram_ask, args=(p,), daemon=True).start()
         if mail:
             threading.Thread(target=_email_ask, args=(p,), daemon=True).start()
-        deadline = time.monotonic() + p.timeout
+        from mint.core import powerstate
+        left, last = p.timeout, time.monotonic()
         while not p.event.wait(0.25):
-            if time.monotonic() > deadline:
+            now = time.monotonic()
+            if p.phone or not powerstate.away():       # asked here: a locked or sleeping Mac doesn't use it up
+                left -= now - last
+            last = now
+            if left <= 0:
                 p.how = "no answer"
                 break
             try:
@@ -550,6 +555,10 @@ def ask(danger: Danger, who: str = "Mint", timeout: float | None = None) -> bool
         if mail:
             _email_done(p)
     print(f"  [guard: {'yes' if ok else 'no'} ({p.how or 'answered'})]", flush=True)
+    if p.how == "no answer":                          # it counted as No: say so, or it just fades away
+        from mint.app import outcomes
+        outcomes.add("guard", "unanswered", f"{p.who}: {danger.title}",
+                     f"I didn't {danger.title}: nobody answered in time. Ask again if you want it.")
     _audit("answer", f"{'yes' if ok else 'no'} via {p.how or '?'}: {danger.title}")
     _tally(key, ok)
     return ok
@@ -713,6 +722,7 @@ def telegram_plan(arg: str):
 # --- the card at the Mac --------------------------------------------------------------------------------
 
 card = None            # (notch.py dresses `card.panel` as part of the notch while it shows)
+SETTLE = 0.4           # s a Yes ignores clicks after its question shows: one aimed at something else
 
 
 class _GuardCard:
@@ -778,14 +788,37 @@ class _GuardCard:
                      MintAgentAct.alloc().initWithFn_(lambda: self._press(True))]
         self.no = _button_like(root, "Don't", self.acts[0], primary=False)
         self.yes = _button_like(root, "Yes, do it", self.acts[1], primary=True)
+        self.type_act = MintAgentAct.alloc().initWithFn_(self._type)
+        self.typed = _button_like(root, "Type…", self.type_act, primary=False)
+        self.typed.setAccessibilityLabel_("Type yes or no")
+        self.hint.setFrame_(self._hint_line())
         self.pending = None
+        self.ready_at = 0.0
+
+    def _hint_line(self):
+        return self.AppKit.NSMakeRect(18 + 46, 18 + 26 + 8, self.W - 2 * 18 - 46, 15)      # above the buttons
+
+    def _type(self) -> None:
+        from mint.ui import answer_window, island
+        if not island._mints_own_click() and self.pending is not None:
+            from mint.app import questions
+            answer_window.show(questions._guard(self.pending))
 
     def _press(self, yes: bool) -> None:
+        from mint.ui import island
+        if island._mints_own_click():               # a screen run's pointer landing on the card is nobody's answer
+            return
+        if yes and time.monotonic() < self.ready_at:
+            return
         if self.pending is not None:
             answer(self.pending.ident, yes, "click")
 
     def show(self, p: Pending) -> None:
         AppKit, Quartz, gfx = self.AppKit, self.Quartz, self.gfx
+        if p is not self.pending:
+            self.ready_at = time.monotonic() + SETTLE
+            from mint.ui import island
+            island._announce(f"Needs you. {p.who} wants to {p.danger.title}")
         self.pending = p
         d = p.danger
         rgb = {"delete": (1.0, 0.36, 0.36), "change": (1.0, 0.72, 0.26)}.get(d.kind, (1.0, 0.55, 0.3))
@@ -799,14 +832,14 @@ class _GuardCard:
         with _lock:
             waiting = sum(1 for q in _pending.values() if not q.event.is_set())
         self.hint.setStringValue_("Say “yes” or “no”" + (f" · “yes to all” for all {waiting}" if waiting > 1 else "")
-                                  + (" · also asked on Telegram" if p.phone else ""))
+                                  + (" · also on Telegram" if p.phone else ""))
         text_w = W - 2 * pad - 46
         self.title.setFrameSize_(AppKit.NSMakeSize(text_w, 40))
         title_h = min(40, self.title.cell().cellSizeForBounds_(AppKit.NSMakeRect(0, 0, text_w, 400)).height)
         body_h = 0.0
         if d.lines:
             body_h = min(130, self.body.cell().cellSizeForBounds_(AppKit.NSMakeRect(0, 0, text_w, 400)).height + 2)
-        H = max(110, 18 + title_h + 6 + body_h + 14 + 26 + 18)
+        H = max(128, 18 + title_h + 6 + body_h + 12 + 15 + 8 + 26 + 18)     # (the hint has a line of its own)
         self.panel.setContentSize_(AppKit.NSMakeSize(W, H))
         self.root.setFrame_(AppKit.NSMakeRect(0, 0, W, H))
         top = H - 18
@@ -829,14 +862,14 @@ class _GuardCard:
         self.body.setFrame_(AppKit.NSMakeRect(x, top - title_h - 6 - body_h, text_w, body_h))
         self.body.setHidden_(not d.lines)
         bx = W - pad
-        for b in (self.yes, self.no):
+        for b in (self.yes, self.no, self.typed):
             bx -= b.frame().size.width
             b.setFrameOrigin_(AppKit.NSMakePoint(bx, 18))
             bx -= 8
         self.yes.layer().setBackgroundColor_(gfx.cg(rgb if d.kind == "delete" else (0.96, 0.96, 0.97)))
         self.yes.setAttributedTitle_(self._attr([("Yes, do it", AppKit.NSFont.systemFontOfSize_weight_(
             12, AppKit.NSFontWeightSemibold), AppKit.NSColor.colorWithWhite_alpha_(0.06, 1), None)]))
-        self.hint.setFrame_(AppKit.NSMakeRect(pad, 22, bx - pad - 4, 15))
+        self.hint.setFrame_(self._hint_line())
         # the countdown: the bar shrinks to nothing as the time to answer runs out
         shrink = Quartz.CABasicAnimation.animationWithKeyPath_("bounds.size.width")
         shrink.setFromValue_(W - 2 * pad)
@@ -847,6 +880,8 @@ class _GuardCard:
         self.bar.addAnimation_forKey_(shrink, "countdown")
         self._place()
         panel = self.panel
+        from mint.ui import kinetics
+        still = kinetics.reduce_motion()            # it fades in; nothing springs or wiggles
         if not panel.isVisible():
             panel.setAlphaValue_(0.0)
             panel.orderFrontRegardless()
@@ -854,17 +889,19 @@ class _GuardCard:
             AppKit.NSAnimationContext.currentContext().setDuration_(0.22)
             panel.animator().setAlphaValue_(1.0)
             AppKit.NSAnimationContext.endGrouping()
-            pop = Quartz.CASpringAnimation.animationWithKeyPath_("transform.scale")
-            pop.setFromValue_(0.9)
-            pop.setToValue_(1.0)
-            pop.setDamping_(12)
-            pop.setStiffness_(260)
-            pop.setDuration_(pop.settlingDuration())
-            self.root.layer().addAnimation_forKey_(pop, "pop")
-        attention = Quartz.CAKeyframeAnimation.animationWithKeyPath_("transform.rotation.z")
-        attention.setValues_([0, 0.18, -0.16, 0.1, -0.06, 0])
-        attention.setDuration_(0.6)
-        self.glyph.addAnimation_forKey_(attention, "wiggle")
+            if not still:
+                pop = Quartz.CASpringAnimation.animationWithKeyPath_("transform.scale")
+                pop.setFromValue_(0.9)
+                pop.setToValue_(1.0)
+                pop.setDamping_(12)
+                pop.setStiffness_(260)
+                pop.setDuration_(pop.settlingDuration())
+                self.root.layer().addAnimation_forKey_(pop, "pop")
+        if not still:
+            attention = Quartz.CAKeyframeAnimation.animationWithKeyPath_("transform.rotation.z")
+            attention.setValues_([0, 0.18, -0.16, 0.1, -0.06, 0])
+            attention.setDuration_(0.6)
+            self.glyph.addAnimation_forKey_(attention, "wiggle")
         try:
             AppKit.NSSound.soundNamed_("Funk").play()
         except Exception:

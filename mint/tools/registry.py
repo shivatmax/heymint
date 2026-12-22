@@ -96,10 +96,10 @@ def declarations() -> list[types.FunctionDeclaration]:
             "it in place) use edit_selection instead - it reads and replaces in one step.", {}),
         _fn("get_status", "Current local time and date, battery level, and volume.", {}),
         _fn("set_timer",
-            "Start a timer. When it ends, the user gets a notification and you announce it.",
+            "Start a timer, or stop one with cancel=true. When it ends, the user gets a notification and you announce it.",
             {"minutes": {"type": types.Type.NUMBER, "description": "Length in minutes; 0.5 is thirty seconds."},
-             "label": {**STRING, "description": "What the timer is for, e.g. 'tea'."}},
-            ["minutes"]),
+             "label": {**STRING, "description": "What the timer is for, e.g. 'tea'. To cancel: which one, or 'all'."},
+             "cancel": {"type": types.Type.BOOLEAN, "description": "Stop a running timer instead of starting one."}}),
         _fn("notify", "Show a macOS notification.",
             {"title": {**STRING}, "message": {**STRING}}, ["title"]),
         _fn("system_action", "Lock the screen, sleep the display, switch dark mode, or mute.",
@@ -506,6 +506,9 @@ async def _open_chrome(args: dict) -> str:
 
 async def _run_routine(name: str) -> str:
     found = custom.routines()
+    from mint.screen import operator, repeat          # screen work the user named (operate action=name)
+    if not any(n.lower() == name.strip().lower() for n in found) and repeat.named(name) and operator.enabled():
+        return operator.start(name)
     if not found:
         return "There are no routines. They are defined in custom.json under 'routines'."
     options = {n: f"routine '{n}'" + (f": {s.get('description')}" if s.get("description") else "")

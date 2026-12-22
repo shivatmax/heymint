@@ -1346,7 +1346,9 @@ def _connect_in_background(name: str) -> str:
         except Exception as error:
             log.exception("connect %s", s.id)
             words = f"FAILED: {s.name} isn't connected: {error}"
-        _tell(words.split(": ", 1)[-1] if words.startswith("DONE") else words.replace("FAILED: ", ""))
+        from mint.app.pending_work import report
+        done = words.startswith("DONE")
+        _tell(report(words.split(": ", 1)[-1] if done else words.replace("FAILED: ", ""), done))
 
     threading.Thread(target=run, name=f"connect-{s.id}", daemon=True).start()
     return (f"STARTED: Mint opened the browser to connect {s.name}. Tell the user to sign in there and press Allow; "
@@ -1361,8 +1363,10 @@ def _tell(text: str) -> None:
     except Exception:
         pass
     try:
+        from mint.app.pending_work import report
         from mint.tools.work import _notify_mint
-        _notify_mint(f"(Mint's connector sign-in, not the user.) {text} Tell the user now, in one short sentence.")
+        _notify_mint(report(f"(Mint's connector sign-in, not the user.) {text} Tell the user now, in one short "
+                            "sentence.", getattr(text, "ok", None)))
     except Exception:
         log.info("connector: %s", text)
 

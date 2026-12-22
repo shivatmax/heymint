@@ -647,9 +647,10 @@ def _announce(t: dict, outcome: str, message: str, keep: bool = False) -> None:
     except Exception:
         pass
     try:
+        from mint.app.pending_work import report
         from mint.tools.work import _notify_mint
-        _notify_mint(f"(Mint's tracker, not the user - the user asked to be told: '{t['label']}'.) {message} "
-                     "Tell the user now, in one short sentence.")
+        _notify_mint(report(f"(Mint's tracker, not the user - the user asked to be told: '{t['label']}'.) {message} "
+                            "Tell the user now, in one short sentence.", outcome == "done"))
     except Exception:
         pass
     with _lock:

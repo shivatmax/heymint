@@ -85,7 +85,7 @@ def _forbidden_argv(args, shell=False):
 # be found to store 'Chrome'" on the user's screen, nine times in one run (11 Dec). No profile = the user's own.
 CHROME_NAMES = ("Google Chrome", "Google Chrome Canary", "Google Chrome for Testing", "Chromium")
 CHROME_TEST_FLAGS = ("--use-mock-keychain",)
-_REAL_HOME = os.path.expanduser("~")
+_REAL_HOME = os.environ.get("MINT_TEST_REAL_HOME") or os.path.expanduser("~")      # (HOME is a scratch one: conftest)
 INSTALLED_APPS = ("/Applications/Hey Mint.app/", os.path.join(_REAL_HOME, "Applications", "Hey Mint.app") + "/")
 
 

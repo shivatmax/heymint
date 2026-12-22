@@ -182,7 +182,7 @@ opens it. The script is [`packaging/install.sh`](packaging/install.sh), short en
    (in the notch or floating); then **Connect**, where you open Google AI Studio, create a free
    [Gemini API key](https://aistudio.google.com/apikey) and paste it, and Mint checks it with Google before saving
    it; then a voice, each permission with why it's needed and an Allow button (Microphone is the one it needs),
-   your shortcuts, and a tour of what Mint can do. It's in the menu bar as **Welcome tour…** any time later.
+   whether Mint may use apps by itself, your shortcuts, and a tour of what Mint can do. It's in the menu bar as **Welcome tour…** any time later.
 2. The OpenAI and TypeSafe (Jev) keys are optional: add them in **Settings ▸ Accounts & keys**, or hold
    <kbd>⌥</kbd> while opening Hey Mint to change keys.
 
@@ -241,6 +241,22 @@ train your voice once: menu bar ▸ **Train my voice…** (two minutes).
 
 Personal settings live in files that are ignored by git: copy `custom.example.json` to
 `custom.json` for your accounts, Slack workspaces, aliases and routines.
+
+## Set up with your coding agent
+
+Claude Code, Codex, Cursor or another coding agent can install Mint for you and then hand it screen work
+("use Mint to ..."). Paste this to it:
+
+```text
+Set up Hey Mint on this Mac. Read https://raw.githubusercontent.com/shivatmax/heymint/main/skills/hey-mint/SKILL.md
+and follow it. Tell me what you will install and wait for my yes. Leave the API key, the macOS permissions and
+Mint's switches to me, and tell me exactly which ones I need. When I have done them, connect the MCP server and
+check it with a small job.
+```
+
+Other apps can use Mint only after you turn on **Settings ▸ AI models & agents ▸ Let other AI apps use Mint** (off
+by default). They can start, follow, change and stop their own jobs; they can't approve anything for you. Details:
+[docs/usage.md](docs/usage.md#let-other-ai-apps-use-mint).
 
 ## How it works
 

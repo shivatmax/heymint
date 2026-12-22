@@ -117,8 +117,8 @@ def _open_chrome_by_menu(account: str, url: str) -> str | None:
         found = workspace.find_tab(url, profile=title)
         if found is not None:
             workspace.focus(*found)
-            return (f"Switched to your already-open tab '{found[1]['title']}' in {title} - "
-                    "reused it rather than opening another.")
+            return (f"Switched to your already-open tab in {title} - reused it rather than opening another. Its "
+                    "title:\n" + _title_frame(found[1]["title"]))
     else:
         own = [w for w in workspace.chrome_windows() if title.lower() in w["profile"].lower()]
         if own:
@@ -159,6 +159,11 @@ def _close_profile_picker() -> None:
                 AX.AXUIElementPerformAction(close, "AXPress")
 
 
+def _title_frame(title: str) -> str:
+    from mint.core import untrusted
+    return untrusted.wrap("tab_title", str(title)[:60])
+
+
 def _reuse_open(account: str, url: str) -> str | None:
     """Switch to what is already open for this account, instead of opening more."""
     from mint.tools import workspace
@@ -175,8 +180,8 @@ def _reuse_open(account: str, url: str) -> str | None:
         found = workspace.find_tab(url, profile=profile)
         if found is not None:
             workspace.focus(*found)
-            return (f"Switched to your already-open tab '{found[1]['title'][:60]}' in {profile} - "
-                    "reused it rather than opening another.")
+            return (f"Switched to your already-open tab in {profile} - reused it rather than opening another. Its "
+                    "title:\n" + _title_frame(found[1]["title"]))
         # The profile is open but not this site: a new tab in THAT window.
         workspace.focus(profiles[profile])
         if workspace.new_tab_here(url if "://" in url else "https://" + url):

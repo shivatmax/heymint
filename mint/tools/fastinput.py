@@ -13,6 +13,7 @@ terminal app, or Python itself). Launching apps and URLs needs no permission.
 from __future__ import annotations
 
 import subprocess
+import threading
 import time
 
 import ApplicationServices
@@ -126,16 +127,138 @@ UNICODE_MAX = 400
 UNICODE_GAP = 0.008
 
 
-def type_unicode(text: str, pid: int | None = None, gap: float = UNICODE_GAP) -> int:
+# --- the typing stays where it began ----------------------------------------------------------------------
+#
+# The keys are sent to one process, so they can't reach another app; but the user can click another field or
+# window of that app (or switch away) in the middle of a long text. TypingWatch notices, and the typing stops.
+
+def _front_pid() -> int | None:
+    try:
+        import AppKit
+        front = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        return int(front.processIdentifier()) if front is not None else None
+    except Exception:
+        return None
+
+
+def _focused(pid: int | None):
+    try:
+        from mint.screen import axkit
+        return axkit.focused_element(pid) if pid else None
+    except Exception:
+        return None
+
+
+def _window_of(element):
+    try:
+        from mint.screen import axkit
+        return axkit.attr(element, "AXWindow")
+    except Exception:
+        return None
+
+
+def _is_password(element) -> bool:
+    try:
+        from mint.screen import axkit
+        return axkit.attr(element, "AXSubrole") == "AXSecureTextField"
+    except Exception:
+        return False
+
+
+def _since_user_acted() -> float:
+    """Seconds since the user last clicked or pressed a modifier (what moves the focus; Mint's typing does
+    neither). Unknown: a long time."""
+    try:
+        return min(float(Quartz.CGEventSourceSecondsSinceLastEventType(Quartz.kCGEventSourceStateHIDSystemState,
+                                                                       kind))
+                   for kind in (Quartz.kCGEventLeftMouseDown, Quartz.kCGEventRightMouseDown,
+                                Quartz.kCGEventFlagsChanged))
+    except Exception:
+        return 1e9
+
+
+class TypingWatch:
+    """Where typing into app `pid` began. moved() -> why it must stop now, or ''."""
+
+    def __init__(self, pid: int | None, element=None, started: float | None = None) -> None:
+        self.pid = pid
+        self.started = time.monotonic() if started is None else started
+        self.element = element if element is not None else _focused(pid)
+        self.window = _window_of(self.element) if self.element is not None else None
+        self.in_front = bool(pid) and _front_pid() == pid
+        self.reason = ""
+        self._next = 0.0
+
+    def stepped(self) -> None:
+        """Mint just typed Return or Tab, which may move the focus by itself."""
+        self.stepping = True
+        self._next = 0.0
+
+    stepping = False
+
+    def moved(self, now: bool = True) -> str:
+        """`now=False`: look only when due (an app slow to answer is asked less often)."""
+        if self.reason or not self.pid:
+            return self.reason
+        began = time.monotonic()
+        if not now and began < self._next:
+            return ""
+        self.reason = self._look()
+        self._next = time.monotonic() + 9 * (time.monotonic() - began)     # at most a tenth of the time
+        return self.reason
+
+    def _look(self) -> str:
+        front = _front_pid()
+        if front == self.pid:
+            self.in_front = True
+        elif self.in_front and front is not None:
+            return "the user switched to another app"
+        stepping, self.stepping = self.stepping, False
+        current = _focused(self.pid)
+        if current is None:
+            return ""
+        if self.element is None:
+            self.element, self.window = current, _window_of(current)
+            return ""
+        if current == self.element:
+            return ""
+        if _is_password(current):
+            return "the focus moved to a password field"
+        window = _window_of(current)
+        if self.window is not None and window is not None and window != self.window:
+            return "the focus moved to another window"
+        if not stepping and _since_user_acted() < time.monotonic() - self.started:
+            return "the user moved the focus to another field"
+        self.element, self.window = current, window or self.window     # the app moved it (a cell editor, a form)
+        return ""
+
+
+_stop = threading.local()
+
+
+def why_stopped() -> str:
+    """Why the last type_unicode on this thread stopped before the end because the focus moved ('' if it didn't)."""
+    return getattr(_stop, "reason", "")
+
+
+def type_unicode(text: str, pid: int | None = None, gap: float = UNICODE_GAP,
+                 watch: TypingWatch | None = None) -> int:
     """Type `text` as key events that carry the characters themselves (any language, any layout; the
-    clipboard is not touched). With `pid` they go only to that process. Return/Tab are real keys.
-    -> how many characters were sent (fewer if the user said stop)."""
+    clipboard is not touched). They go only to one process: `pid`, else the app in front when typing began.
+    Return/Tab are real keys. Stops if the focus leaves where it began (why_stopped()).
+    -> how many characters were sent (fewer also if the user said stop)."""
+    _stop.reason = ""
     if not has_accessibility():
         return 0
     from mint.app import control
+    pid = pid or _front_pid()
+    watch = watch or TypingWatch(pid)
     sent = 0
     for ch in text.replace("\r\n", "\n").replace("\r", "\n"):
         if control.stopped():
+            break
+        _stop.reason = watch.moved(now=sent == 0)
+        if _stop.reason:
             break
         if ch in "\n\t":
             for down in (True, False):
@@ -143,6 +266,7 @@ def type_unicode(text: str, pid: int | None = None, gap: float = UNICODE_GAP) ->
                 Quartz.CGEventSetFlags(event, 0)
                 _post(event, pid)
                 time.sleep(gap)
+            watch.stepped()
             sent += 1
             continue
         for down in (True, False):
@@ -154,6 +278,11 @@ def type_unicode(text: str, pid: int | None = None, gap: float = UNICODE_GAP) ->
             time.sleep(gap)
         sent += 1
     return sent
+
+
+def stopped_words(sent: int, total: int, why: str) -> str:
+    return (f"only {sent} of {total} characters were typed, then {why} - the rest was not typed. Look again, and "
+            "type only the rest into the right field.")
 
 
 def scroll(direction: str = "down", amount: int = 3) -> str:

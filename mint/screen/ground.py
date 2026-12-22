@@ -250,6 +250,7 @@ INTERACTIVE = {
     "AXDisclosureTriangle", "AXSlider", "AXIncrementor", "AXSwitch", "AXTab", "AXCell", "AXRow",
     "AXColorWell", "AXDockItem",
 }
+_SECURE = "AXSecureTextField"
 TEXT_INPUT = {"AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"}
 DIALOG_SUBROLES = {"AXDialog", "AXSystemDialog", "AXApplicationDialog", "AXFloatingWindow"}
 ROLE_WORDS = {
@@ -261,7 +262,8 @@ ROLE_WORDS = {
     "AXStaticText": "text", "AXImage": "image", "AXGroup": "group", "AXHeading": "heading",
 }
 _ATTRS = ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue",
-          "AXHelp", "AXPosition", "AXSize", "AXEnabled", "AXFocused", "AXChildren", "AXRoleDescription"]
+          "AXHelp", "AXPosition", "AXSize", "AXEnabled", "AXFocused", "AXChildren", "AXRoleDescription",
+          "AXSelected"]
 
 
 def _debug(message: str) -> None:
@@ -369,6 +371,25 @@ def _actionable(element, role: str, enabled: bool) -> bool:
     return role in _VALUE_ROLES and _settable(element)
 
 
+_TICKED = {"AXCheckBox", "AXRadioButton", "AXSwitch"}
+_SHOWS = {"AXPopUpButton", "AXMenuButton", "AXSlider", "AXIncrementor"}
+
+
+def _state(role: str, value) -> dict:
+    """What a control says about itself besides its name: ticked or not, the choice or number it shows."""
+    if role in _TICKED:
+        try:
+            return {"checked": "mixed" if int(value) == 2 else int(value) == 1}
+        except (TypeError, ValueError):
+            return {}
+    if role in _SHOWS and value is not None:
+        shows = _text(value)
+        if not shows and isinstance(value, (int, float)):
+            shows = f"{float(value):g}"
+        return {"shows": shows[:80]} if shows else {}
+    return {}
+
+
 def inventory(app=None, limit: int = 5000, window_id: int | None = None,
               budget: float = WALK_SECONDS) -> dict:
     """Everything visible and usable in the front window (or the window with server id `window_id`).
@@ -468,7 +489,7 @@ def inventory(app=None, limit: int = 5000, window_id: int | None = None,
             hidden.append({"role": role, "subrole": subrole, "kind": ROLE_WORDS.get(role, "text field"),
                            "label": (_text(v.get("AXTitle")) or _text(v.get("AXDescription"))
                                      or _text(v.get("AXPlaceholderValue")))[:90],
-                           "value": _text(v.get("AXValue"))[:80], "hint": "", "box": box,
+                           "value": "" if subrole == _SECURE else _text(v.get("AXValue"))[:80], "hint": "", "box": box,
                            "enabled": enabled, "focused": bool(v.get("AXFocused")),
                            "interactive": True, "actionable": enabled, "dialog": dialog, "ref": node,
                            "depth": depth, "hidden": True, "in_web_content": web})
@@ -489,7 +510,7 @@ def inventory(app=None, limit: int = 5000, window_id: int | None = None,
             box = _clip_to(seen_area, box) or box     # half scrolled away: the part that can be seen
         help_ = _text(v.get("AXHelp"))
         label = _text(v.get("AXTitle")) or _text(v.get("AXDescription")) or _text(v.get("AXPlaceholderValue"))
-        value = _text(v.get("AXValue"))
+        value = "" if subrole == _SECURE else _text(v.get("AXValue"))   # a password never leaves the field
         interactive = role in INTERACTIVE
         if interactive and not label:
             label = _control_name(node, role, value, children, web, help_)
@@ -510,6 +531,7 @@ def inventory(app=None, limit: int = 5000, window_id: int | None = None,
             "label": label[:90], "value": value[:80] if role in TEXT_INPUT else "",
             "help": help_[:80] if help_ and help_ != label else "", "in_web_content": web,
             "box": box, "enabled": enabled, "focused": bool(v.get("AXFocused")),
+            "selected": v.get("AXSelected") is True or v.get("AXSelected") == 1, **_state(role, v.get("AXValue")),
             "interactive": interactive,
             # Only controls are asked for their actions; text, images and named groups are context.
             "actionable": interactive and _actionable(node, role, enabled),
@@ -2504,7 +2526,11 @@ def _act_type(chosen, name, why, text, press_return, replace, inv, before, app, 
         keyed = not (web or chromium or own or chosen.get("hidden")) and len(text) <= fastinput.UNICODE_MAX
         if keyed:
             # 2. The characters as key events, to this app only. Still no clipboard.
-            fastinput.type_unicode(text, pid=pid)
+            sent = fastinput.type_unicode(text, pid=pid)
+            if fastinput.why_stopped():     # the user moved on: no paste of the rest, no Return
+                return effect.Effect(effect.PARTIAL if sent else effect.REFUSED,
+                                     fastinput.stopped_words(sent, len(text), fastinput.why_stopped()),
+                                     "synthetic_events", "foreground", delivered=sent).render()
             time.sleep(0.15)
             raw = axkit.attr(ref, "AXValue")
             after = raw if isinstance(raw, str) else None

@@ -1474,6 +1474,8 @@ class SettingsWindow:
         self._row_switch(page, "operator_enabled", "Use apps by itself",
                          f"Ask {name} to do something in an app and it clicks and types there itself - behind your "
                          "windows, without taking your pointer. It asks before anything that can't be undone.")
+        self._rare(page, "Repeating screen jobs", SettingsWindow._repeat_rows, name,
+                   hint="Do the same job again, faster, from the steps it kept.")
         self._rare(page, "More behaviour options", SettingsWindow._behaviour_rows,
                    hint="Screen sharing, how long it keeps listening, asking before changes, memory.")
         page.end()
@@ -1490,6 +1492,30 @@ class SettingsWindow:
         self._rare(page, f"Restart or quit {name}", SettingsWindow._power_rows, facts,
                    hint="When something seems stuck, or to stop everything.")
         page.end()
+
+    def _repeat_rows(self, page, name: str) -> None:
+        """General ▸ Repeating screen jobs: the switch, and what is kept (mint/screen/repeat.py)."""
+        from mint.screen import repeat
+        self._row_switch(page, repeat.PREF, "Repeat things it has done",
+                         f"{name} keeps the buttons and menus of a screen job that worked, and does the same request "
+                         "again without thinking it through. Kept on this Mac; what you typed isn't kept. Say "
+                         f"\"do that again\", or \"name that one…\".")
+
+        def forget(which: str):
+            def go() -> None:
+                repeat.manage("forget", which)
+                for button in made.get(which, []):
+                    button.setEnabled_(False)
+                    button.setTitle_("Forgotten")
+            return go
+        made: dict = {}
+        kept = repeat.listing()
+        for r in kept:
+            made[r["id"]] = self._row_buttons(page, r["name"] or r["request"][:60], [("Forget", 80, forget(r["id"]))],
+                                              hint=f"{r['app']} · {r['steps']} steps"
+                                                   + (f" · {r['request'][:60]}" if r["name"] else ""))
+        if len(kept) > 1:
+            made["all"] = self._row_buttons(page, "Every kept job", [("Forget all", 100, forget("all"))])
 
     def _about_rows(self, page, name: str) -> None:
         """General ▸ Personality and about you."""
@@ -2022,17 +2048,18 @@ class SettingsWindow:
         connected. (Their usage limits are read by the Usage page.)"""
         from mint.tools import agent_hooks, agent_watch
         here = dict(agent_watch.installed())
-        mcp, meetings = {}, {}
+        mcp, meetings, use = {}, {}, {}
         try:
-            from mint.tools import agent_mcp, meetings_mcp
+            from mint.tools import agent_mcp, meetings_mcp, use_mcp
             for app in ("claude", "codex"):
                 if here.get(app) and agent_mcp.available(app):
                     mcp[app] = bool(agent_mcp.connected(app))
                     meetings[app] = bool(meetings_mcp.connected(app))
+                    use[app] = bool(use_mcp.connected(app))
         except Exception:
             log.debug("mcp status", exc_info=True)
         return {"here": here, "hooks": agent_hooks.installed(), "statusline": agent_hooks.statusline_installed(),
-                "limits": {}, "mcp": mcp, "mcp_meetings": meetings}
+                "limits": {}, "mcp": mcp, "mcp_meetings": meetings, "mcp_use": use}
 
     def _page_looks(self, page, facts: dict) -> None:
         """Appearance & Sound: View and Sounds - the few things most people change. Face and animation, the notch's
@@ -2085,8 +2112,18 @@ class SettingsWindow:
         self._mcp_state = dict(mcp)
         meet = facts.get("mcp_meetings") or {}
         self._mcp_meetings_state = dict(meet)
+        use = facts.get("mcp_use") or {}
+        self._mcp_use_state = dict(use)
+        allowed = bool(prefs.get("agents_use_mint"))
         self._anchor(page, "claude_code")            # the setup guide's "connect Claude Code"
         page.section("Your coding apps", icon=("hammer.fill", APPS_TINT))
+        card, top, x, h = page.row("Let other AI apps use Mint", "Claude Code, Codex, Cursor or Claude Desktop can "
+                                   "ask it to do things on your screen. It still asks you before anything risky; "
+                                   "what it reads to do a job goes back to that app.", control_w=38)
+        self._switch(card, x, top + (h - 22) / 2, allowed, self._switch_use)
+        if allowed:
+            self._row_buttons(page, "Cursor or Claude Desktop", [("Copy setup", 110, self._copy_use_config)],
+                              hint="Paste it into Cursor's mcp.json or Claude Desktop's config file.")
         if not any(here.values()):
             page.row("Not on this Mac", "Neither Claude Code nor Codex is installed. Install one and Mint follows "
                      "it by itself.", icon=_symbol_icon("hammer.fill", APPS_TINT))
@@ -2110,6 +2147,11 @@ class SettingsWindow:
                                            "meetings Mint recorded (read-only).", control_w=38)
                 self._switch(card, x, top + (h - 22) / 2, bool(meet["claude"]),
                              lambda on: self._toggle_mcp("claude", meetings=True))
+            if "claude" in use and (allowed or use["claude"]):
+                card, top, x, h = page.row("Add Mint to Claude Code", "So \"use Mint to …\" works there.",
+                                           control_w=38)
+                self._switch(card, x, top + (h - 22) / 2, bool(use["claude"]),
+                             lambda on: self._toggle_mcp("claude", use=True))
             if hooks or facts.get("statusline"):
                 card, top, x, h = page.row("Its context size in the notch", "Claude Code's status line passes each "
                                            "session's context size to Mint.", control_w=38)
@@ -2134,6 +2176,11 @@ class SettingsWindow:
                                                "the meetings Mint recorded (read-only).", control_w=38)
                     self._switch(card, x, top + (h - 22) / 2, bool(meet["codex"]),
                                  lambda on: self._toggle_mcp("codex", meetings=True))
+                if "codex" in use and (allowed or use["codex"]):
+                    card, top, x, h = page.row("Add Mint to Codex", "So \"use Mint to …\" works there.",
+                                               control_w=38)
+                    self._switch(card, x, top + (h - 22) / 2, bool(use["codex"]),
+                                 lambda on: self._toggle_mcp("codex", use=True))
             else:
                 self._row_badge(page, "Codex", "Followed", tone="ok",
                                 hint="Nothing to connect: Mint follows its sessions and pops up when it asks you "
@@ -3847,12 +3894,37 @@ class SettingsWindow:
     def _mcp_title(self, app: str, on) -> str:
         return f"{'Disconnect' if on else 'Connect'} {MCP_NAMES[app]}"
 
-    def _toggle_mcp(self, app: str, meetings: bool = False) -> None:
-        from mint.tools import agent_mcp, meetings_mcp
-        server = meetings_mcp if meetings else agent_mcp
-        states = "_mcp_meetings_state" if meetings else "_mcp_state"
+    def _switch_use(self, on: bool) -> None:
+        """"Let other AI apps use Mint": turning it on says what that means first."""
+        if on:
+            alert = AppKit.NSAlert.alloc().init()
+            alert.setMessageText_("Let other AI apps use Mint?")
+            alert.setInformativeText_("An AI app you connect can hand Mint a job on your screen, follow it and stop "
+                                      "it. It can't say yes for you or change settings: before anything risky, Mint "
+                                      "asks you. What Mint reads on screen to do a job goes back to that app. Any "
+                                      "program running under your account could use this while it is on.")
+            alert.addButtonWithTitle_("Turn on")
+            alert.addButtonWithTitle_("Cancel")
+            if alert.runModal() != AppKit.NSAlertFirstButtonReturn:
+                AppHelper.callAfter(lambda: self.refresh(keep_scroll=True))
+                return
+        prefs.set("agents_use_mint", bool(on))
+        AppHelper.callAfter(lambda: self.refresh(keep_scroll=True))
+
+    def _copy_use_config(self) -> None:
+        import json
+
+        from mint.tools import use_mcp
+        board = AppKit.NSPasteboard.generalPasteboard()
+        board.clearContents()
+        board.setString_forType_(json.dumps(use_mcp.desktop_config(), indent=2), AppKit.NSPasteboardTypeString)
+
+    def _toggle_mcp(self, app: str, meetings: bool = False, use: bool = False) -> None:
+        from mint.tools import agent_mcp, meetings_mcp, use_mcp
+        server = use_mcp if use else meetings_mcp if meetings else agent_mcp
+        states = "_mcp_use_state" if use else "_mcp_meetings_state" if meetings else "_mcp_state"
         on = bool(getattr(self, states, {}).get(app))
-        what = "read your meetings" if meetings else "ask Mint"
+        what = "use Mint" if use else "read your meetings" if meetings else "ask Mint"
         alert = AppKit.NSAlert.alloc().init()
         alert.setMessageText_(f"Stop letting {MCP_NAMES[app]} {what}?" if on else f"Let {MCP_NAMES[app]} {what}?")
         alert.setInformativeText_(server.preview(app, not on))
@@ -3861,7 +3933,7 @@ class SettingsWindow:
         if alert.runModal() != AppKit.NSAlertFirstButtonReturn:
             AppHelper.callAfter(lambda: self.refresh(keep_scroll=True))      # a switch that was flipped goes back
             return
-        button = None if meetings else getattr(self, "_mcp_buttons", {}).get(app)
+        button = None if meetings or use else getattr(self, "_mcp_buttons", {}).get(app)
         if button is not None:
             button.setEnabled_(False)
 
@@ -3881,10 +3953,10 @@ class SettingsWindow:
             note.runModal()
             cached = _FACTS_CACHE.get("coding")
             if cached is not None and cached[1][0]:            # the card shows the new state at once
-                key = "mcp_meetings" if meetings else "mcp"
+                key = "mcp_use" if use else "mcp_meetings" if meetings else "mcp"
                 self._put_facts("coding", {**cached[1][1], key: dict(getattr(self, states))})
             self.refresh(keep_scroll=True)
-        self._background(f"mcp-{'meetings-' if meetings else ''}{app}", work, done)
+        self._background(f"mcp-{'use-' if use else 'meetings-' if meetings else ''}{app}", work, done)
 
     def _toggle_limits(self) -> None:
         from mint.tools import agent_hooks

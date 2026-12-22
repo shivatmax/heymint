@@ -170,6 +170,10 @@
     {{setting chatgpt_model | The ChatGPT model for those jobs: <code>gpt-6-luna</code> (fast, cheap), <code>gpt-6.1-sol</code> or <code>gpt-6-astra</code> (deeper, slower).}}
     {{setting google_model | The Google AI Pro model for those jobs: <code>gemini-4-hydrogen-low</code> (the recommended one), <code>gemini-4-hydrogen-medium</code> or <code>gemini-4-hydrogen-high</code> (deeper, slower).}}
     {{setting claude_brain_model | The Claude model for those jobs: <code>claude-haiku-5-5</code> (fast), <code>claude-sonnet-5-5</code> or <code>claude-opus-5-5</code> (deeper, slower).}}
+    {{setting screen_model | The model that looks at the screen when Mint uses apps. Empty = the same as thinking; or a model of your own that can see pictures, on this Mac if you like.}}
+    {{setting screen_model_fallback | The usual models may look too when that one fails. Off = Mint says why it stopped, and your screen pictures go nowhere else.}}
+    {{setting operator_repeat | Repeat a screen job Mint has done and checked when you say <q class="inline">do that again</q>, from its kept steps and without a model.}}
+    {{setting agents_use_mint | Let other AI apps on this Mac (Claude Code, Codex, Cursor, Claude Desktop) ask Mint to do things. Mint still asks you, on a card, before anything risky.}}
     {{setting agent_fix_loop | With Mint's Claude Code hooks: send Claude back to work when it stops or pushes with failing or untested tests.}}
   </table></div>
 </section>

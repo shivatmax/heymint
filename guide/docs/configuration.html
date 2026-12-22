@@ -52,7 +52,7 @@
     <tr id="set-wake-sensitivity"><td><code>wake_sensitivity</code></td><td><code>normal</code></td><td>How readily the wake word fires: <code>normal</code>, <code>high</code> (catches more, a few more false starts) or <code>low</code>.</td></tr>
     <tr id="set-follow-up-seconds"><td><code>follow_up_seconds</code></td><td><code>6</code></td><td>After a reply, how many seconds Mint keeps listening for a follow-up before it needs the wake word again. <code>0</code> = the wake word every time.</td></tr>
     <tr id="set-listen-while-working"><td><code>listen_while_working</code></td><td>on</td><td>Keep hearing you while a task runs, so you can add to it or say “stop”.</td></tr>
-    <tr id="set-stop-words"><td><code>stop_words</code></td><td><code>stop</code>, <code>stop it</code>, <code>stop everything</code> and 8 more</td><td>Said on their own, any of these stops everything at once: “stop”, “cancel”, “never mind” and the like.</td></tr>
+    <tr id="set-stop-words"><td><code>stop_words</code></td><td><code>stop</code>, <code>stop it</code>, <code>stop everything</code> and 16 more</td><td>Said on their own, any of these stops everything at once: “stop”, “cancel”, “never mind” and the like.</td></tr>
     <tr id="set-instant-commands"><td><code>instant_commands</code></td><td>on</td><td>Simple commands (“volume 30”, “next song”) run the moment you stop talking.</td></tr>
     <tr id="set-voice-lock"><td><code>voice_lock</code></td><td>on</td><td>Only your voice reaches Gemini. Needs <b>Train my voice</b> first; see <a href="voice#voice">Wake word and voice lock</a>.</td></tr>
     <tr id="set-lock-strictness"><td><code>lock_strictness</code></td><td><code>balanced</code></td><td>How sure the voice lock must be that it is you: <code>relaxed</code>, <code>balanced</code> or <code>strict</code>.</td></tr>
@@ -188,6 +188,10 @@
     <tr id="set-chatgpt-model"><td><code>chatgpt_model</code></td><td><code>gpt-6-luna</code></td><td>The ChatGPT model for those jobs: <code>gpt-6-luna</code> (fast, cheap), <code>gpt-6.1-sol</code> or <code>gpt-6-astra</code> (deeper, slower).</td></tr>
     <tr id="set-google-model"><td><code>google_model</code></td><td><code>gemini-4-hydrogen-low</code></td><td>The Google AI Pro model for those jobs: <code>gemini-4-hydrogen-low</code> (the recommended one), <code>gemini-4-hydrogen-medium</code> or <code>gemini-4-hydrogen-high</code> (deeper, slower).</td></tr>
     <tr id="set-claude-brain-model"><td><code>claude_brain_model</code></td><td><code>claude-haiku-5-5</code></td><td>The Claude model for those jobs: <code>claude-haiku-5-5</code> (fast), <code>claude-sonnet-5-5</code> or <code>claude-opus-5-5</code> (deeper, slower).</td></tr>
+    <tr id="set-screen-model"><td><code>screen_model</code></td><td><i>empty</i></td><td>The model that looks at the screen when Mint uses apps. Empty = the same as thinking; or a model of your own that can see pictures, on this Mac if you like.</td></tr>
+    <tr id="set-screen-model-fallback"><td><code>screen_model_fallback</code></td><td><i>empty</i></td><td>The usual models may look too when that one fails. Off = Mint says why it stopped, and your screen pictures go nowhere else.</td></tr>
+    <tr id="set-operator-repeat"><td><code>operator_repeat</code></td><td>off</td><td>Repeat a screen job Mint has done and checked when you say <q class="inline">do that again</q>, from its kept steps and without a model.</td></tr>
+    <tr id="set-agents-use-mint"><td><code>agents_use_mint</code></td><td>off</td><td>Let other AI apps on this Mac (Claude Code, Codex, Cursor, Claude Desktop) ask Mint to do things. Mint still asks you, on a card, before anything risky.</td></tr>
     <tr id="set-agent-fix-loop"><td><code>agent_fix_loop</code></td><td>off</td><td>With Mint's Claude Code hooks: send Claude back to work when it stops or pushes with failing or untested tests.</td></tr>
   </table></div>
 </section>

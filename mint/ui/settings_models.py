@@ -31,7 +31,7 @@ import AppKit
 import objc
 from PyObjCTools import AppHelper
 
-from mint.agents import catalog, registry
+from mint.agents import catalog, registry, screen_model
 from mint.ui import settings_art
 
 KEYED = ("openai", "anthropic", "openrouter", "groq", "xai")
@@ -56,6 +56,8 @@ def facts() -> dict:
     if time.monotonic() - _refreshed[0] > 300:
         _refreshed[0] = time.monotonic()
         catalog.refresh_lists()
+        threading.Thread(target=screen_model.refresh, daemon=True, name="screen-models").start()
+    screen_model.refresh(online=False)          # which local models see: asked of this Mac only
     return {"gemini_status": gemini_keys.status(), "gemini_keys": len(gemini_keys.keys()),
             "keys": {provider: catalog.key(provider) for provider in KEYED}, "settings": catalog.settings(),
             "custom": {cid: dict(spec, has_key=bool(catalog.key(cid)))
@@ -961,7 +963,57 @@ def _brain_section(win, page, facts: dict) -> None:
                            [("everything", "Everything it can (recommended)"), ("long", "Long jobs only")],
                            hint=(f"Model: {model.split(' - ')[0].split(' (')[0]} - change it in {name} ▸ Details. "
                                  if model else "") + "Audio, pictures and quick steps stay on Gemini.", w=260)
+    _screen_rows(win, page)
     page.end()
+
+
+_screen_tests: dict[str, str] = {}      # model -> what the last test said ("" = it works)
+
+
+def _screen_rows(win, page) -> None:
+    """Who looks at the screen when Mint uses apps: the same as thinking, or one model of the user's own (only those
+    that can see), with a Test and - off unless they turn it on - whether the usual ones may step in when it fails."""
+    ref = screen_model.chosen()
+    listed = screen_model.options()
+    if ref and ref not in dict(listed):
+        listed = [(ref, screen_model.name(ref))] + listed
+    win._row_popup(page, screen_model.PREF, "Screen work", [("", "Same as thinking")] + listed, w=240,
+                   on_change=lambda: _screen_changed(win),
+                   hint="Who looks at your screen when Mint uses apps by itself: the same as above, or a model of your "
+                        "own that can see pictures (add one under Keys, or with Ollama on this Mac).")
+    if not ref:
+        return
+    local = screen_model.is_local(ref)
+    words = _screen_tests.get(ref)
+    if words is None:
+        words = ("Only this model sees your screen for this; the pictures stay on this Mac." if local
+                 else "Your screen pictures for this go to this model.")
+    win._row_buttons(page, "Your screen model", [("Test", 70, lambda: _test_screen(win, ref))],
+                     hint=words or "It works: it read a test picture.")
+    card, top, x, h = page.row("If it fails, let the usual models look",
+                               "On: your screen pictures then go to an online model." if local
+                               else "Off: screen work stops and says what went wrong.", control_w=38)
+    win._switch(card, x, top + (h - 22) / 2, screen_model.may_fall_back(), screen_model.allow_fallback)
+
+
+def _screen_changed(win) -> None:
+    """Another screen model: the old yes to the usual models goes, and the new one is tried on a test picture."""
+    ref = screen_model.chosen()
+    screen_model.choose(ref)
+    if ref:
+        _test_screen(win, ref)
+    else:
+        AppHelper.callAfter(lambda: win.refresh(keep_scroll=True))
+
+
+def _test_screen(win, ref: str) -> None:
+    _screen_tests[ref] = "Testing with a made-up picture…"
+    AppHelper.callAfter(lambda: win.refresh(keep_scroll=True))
+
+    def run():
+        _screen_tests[ref] = screen_model.check(ref)
+        AppHelper.callAfter(lambda: win.refresh(keep_scroll=True))
+    threading.Thread(target=run, daemon=True, name="screen-model-test").start()
 
 
 def _brain_changed(win) -> None:

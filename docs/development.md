@@ -74,7 +74,7 @@ Mint, and voice recordings. Keep them out of commits.
 
 `make dev-install` copies this checkout's `mint/` over the downloaded app's runtime copy
 (`~/Library/Application Support/Hey Mint/mint`, keeping `mint.backup`) and restarts Hey Mint;
-`scripts/dev_install.sh --undo` puts the app's own code back (a second install keeps that backup). The next app update replaces it again.
+`scripts/dev_install.sh --undo` puts the app's own code back (a second install keeps that backup). It refuses when the installed app is older than the checkout, because the app would not start: update the app first. The next app update replaces it again.
 
 ### Branches and pull requests
 
@@ -135,7 +135,8 @@ make ci          # everything CI checks, on Python 3.11, 3.12 and 3.13 (PYTHONS=
 local-only files, ruff, the Swift builds, the tests in UTC on each Python) with no retries, so a pull request
 goes up once and green. The tests run with an empty temporary home folder, like a fresh runner, so your own
 Mint files and a running Hey Mint neither change the result nor get changed (the guard against tests
-writing real files then watches that home, as on CI; `make test` watches your real folders). It lists files you have not
+writing real files watches that home). `make test` gets an empty home too (`own_home` in `tests/conftest.py`);
+its guard watches both that one and your real folders. `make test-all` keeps the real home. It lists files you have not
 added to git yet (CI won't see them). Fix what it finds, fold the fixes into your commit, then push once; please don't push
 fix after fix to an open pull request.
 
@@ -292,10 +293,24 @@ summary page.
 - A file a child process appends to is opened with `mint.core.logs.open_capped`.
 
 
+## Setup and settings that need a reconnect
+
+- `onboarding_step` holds the page shown, saved as it changes, and `onboarding_open` whether the window was open: macOS's
+  "Quit & Reopen" never closes it. `onboarding.due()` decides at launch whether setup comes back.
+- The voice session reads its voice, words and tool list only when it connects. A setting that changes one of them
+  belongs in `RECONNECT_KEYS` (`mint/app/main.py`).
+
+## Probing the Live models
+
+`bench/live_image_probe.py` opens real Live sessions with drawn pictures (needs a Gemini key and uses its quota;
+nothing is played or recorded). `pictures` compares the ways of handing a `look` picture to the model, by text or
+with `--spoken`; `nonblocking` shows what a model does with a `NON_BLOCKING` tool. Run it again before changing how
+tool results carry pictures, or for a new voice model.
+
 ## Measuring the screen operator
 
 `scripts/operator_bench.py` runs the real operator on real apps on your Mac (TextEdit, Notes, Calculator, Reminders):
 each task sets itself up, checks its own result and cleans up (everything it makes is tagged `MintBench`). Besides
 pass/fail it reports time, model turns, and whether Mint kept your front app and your pointer. `--only notes` runs a
-subset, `--brain claude|gemini` forces a brain. Results also go to `~/Library/Application Support/Mint/operator-bench.jsonl`.
+subset, `--only complex` the hard ones (two requests at once, a change halfway, one request across two apps), `--brain claude|gemini` forces a brain. Results also go to `~/Library/Application Support/Mint/operator-bench.jsonl`.
 It is not part of `make test` (it needs this Mac's apps and permissions).

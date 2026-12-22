@@ -23,6 +23,7 @@ collects nothing. What leaves your Mac goes straight from your Mac to the AI ser
 | Dictation | The audio you hold the key for | Google Gemini API |
 | Meeting notes, video watching and editing, translations, documents | The recorded audio, video frames or captions, and the document text being worked on | Google Gemini API |
 | Background agents and Codex (optional) | The task and the files or pages it works on | OpenAI |
+| Other AI apps (optional; off until you turn it on) | The state and outcome of the jobs they ask Mint for, which can include text read from the screen | The AI app you connected, and its provider |
 | Quick choices and the screen-control engine (optional) | The request, and the names of the controls in the app in front (no screenshots) | TypeSafe Jev |
 | Telegram remote control (optional; off until you add your own bot token and switch it on) | The requests and voice notes you send your bot, Mint's steps and replies, and screenshots or files from those requests | Telegram (your own bot, through the Bot API; voice notes are transcribed by the Google Gemini API) |
 | Email control (optional; off until you set it up) | Mint reads new mail in the address you give it (only messages from senders you allowed, with the subject prefix) and sends its replies to them | Your mail provider (IMAP / SMTP, or Apple Mail) |

@@ -543,8 +543,10 @@ def tell(text: str) -> None:
     except Exception:
         pass
     try:
+        from mint.app.pending_work import report
         from mint.tools.work import _notify_mint
-        _notify_mint(f"(Mint's connector sign-in, not the user.) {text} Tell the user now, in one short sentence.")
+        _notify_mint(report(f"(Mint's connector sign-in, not the user.) {text} Tell the user now, in one short "
+                            "sentence.", getattr(text, "ok", None)))
     except Exception:
         log.info("connector: %s", for_display(text))
 
@@ -1024,7 +1026,8 @@ def connect_in_background(name: str) -> str:
         except Exception as error:
             log.exception("composio connect")
             words = f"FAILED: it isn't connected: {error_words(error)}"
-        tell(words.split(": ", 1)[-1])
+        from mint.app.pending_work import report
+        tell(report(words.split(": ", 1)[-1], words.startswith("DONE")))
     threading.Thread(target=run, name="composio-connect", daemon=True).start()
     return (f"STARTED: Mint is adding {app_words(name)} through Composio. If a sign-in page opens in the browser, "
             "the user signs in there; Mint says when it is checked and ready.")

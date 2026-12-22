@@ -16,7 +16,7 @@ def _stubs(tmp: Path) -> dict:
     for name in ("pgrep", "open", "gh", "sleep"):
         (bin_dir / name).write_text("#!/bin/sh\nexit 0\n")
         (bin_dir / name).chmod(0o755)
-    return {**os.environ, "HOME": str(tmp / "home"), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    return {**os.environ, "HOME": str(tmp / "home"), "MINT_APP": str(tmp / "Hey Mint.app"), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
 
 
 def test_dev_install_twice_then_undo_gives_back_the_apps_own_code(tmp_path):
@@ -32,6 +32,25 @@ def test_dev_install_twice_then_undo_gives_back_the_apps_own_code(tmp_path):
     subprocess.run([str(script), "--undo"], env=env, check=True, capture_output=True)
     assert (runtime / "shipped.py").read_text() == "the app's own code"
     assert not (runtime / "__init__.py").exists()
+
+
+def test_dev_install_refuses_an_app_older_than_the_checkout(tmp_path):
+    """Live (22 Dec): 1.2.2 code copied into the 1.2.1 app, which then refused to start."""
+    from mint import __version__
+    env = _stubs(tmp_path)
+    runtime = tmp_path / "home/Library/Application Support/Hey Mint/mint"
+    runtime.mkdir(parents=True)
+    build = tmp_path / "Hey Mint.app/Contents/Resources/app/BUILD_ID"
+    build.parent.mkdir(parents=True)
+    script = str(ROOT / "scripts/dev_install.sh")
+    major, minor, patch = (int(n) for n in __version__.split("."))
+    build.write_text("0.9.10-abc1234\n")
+    run = subprocess.run([script], env=env, capture_output=True, text=True)
+    assert run.returncode == 1 and "refuse to start" in run.stderr and not any(runtime.iterdir())
+    for fine in (__version__, f"{major}.{minor}.{patch + 10}", f"{major + 1}.0.0"):
+        build.write_text(f"{fine}-abc1234\n")
+        subprocess.run([script], env=env, check=True, capture_output=True)
+    assert (runtime / "__init__.py").exists()
 
 
 def _release_repo(tmp_path, local="0.9.5", remote="0.9.5") -> Path:

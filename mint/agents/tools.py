@@ -355,8 +355,9 @@ def fetch_url(url: str, max_chars: int = 8000) -> str:
     kind = response.headers.get("content-type", "")
     if "html" not in kind and "text" not in kind and "json" not in kind:
         return f"{url} is {kind or 'not text'}; cannot read it as text."
-    body = response.text
+    body, links = response.text, []
     if "html" in kind:
+        links = _menu_links(response.text, str(getattr(response, "url", "") or url))
         body = re.sub(r"(?is)<(script|style|noscript|svg|nav|footer|header)[^>]*>.*?</\1>", " ", body)
         title = re.search(r"(?is)<title[^>]*>(.*?)</title>", response.text)
         body = re.sub(r"(?i)<br\s*/?>|</p>|</h[1-6]>|</li>|</div>", "\n", body)
@@ -366,7 +367,36 @@ def fetch_url(url: str, max_chars: int = 8000) -> str:
         if title:
             body = f"# {_strip(title.group(1))}\n\n{body}"
     max_chars = max(500, min(max_chars, 30000))
-    return f"{url}\n\n{body[:max_chars]}" + ("\n…(truncated)" if len(body) > max_chars else "")
+    # The footer and menu links are inside the same limit: a fifth of it, or whatever the page leaves unused.
+    room, kept = max(max_chars // 5, max_chars - len(body)), []
+    for line in links:
+        if len(line) + 1 <= room:
+            kept.append(line)
+            room -= len(line) + 1
+    tail = "\n\nLinks in the page's footer and menus:\n" + "\n".join(kept) if kept else ""
+    max_chars -= len(tail)
+    return f"{url}\n\n{body[:max_chars]}" + ("\n…(truncated)" if len(body) > max_chars else "") + tail
+
+
+def _menu_links(page: str, base: str) -> list[str]:
+    """"text -> address" for the links in the footer, menus and header, which fetch_url leaves out of the text
+    (where a return policy or a contact page usually is). Footer first."""
+    page = re.sub(r"(?is)<!--.*?-->|<(script|style|noscript|svg)[^>]*>.*?</\1>", " ", page)
+    rows, seen = [], set()
+    for region in ("footer", "nav", "header"):
+        for part in re.findall(rf"(?is)<{region}\b[^>]*>(.*?)</{region}>", page):
+            for attrs, inner in re.findall(r"(?is)<a\b([^>]*)>(.*?)</a>", part):
+                href = re.search(r"""(?is)\bhref\s*=\s*(["'])(.*?)\1""", attrs)
+                named = re.search(r"""(?is)\b(?:aria-label|title)\s*=\s*(["'])(.*?)\1""", attrs)
+                text = " ".join(_strip(inner).split()) or (html.unescape(named.group(2)) if named else "")
+                target = html.unescape(href.group(2)).strip() if href else ""
+                if not text or not target or target.startswith(("#", "javascript:", "data:")):
+                    continue
+                target = urllib.parse.urljoin(base, target)
+                if target not in seen and target.startswith(("http://", "https://", "mailto:", "tel:")):
+                    seen.add(target)
+                    rows.append(f"{text[:80]} -> {target[:300]}")
+    return rows
 
 
 def describe_args(name: str, args: dict) -> str:

@@ -744,9 +744,10 @@ def _await(key: str, timeout: float, before: str = "", session: str = "") -> str
                 log.info("agentapps wait: %s", error)
                 how = None
         try:
+            from mint.app.pending_work import report
             from mint.tools.work import _notify_mint
-            _notify_mint(f"(A message from Mint's own watcher of {APPS[key]['name']}, not from the user.) "
-                         + waiter.report(how))
+            _notify_mint(report(f"(A message from Mint's own watcher of {APPS[key]['name']}, not from the user.) "
+                                + waiter.report(how), how == "done"))
         except Exception:
             pass
     threading.Thread(target=later, daemon=True, name=f"agentapps-{key}").start()

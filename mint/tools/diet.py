@@ -336,13 +336,13 @@ LIVE: dict[str, str] = {
     "read_window": "Read ALL the text in the front window exactly, off-screen parts too.",
     "get_status": "The local time and date, battery and volume.",
     "weather": "Weather now or a day ahead: temperature, high/low, sky, rain chance.",
-    "web_answer": "Look anything up in ONE call (news, scores, prices, hours, who/what/when): an answer ready to "
-                  "say, with sources. Say One moment first.",
+    "web_answer": "News, scores, prices, hours or facts you aren't sure of, in ONE call: a sourced answer. Say "
+                  "One moment first. Sums, jokes, common knowledge: just answer.",
     "recall": "Look up saved memories about the user (instant) before answering anything personal.",
-    "background_task": "Run a long job in the BACKGROUND (research, drafts, files, mail) while you keep talking. "
-                       "Not for something the user asked to see on screen now (open an app, search, click, type): "
-                       "do that yourself, step by step. Write the whole job.",
-    "plan_task": "Start a task of three or more steps: the goal and ordered steps first.",
+    "background_task": "Run a job in the BACKGROUND while you keep talking: long ones (research, drafts, files, mail) "
+                       "and ones with parts in several places. Not one or two quick things on screen now: do those "
+                       "yourself. Write the whole job, every part.",
+    "plan_task": "Start a task of 3+ steps in several apps: the goal and ordered steps first.",
     "step_done": "Mark a plan step finished (or failed) with what you checked.",
     "stop_listening": "Go back to sleep when the user is done. Say a short goodbye first.",
 }
@@ -616,9 +616,13 @@ def guide(family: str) -> str:
 
 
 def prompt_line() -> str:
-    labels = "; ".join(info.get("label") or family for family, info in FAMILIES.items())
-    return ("find_tools also covers: " + labels + ". A tool these instructions name that is not in your list: "
-            "use_tool with its name.")
+    # The everyday hidden tools by name, so a timer or the next meeting is one step, not find_tools and then
+    # use_tool. The rest by topic only: find_tools says what there is.
+    return ("use_tool these directly: set_timer(minutes,cancel), create_reminder(title,when), calendar_events(), "
+            "find_files(query), get_selected_text(), mac(control,value), browser(action,target), web_goal(goal: a "
+            "many-step job on a website). find_tools also has files, mail, documents, videos, meetings, memory, "
+            "screenshots, settings, connected apps and more. A tool named in these instructions but not in your "
+            "list: use_tool.")
 
 
 def prompt_parts(parts: list[str]) -> list[str]:
@@ -972,6 +976,10 @@ def pack(groups: list[str], about: str = "", budget: int = PACK_BUDGET, again: b
     for i, family in enumerate(groups):
         info = FAMILIES[family]
         share = (budget - used) // (len(groups) - i)
+        from mint.tools import router
+        first = ("browser", "web_goal") if router.web_ask(about) else ()     # the tools that work on a page
+        if first and i == 0 and len(groups) > 1:
+            share = (budget - used) * 3 // 4                             # ...and they need the room
         spent = 0
         callable_ = [n for n in info["tools"] if n in _all() and not (enabled() and n in CORE)]
         title = f"\n## {info.get('label') or family}" + (
@@ -985,7 +993,7 @@ def pack(groups: list[str], about: str = "", budget: int = PACK_BUDGET, again: b
             spent += min(len(text), room) + 2
             _served.add(family)
         names = [n for n in info["tools"] if n in _all() and not (enabled() and n in CORE)]
-        names.sort(key=lambda n: -len(wanted & set(_words(f"{n} {_all()[n].description or ''}"))))
+        names.sort(key=lambda n: (n not in first, -len(wanted & set(_words(f"{n} {_all()[n].description or ''}")))))
         _remember(*names)
         for name in names:
             if name in _shown:
@@ -1129,7 +1137,8 @@ def unwrap(name: str, args: dict | None) -> tuple[str, dict, str]:
             return name, args, _bad_json(inner, _schema_dict(known[inner]))
     required = list(getattr(known[inner].parameters, "required", None) or [])
     missing = [r for r in required if inner_args.get(r) in (None, "")]
-    if missing:
+    if missing or (len(inner_args) == 1 and
+                   not set(inner_args) <= set(getattr(known[inner].parameters, "properties", None) or {})):
         inner_args = _unnest(inner_args, required) or inner_args
         missing = [r for r in required if inner_args.get(r) in (None, "")]
     if missing:

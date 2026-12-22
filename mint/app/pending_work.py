@@ -40,6 +40,149 @@ def claims_done(said: str) -> bool:
     return False
 
 
+# --- "I did it", with nothing done ----------------------------------------------------------------------------------
+
+# 22 Dec audit: "I've sent it.", "Sent!", "Added to your calendar." after no call, or only failed ones, were never
+# challenged (claims_done above only matters while something is running).
+_OPENED = r"(?:opened|closed|quit|launched|switched to|brought up|pulled up)"
+_DID = (r"(?:sent|added|set|saved|deleted|removed|booked|moved|created|scheduled|renamed|copied|emailed|e-mailed|"
+        r"messaged|replied|posted|shared|turned (?:on|off|up|down)|switched (?:on|off)|paused|muted|unmuted|"
+        r"cancell?ed|installed|downloaded|trashed|updated|changed|started|queued|drafted|put|made(?! sure))")
+_VERB = rf"(?:{_DID}|{_OPENED})"
+_LEAD = r"^(?:(?:ok(?:ay)?|sure|alright|right|yes|yep|great|there)[,.!:]*\s+)?(?:all )?"
+_THING = r"(?:reminder|timer|alarm|event|meeting|note|message|email|e-mail|mail|file|entry|invite)"
+_PASSIVE = r"(?:set|sent|saved|booked|added|created|deleted|scheduled|moved|cancell?ed|done|turned (?:on|off))"
+_SAID_DONE = [re.compile(p, re.I) for p in (
+    rf"\bI(?:'ve| have)?(?: just| now| also)*(?: gone ahead and)? (?P<verb>{_VERB})\b",
+    rf"{_LEAD}(?P<verb>done|sent|added|saved|deleted|removed|booked|moved|created|scheduled|renamed|copied|paused|"
+    rf"muted|opened|closed|set|posted|shared|cancell?ed|trashed|turned (?:on|off|up|down))\b"
+    r"(?=\s*(?:[.!,;:]|$|(?:it|that|this|them|to|in|for|on|at|as|the|your|a|an)\b))",
+    rf"\b(?:your (?:[\w'-]+ ){{0,3}}?{_THING} (?:is|has been)(?: now)?|"
+    rf"the (?:[\w'-]+ ){{0,3}}?{_THING} (?:has been|is now)) (?P<verb>{_PASSIVE})\b",
+    rf"\b(?:it|that)(?:'s| is| has been|'s been)(?: now| all)? (?P<verb>{_PASSIVE})\b",
+    rf"{_LEAD}{_THING} (?P<verb>set|sent|added|saved|booked|created|deleted)\b")]
+_ONLY_DONE = re.compile(r"\W*(?:(?:ok(?:ay)?|sure|alright|right|yes|yep|great|there|all)\W+)*(?:done|set)\b", re.I)
+_HOW_THINGS_ARE = _SAID_DONE[2:4]        # "your meeting is scheduled", "it has been sent"
+# The request only asks to look ...
+_LOOKING = re.compile(r"^\W*(?:(?:ok(?:ay)?|so|and|please|hey mint|mint)\W+)*(?:(?:can|could|will|would) you\W+)?"
+                      r"(?:please\W+)?(?:check|look|see|find|show|verify|pull up|view|list|tell me (?:if|whether))\b",
+                      re.I)
+_QUOTED = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019(?!\w)')
+# Words before the claim that make it a plan, a condition or somebody else's account.
+_NOT_YET = re.compile(r"\b(if|when|once|as soon as|after|until|before|will|shall|should|can|could|would|may|might|"
+                      r"want me|to|not|never|says?|said|wrote|writes|reads|according)\b|n't\b|'ll\b", re.I)
+_EARLIER = re.compile(r"\b(already|earlier|yesterday|ago|previously|last (?:night|week|month|time)|this morning|"
+                      r"you(?:'ve| have)? (?:sent|added|set|saved|deleted|moved|made|created|booked|opened)|yourself)\b",
+                      re.I)
+_ASKING = re.compile(r"^\W*(?:(?:hey )?mint\W+)?(?:what|when|where|who|whom|why|how|which|did|do you|does|have|has|"
+                     r"is|are|was|were|am i|explain|describe|tell me (?:a|about|how|what|why)|summari[sz]e|read)\b", re.I)
+_CALLED_OFF = re.compile(r"^\W*(stop|cancel|never ?mind|forget it|leave it|don'?t)\b", re.I)
+# ... and not to do something after looking ("check my calendar and add a standup").
+_THEN_DO = r"(?:\b(?:and|then|also)\b|[,;.])\W*(?:(?:then|please|also)\W+)*"
+# The request asks for something to be done now: only this request's own calls can back a claim.
+_ORDER = re.compile(r"\b(send|add|set|save|delete|remove|book|move|create|make|schedule|rename|copy|email|mail|message|"
+                    r"reply|post|share|turn|switch|pause|play|mute|cancel|install|download|trash|update|change|start|"
+                    r"put|open|close|quit|remind|write|draft|text|tell)\b", re.I)
+# ... as a command: "and email Sam", "can you send it", not "did you just send it?", "no need to send it again",
+# "message looks good" or "tell me the time".
+_COMMAND = re.compile(
+    r"(?:^|[,;:.!?(]|\b(?:and|then|also|so|but|(?:can|could|will|would) you|(?:want|need|like) you to|let'?s|lets|go ahead and)\b)\W*"
+    r"(?:(?:and|then|also|please|now|just|so|ok(?:ay)?|mint|hey|yes|yeah|yep|no|haan|thanks|(?:can|could|will|would) you)"
+    r"\b\W*)*" + _ORDER.pattern +
+    r"(?! (?:me (?:the time|the date|a joke|a story|about|what|when|where|who|why|how|if|whether|more)|us about|sure)\b)"
+    r"(?! it (?:quick|quickly|short|fast|brief|snappy)\b)"
+    r"(?! (?:is|was|looks?|looked|sounds?|seems?|went|gone|sent|that\W*$)\b)", re.I)
+_ONLY_OPENS = {"open", "close", "quit", "switch"}
+_A_PAGE_DOES = {"play", "create", "make", "start", "put", "draft", "write"}        # docs.new, a video: never "send it"
+# "start Spotify" only opens; "start a timer", "put milk on my list" don't.
+_KEPT_THING = re.compile(r"\b(?:timer|stopwatch|alarm|record\w*|list|calendar|reminders?|notes?|event|meeting|call|download|backup)\b", re.I)
+# "start Notes", "put my calendar on screen": only shown, though it names one of those.
+_JUST_SHOWN = re.compile(r"\W*(?:(?:please|ok(?:ay)?|hey|mint|just|now|can you|could you)\W+)*(?:start|put)(?: up)?(?: (?:the|my|apple))* (?:notes|calendar|reminders)"
+                         r"(?: app)?(?: up)?(?: on (?:the |my )?screen| in front)?(?:\W+(?:please|now|for me))*\W*", re.I)
+_LOOK_THEN_DO = re.compile(_THEN_DO + _ORDER.pattern, re.I)
+
+_TELL_OTHERS = re.compile(r"\btell (?!me\b|us\b)", re.I)
+
+
+def claimed(said: str, deeds_only: bool = False) -> str:
+    """What Mint says it has just done: "open" (only opened something), "act" (anything else), or "".
+    `deeds_only` leaves out how things are ("your meeting is scheduled for 10"), which looking can show."""
+    found = ""
+    text = _QUOTED.sub(" ", " ".join(str(said or "").split())).replace("\u2019", "'")
+    for sentence in re.split(r"(?<=[.!?])\s+|;\s+", text):
+        if not sentence or "?" in sentence or _EARLIER.search(sentence):
+            continue
+        for pattern in _SAID_DONE:
+            match = pattern.search(sentence)
+            if match and deeds_only and pattern in _HOW_THINGS_ARE and match.group("verb").lower() != "done":
+                continue
+            if match and not _NOT_YET.search(sentence[:match.start("verb")]):
+                if not re.fullmatch(_OPENED, match.group("verb"), re.I):
+                    return "act"
+                found = "open"
+    return found
+
+
+def unbacked(said: str, request: str | None = None, ordered: bool = False) -> str:
+    """A note for the model when it says it did something and no successful call shows it, else "". Reports about
+    earlier work (the user asked "did you...?"), Mint's own messages and called-off requests are left alone.
+    `ordered`: the request is a yes to what Mint offered."""
+    from mint.app import autopilot, live
+    kind = claimed(said)
+    if not kind:
+        return ""
+    request = " ".join(str(live.request() if request is None else request).split())
+    if not request or request.startswith(("(", "[")) or _ASKING.match(request) or _CALLED_OFF.match(request):
+        return ""
+    if (_LOOKING.match(request) and not _LOOK_THEN_DO.search(request) and not claimed(said, deeds_only=True)
+            and autopilot.looked()):
+        return ""
+    commands = {m[1].lower() for m in _COMMAND.finditer(request)}
+    order = ordered or bool(commands)
+    if ordered:                                          # (a yes: what Mint offered is what was ordered)
+        commands |= {v.lower() for v in _ORDER.findall(request)}
+    if commands <= _ONLY_OPENS | _A_PAGE_DOES and autopilot.page_did_it():
+        return ""
+    if not ordered and commands <= {"tell"} and not _TELL_OTHERS.search(request) and autopilot.waited() \
+            and not claimed(re.sub(r"\bdone\b", "", said, flags=re.I)):
+        return ""                        # "tell me when the download is done" - "It's done."
+    kept = _KEPT_THING.search(request) and not _JUST_SHOWN.fullmatch(request)
+    if commands <= (_ONLY_OPENS if kept else _ONLY_OPENS | {"start", "put"}):
+        # It asks for nothing but opening, going or scrolling somewhere.
+        if _ONLY_DONE.match(" ".join(said.split())) and autopilot.backed(True, True):       # "launch Slack" - "Done."
+            return ""
+        if kind == "act" and commands <= _ONLY_OPENS and not ordered and autopilot.backed(False, False):       # "and open Slack" - "I sent it and opened Slack"
+            return ""
+    if autopilot.backed(kind == "open", order):
+        return ""
+    if autopilot.backed(kind == "open", False):  # something did succeed just before: whatever this is, never do that twice
+        return ("(Mint note - not the user: if you meant what an earlier call did, that is right: do NOT do it again, and "
+                "say nothing more. Only if the user's newest words "
+                f"(\"{request[:120]}\") asked for something no call has done: do that one thing, or say in one short "
+                "sentence that it is not done.)")
+    return ("(Mint note - not the user: you just said it was done, but no tool call for this request shows that. "
+            "Either do it now with a tool, or say in one short sentence that it is not done. Never say it happened "
+            "unless a result shows it.)")
+
+
+class Report(str):
+    """A message to the model that says for itself whether work was done: ok True or False, None when its sender
+    cannot say (then runtime.succeeded reads the words)."""
+
+    def __new__(cls, text: str, ok: bool | None = None) -> "Report":
+        message = super().__new__(cls, text)
+        message.ok = ok
+        return message
+
+
+def report(text: str, result=None) -> Report:
+    """`text` to tell the model, flagged: `result` is True / False, or the result string to judge."""
+    if isinstance(result, str):
+        from mint.app import autopilot
+        result = autopilot._worked(result)
+    return Report(text, result)
+
+
 def started(what: str, how: str = "") -> str:
     """The tool result for work that has begun and is NOT finished. It carries no word of completion."""
     return (f"STARTED, not finished: {what}. Say in a few words that you're on it - nothing more. Do NOT say it is "
@@ -51,8 +194,9 @@ def finish_message(goal: str, outcome: str, state: str, extra: str = "") -> str:
     """What the operator / a job pushes to the model when it ends: the one place the outcome is worded."""
     label = {"done": "FINISHED", "failed": "FAILED", "needs_user": "NEEDS THE USER", "stopped": "STOPPED"}.get(
         state, "ENDED")
-    return (f"({label}: Mint's screen operator, about the user's request \"{goal[:120]}\".) {outcome}{extra} "
-            "Tell the user this outcome briefly, as it is; if it says it could not do something, say that.")
+    return Report(f"({label}: Mint's screen operator, about the user's request \"{goal[:120]}\".) {outcome}{extra} "
+                  "Tell the user this outcome briefly, as it is; if it says it could not do something, say that.",
+                  state == "done" and not re.match(r"\W*NOT [A-Z]{2,}", outcome))
 
 
 def running(jobs: bool = True) -> list[str]:
@@ -65,7 +209,8 @@ def running(jobs: bool = True) -> list[str]:
         run = getattr(operator, "_run", None)
         stopping = run is not None and run.stop_flag.is_set()          # the user said stop: not "still running"
         if snap and not stopping:
-            out.append(f"the screen operator (\"{snap.get('title', '')}\")")
+            title = f"a job {snap['source']} asked for" if snap.get("source") else snap.get("title", "")
+            out.append(f"the screen operator (\"{title}\")")
     except Exception:
         pass
     try:

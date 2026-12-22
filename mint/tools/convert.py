@@ -1864,8 +1864,10 @@ def _run(kind: str, title: str, work, later: str) -> str:
             late = state.get("late")
         if late:
             try:
+                from mint.app.pending_work import report
                 from mint.tools.work import _notify_mint
-                _notify_mint(f"(Mint's {kind.replace('_', ' ')} job, not the user.) {result} Tell the user briefly.")
+                _notify_mint(report(f"(Mint's {kind.replace('_', ' ')} job, not the user.) {result} "
+                                    "Tell the user briefly.", result))
             except Exception:
                 pass
     worker = threading.Thread(target=run, daemon=True, name=kind)

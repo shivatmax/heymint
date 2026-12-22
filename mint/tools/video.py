@@ -1029,13 +1029,15 @@ def _start_job(kind: str, where: str, question: str, frames: int = 12, notify: b
                 late = state.get("late")
             _prune()
             if late and notify:
+                from mint.app.pending_work import report
                 if state.get("meta"):
                     asked = (f" The user asked: {question!r} - answer that from the **Answer** part." if question
                              else " Tell the user the gist in a few sentences.")
-                    _notify("(Mint's video watcher, not the user.) Finished watching the video:\n"
-                            + _report(state["meta"], question) + "\n" + asked)
+                    _notify(report("(Mint's video watcher, not the user.) Finished watching the video:\n"
+                                   + _report(state["meta"], question) + "\n" + asked, True))
                 else:
-                    _notify(f"(Mint's video watcher, not the user.) Could not watch the video: {state.get('error')}")
+                    _notify(report(f"(Mint's video watcher, not the user.) Could not watch the video: "
+                                   f"{state.get('error')}", False))
 
     with _lock:
         if job_key in _jobs:

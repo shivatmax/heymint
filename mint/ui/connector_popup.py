@@ -260,9 +260,11 @@ class Popup:
             if gen == self.gen:
                 self.state = "ask"
             try:
+                from mint.app.pending_work import report
                 from mint.tools import hub
-                hub._tell(f"{plan.get('name')} needs its one-time setup first: Settings ▸ Connectors ▸ "
-                          f"{plan.get('name')} ▸ Set up." if words == "needs_setup" else f"{plan.get('name')}: {words}")
+                hub._tell(report(f"{plan.get('name')} needs its one-time setup first: Settings ▸ Connectors ▸ "
+                                 f"{plan.get('name')} ▸ Set up." if words == "needs_setup" else
+                                 f"{plan.get('name')}: {words}", ok and words != "needs_setup"))
             except Exception:
                 pass
             return

@@ -685,6 +685,9 @@ class Lite:
         from mint.tools import file_ops
         from mint.ui import clipboard_window
         return {"talk": safe(lambda: file_ops._post_open("talk")),
+                "stop": safe(lambda: file_ops._post_open("stop")),
+                "answer": safe(lambda: file_ops._post_open("answer")),
+                "result": safe(lambda: file_ops._post_open("result")),
                 "clipboard": safe(clipboard_window.show),
                 "files": safe(file_ops.hotkey),
                 "notes": safe(self.open_notes),
@@ -720,7 +723,8 @@ class Lite:
             from mint.ui import menubar
             self.menubar = menubar.MenuBarItem(self.menu_hooks(), bar=self.bar, paused=self.paused,
                                             recording=self.recording_seconds, usage=self.usage_line,
-                                            check=self.check_mint, mic=self.mic_enabled, hidden=self.stay_hidden)
+                                            check=self.check_mint, mic=self.mic_enabled, hidden=self.stay_hidden,
+                                            work=lite_client.read_work)
             self.publish_owns()                    # the full Mint must know the icon is Lite's BEFORE it can be seen
             try:
                 self.menubar.show()

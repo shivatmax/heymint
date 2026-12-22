@@ -45,6 +45,8 @@ class Task:
     setup: object = None
     cleanup: object = None
     expect: str = "done"                # "done" | "ask"
+    then: str = ""                      # a second request, made while the first runs (it waits its turn)
+    change: str = ""                    # what the user changes once the first step is under way
     tags: list = field(default_factory=list)
 
 
@@ -75,8 +77,10 @@ def _textedit_text() -> str:
 
 def _close_textedit_doc() -> None:
     """The bench's documents: the ones with its tag, and empty ones (closing an empty document loses nothing)."""
+    # From the last one back: closing one renumbers those after it, and a loop from the first skipped them.
     osa('tell application "TextEdit"\n'
-        '  repeat with d in (get every document)\n'
+        '  repeat with i from (count documents) to 1 by -1\n'
+        '    set d to document i\n'
         f'    if (text of d as string) contains "{TAG}" or (text of d as string) is "" then close d saving no\n'
         '  end repeat\n'
         'end tell')
@@ -87,6 +91,9 @@ def _reminders(title_part: str) -> str:
 
 
 def _delete_reminders() -> None:
+    # Quit first: a name typed but never saved stays in the window, and looks like a reminder that is there.
+    osa('if application "Reminders" is running then tell application "Reminders" to quit')
+    time.sleep(0.8)
     osa(f'tell application "Reminders" to delete (every reminder whose name contains "{TAG}")')
 
 
@@ -103,6 +110,18 @@ def _calculator_value() -> str:
         if isinstance(value, str) and value.strip():
             found.append(value)
     return " ".join(found)
+
+
+def _open_calculator() -> None:
+    osa('if application "Calculator" is running then tell application "Calculator" to quit')   # (it may be on another
+    time.sleep(0.8)                                                                            # desktop: opened here)
+    subprocess.run(["open", "-g", "-a", "Calculator"])
+    time.sleep(1.2)
+    _clear_calculator()
+
+
+def _shows(number: str) -> bool:
+    return number in _calculator_value().replace(",", "").replace("\u202f", "")
 
 
 def _clear_calculator() -> None:
@@ -144,13 +163,30 @@ TASKS = [
          check=lambda: True, expect="ask",
          setup=lambda: (_delete_notes(), _new_note(f"{TAG} groceries", ["milk", "eggs"])), cleanup=_delete_notes),
     Task("calculator", "Use the Calculator app (press its buttons) to work out 37 times 46.",
-         check=lambda: "1702" in _calculator_value().replace(",", "").replace("\u202f", ""),
-         setup=lambda: (subprocess.run(["open", "-g", "-a", "Calculator"]), time.sleep(1.0), _clear_calculator())),
+         check=lambda: _shows("1702"), setup=_open_calculator),
     Task("reminders add", f"In Reminders, add a reminder called '{TAG} buy stamps'.",
          check=lambda: f"{TAG} buy stamps" in _reminders(TAG), setup=_delete_reminders, cleanup=_delete_reminders),
+    Task("complex two at once", f"In TextEdit, type '{TAG} agenda for Acme' into the open document.",
+         then="Use the Calculator app (press its buttons) to work out 48 times 17.",
+         check=lambda: f"{TAG} agenda for Acme" in _textedit_text() and _shows("816"),
+         setup=lambda: (_textedit_doc(""), _open_calculator()), cleanup=_close_textedit_doc),
+    Task("complex changed midway", f"In TextEdit, type '{TAG} call Alex on Monday' into the open document.",
+         change="make it Thursday instead of Monday",
+         check=lambda: f"{TAG} call Alex on Thursday" in _textedit_text() and "Monday" not in _textedit_text(),
+         setup=lambda: _textedit_doc(""), cleanup=_close_textedit_doc),
+    Task("complex across two apps", "Use the Calculator app (press its buttons) to work out 36 times 24, then in "
+         f"TextEdit type '{TAG} total' followed by the result into the open document.",
+         check=lambda: f"{TAG} total" in _textedit_text() and "864" in _textedit_text().replace(",", ""),
+         setup=lambda: (_textedit_doc(""), _open_calculator()), cleanup=_close_textedit_doc),
 ]
 
 BENCH_LAST: dict = {}
+
+
+def _turn_the_run_loop() -> None:
+    """The main run loop keeps the system's list of running apps fresh (inside Mint it always turns)."""
+    import Foundation
+    Foundation.NSRunLoop.currentRunLoop().runUntilDate_(Foundation.NSDate.dateWithTimeIntervalSinceNow_(0.2))
 
 
 def run_one(task: Task, brain: str | None) -> dict:
@@ -164,18 +200,28 @@ def run_one(task: Task, brain: str | None) -> dict:
     elif brain == "gemini":
         op._brains = lambda: [op.GeminiBrain, op.GeminiLiveBrain]
     front0, pointer0 = hands.front_pid(), effect.pointer_at()
-    run = op.Run(task.goal)
-    run.target_pid = op._first_target(task.goal)
-    op._run = run
     started = time.monotonic()
-    worker = threading.Thread(target=op._loop, args=(run,), daemon=True)
-    worker.start()
-    try:
-        import Foundation
-        while worker.is_alive():                 # the main run loop keeps the running-apps list fresh
-            Foundation.NSRunLoop.currentRunLoop().runUntilDate_(Foundation.NSDate.dateWithTimeIntervalSinceNow_(0.2))
-    except ImportError:
-        worker.join()
+    if task.then or task.change:                 # through the front door: the line, and a change on the way
+        op.enabled = lambda: True
+        runs = [op.start_for(goal, lambda _run: None)[0] for goal in (task.goal, task.then) if goal]
+        run, changed = runs[0], not task.change
+        while any(r.state == "running" for r in runs):
+            _turn_the_run_loop()
+            if not changed and run.step >= 1:
+                changed = True
+                op.change(task.change, "")
+            if time.monotonic() - started > 240:
+                op.stop()
+        run = next((r for r in runs if r.state != "done"), runs[-1])
+        run.steps = [s for r in runs for s in r.steps] if run is runs[-1] and len(runs) > 1 else run.steps
+    else:
+        run = op.Run(task.goal)
+        run.target_pid = op._first_target(task.goal)
+        op._run = run
+        worker = threading.Thread(target=op._loop, args=(run,), daemon=True)
+        worker.start()
+        while worker.is_alive():
+            _turn_the_run_loop()
     seconds = time.monotonic() - started
     BENCH_LAST.clear()
     BENCH_LAST.update(answer=run.answer)

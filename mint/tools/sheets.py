@@ -460,8 +460,9 @@ def tool(args: dict) -> str:
             log.exception("spreadsheet failed")
             result = f"FAILED: {error}"
         try:
+            from mint.app.pending_work import report
             from mint.tools.work import _notify_mint
-            _notify_mint(f"(Mint's spreadsheet maker, not the user.) {result} Tell the user briefly.")
+            _notify_mint(report(f"(Mint's spreadsheet maker, not the user.) {result} Tell the user briefly.", result))
         except Exception:
             pass
     threading.Thread(target=run, daemon=True, name="spreadsheet").start()

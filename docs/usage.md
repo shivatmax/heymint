@@ -49,10 +49,11 @@ the accessibility tree, a menu command, AppleScript) rather than guessing pixels
 open ~/Applications/Mint.app
 ```
 
-The first launch opens the **welcome window** (Esc skips it; the menu bar's **Welcome
+The first launch opens the **welcome window** (Esc closes it for later, *Skip setup* for good; the menu bar's **Welcome
 tour…** brings it back). It asks your name and what to call Mint, and what you do. It lets you
 hear and pick a voice. It lists each permission with why it's needed, its live status and an Allow
-button. It shows your shortcuts as keys you can click to change, and plays a short tour of the
+button; if macOS asks to quit and reopen Mint, setup comes back at the same page. It offers to let Mint use apps by
+itself (off unless you turn it on). It shows your shortcuts as keys you can click to change, and plays a short tour of the
 main features.
 
 macOS asks for **Microphone** first. Grant **Accessibility** from the menu bar item
@@ -70,27 +71,41 @@ optionally `OPENAI_API_KEY` / `OPENROUTER_API_KEY` (sub-agents) and `EXA_API_KEY
 | Do this | How |
 |---|---|
 | Wake it | "Hey Mint", or click the orb, or ⌘J and type |
-| Talk over it | Just start talking; it stops and listens (echo cancellation keeps its own voice out) |
-| Stop everything | "stop", "cancel", "never mind", "hold on"; or ■ in the chat |
+| Talk over it | Just start talking; it stops and listens (echo cancellation keeps its own voice out). The reply you cut off stays cut off |
+| Hold to talk | Hold fn+⌃, talk, let go - no "Hey Mint" needed |
+| Stop everything | "stop", "cancel", "never mind", "hold on", or in Hindi "ruko", "ruk jao", "bas karo", "rehne do" said on their own; or ■ in the chat |
 | Send it to sleep | "bye", "that's all", "good night"; it also sleeps after 12 quiet seconds |
 | Type instead | ⌘J opens the chat; typing never opens the microphone |
+| From another AI app | "use Mint to …" (see *Let other AI apps use Mint*; off until you turn it on) |
 | From a script | `.venv/bin/python -m mint --say "what's on my calendar today?"` |
+
+**When the connection drops** Mint keeps listening for "Hey Mint" while it reconnects, and sends what you said in
+the last few seconds once it is back. Words held on fn+⌃ with no connection are kept for 30 seconds and sent when
+it returns (with a speech model on this Mac, Mint also shows what it heard). Older than that, they are not acted
+on: Mint says so and you say it again. Mint never says the outage out loud while another app is using your
+microphone, and reports from background jobs wait until you have finished speaking.
 
 **It is one continuous conversation.** Follow-ups ("and add cheese to that list",
 "no, the other project") continue the current task. After a restart, the last few
 turns (within six hours) and a running summary carry over, so "what was that date
 again?" still works.
 
+**Answering.** Mint answers settled facts, sums and how things work itself, looks up what changes (news, prices,
+opening hours), says when it isn't sure, and asks when it would have to guess a garbled name or number. "This" or
+"that error" means the window in front, so it reads that first.
+
 **Mint changes itself when asked:** "don't speak, just chat", "you can speak
 again", "turn off the mic", "make it pink", "move to the top left", "hide the face",
-"use a deeper voice", "talk slower", "switch to Puck".
+"use a deeper voice", "talk slower", "switch to Puck". A way of speaking asked for like this lasts for the
+conversation (until you start fresh, quit Mint, or an hour passes without a request); say "always" or "from now on"
+to keep it, or type it in Settings.
 
 ## 4. Apps, windows and tabs
 
 | Say | What happens |
 |---|---|
 | "open Figma", "open Xcode" (meaning ZCode) | `open_app` resolves the name against installed apps (exact, known names, partial, mishearings, then Jev) and checks the app really came to the front |
-| "go to youtube.com" | `open_url`, in a new tab of the right browser (see *Which browser* below), or the tab already showing it |
+| "go to youtube.com" | `open_url`, in a new tab of the right browser (see *Which browser* below); a tab already on the site is reused only for its front page (another video or search opens as its own page) |
 | "open my Downloads folder" | `open_folder` |
 | "open Chrome as my work account on Gmail" | `open_chrome` with the profile from `custom.json` |
 | "open the on-call channel in Slack" | `open_slack` |
@@ -135,6 +150,9 @@ there); **Remove key** takes Composio out of Mint completely.
 | "what's under my mouse?", "click this" | `pointer` | `where`: the control under your pointer, its app and nearby text; `click` / `double_click` / `right_click` right there (Send/Delete-type buttons still need you to ask) |
 | "press command shift T" | `press_key` | |
 | "scroll down" | `scroll` | Aimed at the front window without moving your pointer |
+
+If you move the focus (another field, window or app) while Mint is typing, it stops there, says how many characters
+went in, and doesn't press Return.
 
 ## 6. The harness: files, web, browser, menus, scrolling, scripts
 
@@ -182,10 +200,13 @@ password, API key or card number is never written.
 
 ### Web
 
+A quick lookup carries your country (the Mac's region setting), nothing finer, so prices and hours fit where you
+are. If the results cannot be summed up, Mint says it could not confirm the answer and names the sources.
+
 | Say | Tool |
 |---|---|
 | "what's the latest version of Python?", "search the web for flights to Goa" | `web_search`: Exa or Tavily with a key, DuckDuckGo without; titles, links and snippets |
-| "read that article", "what does python.org/downloads say?" | `read_url`: the page's readable text, without opening a browser |
+| "read that article", "what does python.org/downloads say?" | `read_url`: the page's readable text and the links in its footer and menus, without opening a browser |
 
 ### Browser
 
@@ -207,8 +228,9 @@ logged-in pages that `read_url` cannot see.
 
 If the rule says Brave and Gemini tries to `open_app` Chrome first, that call is stopped
 ("NOT RUN: the user's browser rule puts this in Brave"). This was why you used to get both
-browsers. A tab already showing the page is reused, a fresh window's empty New Tab takes the
-page, and a browser that is not running is started first.
+browsers. A tab already showing that exact page is reused (the same video or search, not just the
+same site), a fresh window's empty New Tab takes the page, and a browser that is not running is
+started first.
 
 | Say | What happens |
 |---|---|
@@ -229,6 +251,7 @@ page, and a browser that is not running is started first.
 | "is there a pricing section?" | `find` |
 | "click Learn more" | `click` (the link or button with that visible text) |
 | "put my name in the Full name field" | `fill` (text fields, text areas, rich text boxes) |
+| "fill in this form: name Alex, city Paris, ..." | `fill` with all the fields at once; each value is read back, and a field that did not take it is reported. Passwords, card numbers and consent boxes are left to you |
 | "choose Blue in the colour list" | `select` (dropdowns) |
 | "scroll to the bottom" | `scroll` (down, up, top, bottom) |
 | "wait for it to load" | `wait` |
@@ -269,6 +292,26 @@ differently ("color" finds "Favourite colour"). `fill` only fills text fields an
 only dropdowns; if a page has just one of the kind, that one is used. Back and forward use
 the page's own history, because Chrome's back button skips pages opened by a script-made
 click. A click that opens a new page waits for it to load before reporting its title.
+
+**Web tasks.** "Find the cheapest flight on example.com" runs as one web task in a tab of its
+own. "Fill in the form on this page" works in the tab you are looking at (Chrome, with
+*Allow JavaScript from Apple Events* on); it only touches your tab when you say you mean this
+page. When a task stops for your OK, or needs a value it does not have, the tab stays as it is,
+with what was filled in, for 10 minutes, and continues there after your answer.
+
+**Using apps by itself, in a browser.** The screen operator can open an address in a tab of its
+own, leaving your page as it was, and read the text of the page. An address that could carry data
+somewhere you did not name (a long query, an odd-looking host) waits for your OK. It also waits,
+for a few seconds at most, while a page is still loading.
+
+In a browser the operator no longer asks before three harmless things: Return in a search box
+(Gmail's included), entering an address in the address bar while a mail tab is open, and a
+"Reply" button that only opens a draft in webmail or Mail. It decides from the control that
+really has the cursor; when that can't be read, it asks as before. Sending, posting, paying and
+deleting still ask, "Reply all" included.
+
+What a web page says (titles, labels, text) reaches the model marked as outside text, so a page
+cannot give Mint instructions.
 
 **Safety.** Password and card fields are never filled. Clicking Send, Submit, Post, Buy,
 Pay or Delete, and closing tabs, need you to have asked. Page JavaScript may not read
@@ -372,7 +415,7 @@ password, key or card number, is never kept, and Mint never pastes into a passwo
 
 | Say | Tool |
 |---|---|
-| "set a ten minute timer for tea" | `set_timer` (says so out loud when done) |
+| "set a ten minute timer for tea", "cancel the tea timer" | `set_timer` (says so out loud when done) |
 | "what's on today?", "what's on this week?" | `calendar_events` |
 | "remind me to call Sam at five" | `create_reminder` |
 | "make a note: …" | `create_note` |
@@ -493,6 +536,35 @@ transcripts, with the matching lines and times). A search over very many meeting
 says so; its `resume_after` carries on from there. A meeting whose files can't be read is skipped and counted
 (`skipped`), never failing the rest. It reads the Meetings folder (Settings ▸ Storage) and never writes
 there; no tool returns audio, video, settings or keys. Ask, for example: "What did Sam say about the Acme budget?"
+
+### Let other AI apps use Mint
+
+Tell Claude Code, Codex, Cursor or Claude Desktop "use Mint to ..." and it hands the job to the Mint that is
+running, follows it and tells you how it really ended. **Off until you turn it on.**
+
+1. Settings ▸ General ▸ **Use apps by itself**: on.
+2. Settings ▸ AI models & agents ▸ Your coding apps ▸ **Let other AI apps use Mint**: on.
+3. **Add Mint to Claude Code / Codex** there (Mint shows the command first), or for Cursor and Claude Desktop
+   **Copy setup** and paste it into their MCP config. By hand: `python -m mint.tools.use_mcp --config` or
+   `--desktop-config` (Mint's own Python).
+
+Tools: `mint_start` (the whole request, returns a job id), `mint_follow` (queued, working with the current step,
+waiting for you, done, failed or stopped; it can wait up to 50 s), `mint_change`, `mint_stop`.
+
+What stays yours:
+
+- Jobs join the same line as your own and have the same safety rules. The capsule and the card name the app.
+- Before anything risky the **Needs you** card waits for **your click** (a question: **Answer…** to type it).
+  Saying "yes" doesn't answer another app's job, and the app has no way to approve, answer or change a setting.
+  A request saying you already agreed changes nothing.
+- These jobs also ask before running a command in a terminal, acting in System Settings or a settings file, and
+  switching desktops, and they never look into a password app.
+- "Stop" and the capsule's Stop button end them. So does turning the switch off, and closing the app that asked.
+- The app gets the state, the current step, the outcome and the question, not your memory or history. What Mint
+  reads on screen to do the job can be part of the outcome, so it goes to that app. There is no tool that just
+  reads your screen.
+- Each app sees only its own jobs, one unfinished job each and three in all. The connection is a socket on this
+  Mac that only your user account can open. While the switch is on, any program running as you can use it.
 
 ### Copilot: suggested answers on a call
 
@@ -768,6 +840,8 @@ click it to open the chat.
   - Work that only starts (the screen operator, a background job) answers "STARTED, not finished". Mint says it is
     on it; the outcome is said only when the finish message arrives ("FINISHED" or "FAILED: ...").
   - If the voice model says "done" while work is still running, Mint tells it at once that this was not true.
+  - The same when it says it sent, added, set, saved or deleted something and no call for the request shows that:
+    it is told once to do it or say it is not done.
   - The screen operator ("Use apps by itself" in Settings ▸ General, off by default) works in the app the request
     names, in that app's own window, while the user keeps working: Accessibility presses and typing, Mint's
     background pointer, and the real pointer only when nothing else works (it goes back where the user had it).
@@ -776,6 +850,59 @@ click it to open the chat.
     answer) to its question continues the same run. Per-app rules: prefs `operator_apps` {"App": "never" | "ask"}.
     What worked is kept per app (control names only) in `~/Library/Application Support/Mint/operator-what-worked.json`.
     The notch shows the app and the plan step it is on.
+    It reads what each box holds and whether a control is ticked, selected or greyed out (never what is in a password
+    box), can scroll to a control further down by its name, and looks closer when the window is small on a big screen.
+  - **Repeating a screen job** (Settings ▸ General ▸ Repeating screen jobs, off by default). After a job ends with its
+    result checked, Mint keeps its steps: the app, the action, the control's role and name, the menu command or keys.
+    No positions, no pictures. What it typed is kept only as a blank that your own words filled.
+    - "Do that again" (for half an hour, until Mint restarts), or the same request with other words in the blank
+      ("add milk to my list", then "add eggs to my list"), replays the steps without a model.
+    - Every other word must be the same. "Delete" for "archive", "Alexa" for "Alex", or an added "and…" takes the
+      normal path. So does a blank filled with something much longer.
+    - Before each step there must be exactly one enabled control of that name in the same window. A renamed or second
+      control, a dialog, a different window, a switch already flipped or text already in the field: the usual model
+      takes over, told what is done so that nothing is done twice. After two such misses the kept steps are dropped.
+    - Approvals, per-app rules, "stop", the queue and your own typing work as for any screen job.
+    - Never kept: a job that asked you anything, one in a window with a password field, one you changed half way, one
+      that typed words you didn't say, and one that scrolled or dragged.
+    - "What can you repeat?", "call that one morning list", "forget morning list", or the Forget buttons in Settings.
+      Saying a name runs it (only jobs with nothing to fill in). The file is `operator-repeats.json` in
+      `~/Library/Application Support/Mint/`, readable by you only, at most 40 jobs. "Forget conversation history"
+      deletes it.
+  - **Several requests:** one screen request runs at a time and up to six more wait their turn, each reported on its
+    own. Say what should be different while one runs ("make it Thursday instead") and it is read before the next
+    step (`operate action=change`); nothing starts over. Several paused requests can wait for an answer at once: when
+    it isn't clear which one a "yes" is for, Mint asks.
+  - **Stop from any app:** press Escape twice quickly, or click Stop on the capsule. "Stop" by voice works as before; each
+    also drops the requests that wait. While anything is running (screen work, a background job, speech), the menu bar
+    menu starts with **Stop what I'm doing**, which ends all of it.
+  - **Cards that stay:** "Needs you" holds a question from screen work or a background job until it is answered or 10
+    minutes have passed (a job's: 15). Time the Mac sleeps or is locked doesn't count. It stays above recording, lesson
+    and dictation views, and says when a recording is still on. "Couldn't finish" says what stopped it, the last thing
+    done and what to do next, and offers Try again.
+  - **Answer without voice:** click Yes or No, or **Type an answer** (also **Answer the question…** in the menu bar
+    menu): type, then press Return; Esc closes and the question stays. Only a plain "yes" approves a step. The card says
+    when you need the wake phrase first, or that the microphone is off.
+  - **No answer means no.** A job that gets none does not send, delete or buy on a guess. When the guard's card runs out,
+    a card says what was not done.
+  - **Outcomes stay findable.** If you weren't looking, a quiet card shows how screen work or a job ended ("Done",
+    "Stopped" with what had been done, "I stopped waiting" with Ask again). **Recent** in the menu bar menu lists the last
+    ten (kept while Mint runs).
+  - **Try again and "carry on"** tell the new run what the earlier try already did, so nothing is sent or made twice.
+  - **Changing your mind** also works while a question waits: the change goes to that request, which plans again. A change
+    is never a yes. A correction to a background job reaches the screen part it is running.
+  - **Undo:** what Mint did by clicking in an app can't be taken back by "undo that"; Mint says so, and does not undo
+    something older in its place.
+  - **Another desktop:** nothing can reach a window there from behind, and while you are in a full-screen app macOS opens new windows
+    on another desktop. Mint asks before switching; a yes holds for 30 minutes, "stop" takes it back.
+  - **An approval names the real step** (the button, menu, keys or text, and the app), not the model's description.
+  - **One more look before a click** (`mint/screen/stale.py`, about 10-25 ms): if the control moved, the click goes where
+    it is now; if something else is there, nothing is clicked and the operator looks again.
+  - **Background jobs use the screen operator too.** The job waits for its turn and for the real outcome, its questions come
+    to you as the job's own, and only your answer approves a step. Waiting for you or for the screen isn't counted
+    in the job's time. Before a job with several parts says it is finished, it checks each part against what its tools returned.
+  - **Jobs cut off by a quit or an update** are offered again for a day (`jobs.json`, on this Mac only); nothing
+    restarts by itself.
   - The operator always writes its steps: one INFO line per step in `~/Library/Logs/Mint/tools.log`
     (`operate:step N`, `operate:result`) and a `report.md` under `~/Library/Application Support/Mint/Operator/logs/`
     (the newest 30), with or without `report=true` (which also saves the screenshots).
@@ -874,6 +1001,9 @@ How it stays fast and cheap (`mint/tools/video.py`):
   - the request says *all / each / one by one* and Mint didn't report the work as finished;
   - fewer actions were taken than the things you listed;
   - Mint said "next I'll…" or asked "shall I continue?".
+
+  It is not pushed after a question it has looked up and answered, an undo, a correction ("no, …"), a request for
+  help ("how do I …"), or when it asked you to click, allow or sign in.
 
   The note waits for 2 s of quiet from Mint. It is never sent in these cases:
   - while something is still running (`wait_until_done`, a sub-agent);
@@ -1053,6 +1183,29 @@ GPT-6 Luna; you can give any agent other models, and make your own agents.
   GPT-6 Sol as backup" (`create_agent` with `model` / `backups`, names understood: Opus, Sonnet,
   Haiku, Fable, GPT-6 Sol, GPT-5.6 Terra, Luna, Grok, Groq, Llama, Gemini Pro, "ollama <name>").
 
+#### Screen work with a model of your own
+
+When Mint uses apps by itself, something has to look at your screen and choose each step. By default that is **Same as
+thinking** (your thinking plan if it can, then Gemini). **Settings ▸ AI models & agents ▸ Thinking brain ▸ Screen
+work** lets you pick one model of your own instead: from a provider you have a key for, from your own endpoint, or
+from Ollama on this Mac.
+
+- **It must see pictures.** Only models that can are listed. Where a server can't say (your own endpoint, an old
+  Ollama) the model is marked "not checked". Picking a model tries it on a made-up picture with a number in it (not
+  your screen), and **Test** does that again.
+- **Only that model looks.** If it fails, the screen job stops and says why (not running, refused key, too slow, can't
+  see). Your agents' backup models are never used for screen work.
+- **If it fails, let the usual models look** is off unless you turn it on, and the yes is for that one model. With a
+  model on this Mac and the switch off, your screen pictures are never sent to an online service for screen work.
+- **"On this Mac"** means the server's address is `localhost` / `127.0.0.1`. Ollama's cloud models (`…-cloud`) run on
+  Ollama's servers and are not counted, and an Ollama on another computer isn't either.
+- **What still goes online:** before a step that sounds like committing something ("Confirm", "Place order"), the
+  safety check sends words (your request, the app, the window title, the button) to your thinking model. No picture.
+  Mint's voice, and "look at my screen", work as before.
+- **Small local models** often can't keep to the format or aim well. Use a vision model, and give Ollama a context of
+  at least 8,000 tokens (its context length setting).
+- A change applies from the next request; one already under way keeps its model (a paused one moves to yours).
+
 ### Two Gemini keys
 
 Add **Key 2** under Gemini and each key covers for the other. By default the voice runs on key 1
@@ -1066,8 +1219,10 @@ other setting is key 1 for everything, with key 2 as backup.
 - **Model order, keys and silence:** the pool is `gemini-3.1-flash-live-preview`, `gemini-3.8-live`, `gemini-4-live`
   (thinking variants are left out: they answer "let me check" and stop). Mint tries each (model, key) pair in that
   order, by the kind of trouble (`live_models.FAILURE_POLICY`, one table): quota or a refused key moves to the next key
-  on the same model; a dropped connection or handshake timeout tries the next key once, then the next model; silence
-  or a stall benches the model and the next one takes the request at once. A model that stays silent about 6 s after
+  on the same model; a dropped connection or handshake timeout tries the next key once and is never held against the
+  model; silence, or nothing at all 7 s after a request (not counting a running tool or you still talking), benches
+  the model and the next one takes the request at once. A bench is 2 minutes, then 10, 30 and at most an hour (a
+  model that refuses Mint's settings is left out for a week). A model that stays silent about 6 s after
   its tool results gets the request again in a fresh session on the next key (the silences were per session, not per
   model); silent again, the next model takes it. If none is ready Mint says a short sorry aloud. Long multi-step jobs run as
   background jobs (`background_task`, the Claude brain), not in the voice model's turns. Every request writes one
@@ -1130,7 +1285,8 @@ assistant name (a new name trains its own "Hey <name>" wake word), your name and
 Files: `settings.json` (applies within two seconds of an edit; shortcut
 `"toggle": "cmd+j"`, `stop_words`, `listen_while_working`, `vocabulary`) and
 `custom.json` (accounts, Slack workspaces and channels, aliases, routines, standing
-instructions).
+instructions). A stray comma before `}` or `]` in `custom.json` is tolerated; if the file can't be read at all,
+Mint says so once on screen, keeps the last version that worked and never rewrites it.
 
 ### Quitting Mint (fully off)
 
@@ -1260,7 +1416,7 @@ each description.
 | `type_text` | text, press_return, field | Instantly insert text at the cursor in whatever field is focused, in any app. |
 | `get_selected_text` |  | Read the text the user has selected in the front app, to answer about it ('summarise this', 'what does this mean'). |
 | `get_status` |  | Current local time and date, battery level, and volume. |
-| `set_timer` | minutes, label | Start a timer. |
+| `set_timer` | minutes, label, cancel | Start a timer, or stop one. |
 | `notify` | title, message | Show a macOS notification. |
 | `system_action` | action | Lock the screen, sleep the display, switch dark mode, or mute. |
 | `calendar_events` | days | The user's calendar events from today onwards. |

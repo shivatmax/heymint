@@ -997,6 +997,20 @@ def test_type_text_ladder_keys_then_paste(typing):
     assert out.startswith("UNVERIFIED via the real mouse/keyboard")
 
 
+def test_type_text_never_pastes_the_rest_after_the_focus_moved(typing, monkeypatch):
+    typing.field = _focused("")
+    typing.field.refuse_write = True
+
+    def interrupted(text, pid=None, gap=0):
+        monkeypatch.setattr(fastinput, "why_stopped", lambda: "the user switched to another app")
+        return 4
+
+    monkeypatch.setattr(fastinput, "type_unicode", interrupted)
+    out = skills.type_text("hello there", press_return=True)
+    assert out.startswith("PARTIAL") and "only 4 of 11 characters" in out, out
+    assert typing.pasted == [] and "return" not in typing.keys
+
+
 def test_type_text_refuses_passwords_and_skips_chromium(typing):
     typing.field = _focused("", AXSubrole="AXSecureTextField")
     assert skills.type_text("hunter2").startswith("FAILED") and typing.ax.writes == []
