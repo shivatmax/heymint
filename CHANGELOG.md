@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.2 (2026-12-22)
+
 - **Your earbuds keep their full sound.** With Bluetooth earbuds connected, everything you played sounded thin and quiet for
   as long as Mint was open. Mint listened with the Mac's own microphone, but for a moment took hold of the earbuds' one
   too, and macOS kept them in call quality (16 kHz, mono). Mint now opens only the microphone it listens with, also in the
