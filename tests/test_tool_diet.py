@@ -201,6 +201,7 @@ def test_use_tool_goes_through_the_guard_with_the_inner_name(full, monkeypatch):
 
     class Fake:
         _IDEMPOTENT = session.Mint._IDEMPOTENT
+        _send_results = session.Mint._send_results
         _suppress_turn = _hush = False
         session = Session()
         _recent_calls: dict = {}

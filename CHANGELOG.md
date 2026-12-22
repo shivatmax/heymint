@@ -2,6 +2,80 @@
 
 ## Unreleased
 
+- **Fewer needless lookups.** Sums, jokes and common knowledge are answered straight away.
+- **"Look at my screen" sees the screen.** The picture now goes to the voice model inside the answer to its own
+  `look` request. Sent separately, as a video frame, the model answered before it had seen it, describing a made-up
+  or an earlier screen.
+- **Several things at once.** Ask for more screen work while Mint is busy: up to six requests wait their turn and each
+  gets its own answer. Change one that is under way ("make it Thursday instead") and Mint picks it up at the next step.
+- **Background jobs finish what they start.** A job can now work in your apps: it waits for the screen, asks you when a step
+  needs your yes, and reports what really happened. Before it says "done" it goes through every part again. Time spent
+  waiting for you no longer counts against the job. Change one under way ("make it five instead") and that job
+  changes; it used to start a second one beside it. The same job for someone else ("also do that for Globex") is a job of
+  its own, and with two alike Mint asks which one you mean.
+- **Nothing is lost on a restart.** Jobs cut off by a quit or an update are offered again; none starts by itself. One
+  that is started again knows what was already done, so a mail isn't sent twice. Mint no longer unloads itself, or
+  installs an update, in the middle of screen work.
+- **Safer clicks.** Right before each click Mint looks once more: it follows a button that moved, and holds back when
+  something else is there now.
+- **Better at working in your apps.** Mint reads what boxes hold and whether things are ticked or greyed out (never
+  passwords), reaches controls further down a list by name, notices sooner when it is stuck, is told the nearest real
+  menu items when it guesses one wrong, and finishes short jobs a step earlier. Small windows on big screens are
+  pictured closer.
+- **Clear approvals.** The question names the exact button, menu, keys or text, and the app. A yes counts only for the
+  request that asked, and ends when you change that request. Long text shows whole on the card; when it is too long to say
+  aloud, only an answer on the card counts, not a spoken yes.
+- **Stop from anywhere:** press Escape twice, or click Stop on Mint's capsule, which also shows how many requests wait.
+  Saying "stop" now ends requests in line and open questions too.
+- **"Needs you" stays on screen.** When Mint waits for your answer, a card shows the question with Yes and No; when it couldn't
+  finish, one says why and offers Try again. VoiceOver reads both. Yes ignores a click in the first moment, so one meant
+  for something else doesn't approve (the guard's card too).
+- **Working in full screen.** macOS opens other apps on another desktop then, and Mint asks before it switches your
+  screen. One yes now holds for 30 minutes ("stop" takes it back) instead of a question for every request.
+- **Setup offers "Use apps by myself"** (off unless you turn it on), with three harmless things to try. The switch now works
+  right away, from Settings too.
+- **Setup keeps its place** when macOS asks to quit and reopen Mint after a permission. Esc closes setup for later instead
+  of ending it.
+- **Let other AI apps use Mint.** Tell Claude Code, Codex, Cursor or Claude Desktop "use Mint to …" and it hands the job
+  over, follows it and reports how it really ended. Off until you turn it on in Settings ▸ AI models & agents; only your
+  own click approves anything, and every command in Terminal or a code editor needs its own. Also a setup skill for coding agents, `llms.txt` and `mint --doctor --json`.
+- **Do that again.** Mint can repeat a screen job it has done and checked: say "do that again", or ask again with other
+  words ("add eggs to my list"). It works from the kept steps, without a model, and hands back to the usual one when
+  anything looks different. What was typed isn't kept. Off by default: Settings ▸ General ▸ Repeating screen jobs.
+- **Screen work with your own model.** In Settings ▸ AI models & agents, pick any model that can see pictures, including
+  one on this Mac with Ollama, to look at the screen when Mint uses apps. A model on this Mac keeps your screen pictures
+  on this Mac unless you let the usual models step in.
+- **What Mint says it did, it did.** If it claims to have sent, added or saved something and nothing shows that it did,
+  it corrects itself. It answers common knowledge directly, says when it isn't sure, asks when it didn't catch a name,
+  and no longer repeats an old score, price or forecast as current. After an answer, an undo or a correction it stops
+  instead of carrying on by itself.
+- **A reply you cut off stays cut off,** and job reports and timers wait until you have finished speaking.
+- **No lost words.** What you say while the connection drops is sent when it returns (or Mint says it wasn't), and Mint
+  keeps listening while it reconnects. Stop and sleep drop what was still waiting to be sent. Talk that wasn't for Mint no
+  longer makes it reconnect. Your own internet trouble no longer makes it switch voice models.
+- **Stop in Hindi too:** "ruko", "ruk jao", "bas karo", "rehne do". The message about an outage stays silent in a call.
+- **A voice or manner you ask for lasts for that conversation,** unless you say to keep it.
+- **Better in the browser.** Another video or search on the same site opens as its own page instead of reusing the open
+  tab. Mint can work on "this page", fills a whole form in one go and says which fields didn't take, goes straight to an
+  address, reads the whole page instead of scrolling, waits for it to load, and finds buttons inside embedded parts.
+  Reading a page keeps its footer and menu links. Searching, going to an address or opening a reply draft no longer
+  asks first; sending still does.
+- **"Already there" is checked.** Text typed into an app but never saved looked like a finished job; Mint now makes sure
+  before it says so.
+- **Nothing ends silently.** A quiet card and **Recent** in the menu bar show how work ended, including questions nobody
+  answered. "Try again" and "carry on" know what was already done. "Undo that" after screen work says it can't be undone
+  instead of undoing something older. "Stop what I'm doing" is in the menu bar.
+- **Answer without your voice:** "Type an answer" on every "Needs you" card, which now covers background jobs, stays above
+  recordings and dictation, and doesn't count time asleep or locked. If the question closed while you typed, the window
+  says so and keeps your words.
+- **Right key, right line.** Clicks land on the control Mint named, lines typed into an app on another desktop stay
+  separate lines, and a job that stopped half way is checked before Mint says it is done.
+- **"Forget conversations" clears Recent too,** also in the menu bar.
+- **A stray comma in `custom.json`** no longer stops it loading, and Mint tells you when it can't read the file.
+- **Plain words when it can't go on,** such as a refused Gemini key or no internet.
+- **Typing stays where it began.** If you click another field or window, or switch apps, while Mint is typing a long
+  text, it stops, says how much went in, and doesn't press Return. The rest is never typed somewhere else.
+
 ## 1.2.2 (2026-12-22)
 
 - **Videos and music keep their volume while Mint waits.** With the voice lock on, Mint (and the Ear, while Mint is

@@ -39,8 +39,10 @@ def _long(n: int, line: int = 90) -> str:
     return "\n".join(out)[:n]
 
 
-@pytest.fixture
-def heavy(monkeypatch):
+@pytest.fixture(params=[False, True], ids=["plain", "screen operator on"])
+def heavy(request, monkeypatch):
+    from mint.screen import operator as screen_operator
+    monkeypatch.setattr(screen_operator, "enabled", lambda: request.param)
     tool_diet.reset()
     tool_diet._on = True
     settings = {"about_me": _long(4000), "instructions": _long(4000),
@@ -82,6 +84,7 @@ def test_the_heaviest_user_still_gets_a_small_prompt(heavy):
     tools_chars = len(json.dumps([d.model_dump(exclude_none=True, mode="json") for d in declared],
                                  ensure_ascii=False, separators=(",", ":")))
     assert "SKILL INDEX" not in instruction                  # skills are picked per request, never listed
+    print(f"instruction {len(instruction)} + tools {tools_chars} = {len(instruction) + tools_chars}")
     assert len(declared) <= 26
     assert len(instruction) + tools_chars <= HEAVY_BUDGET, (len(instruction), tools_chars)
 

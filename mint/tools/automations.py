@@ -1007,9 +1007,11 @@ def _failure_notice(auto_id: str, name: str, streak: int, reason: str) -> None:
     reason = " ".join(reason.split())[:140]
     _alert("Mint", f"‘{name}’ failed {streak} times in a row ({reason}). Pause it?")
     try:
-        _tell(f"(Automation notice - not from the user.) The automation '{name}' has failed {streak} times in a row: "
-              f"{reason}. Tell the user in one short sentence and ask whether to pause it. If they say yes ('pause "
-              f"it', 'pause that automation'), call automation action=pause name='{name}'.", wake=False)
+        from mint.app.pending_work import report
+        _tell(report(f"(Automation notice - not from the user.) The automation '{name}' has failed {streak} times in "
+                     f"a row: {reason}. Tell the user in one short sentence and ask whether to pause it. If they say "
+                     f"yes ('pause it', 'pause that automation'), call automation action=pause name='{name}'.", False),
+              wake=False)
     except Exception as error:
         log.info("could not tell Mint about failing automation %s: %s", name, error)
 
@@ -1054,8 +1056,9 @@ def _attempt(auto: dict, detail: str) -> tuple[bool | None, str]:
     if action["how"] == "notify":
         _alert("Mint", action["text"])
         if _awake():
-            _tell(f"(Automation '{auto['name']}', set up by the user earlier - not something they just said.) "
-                  f"Tell the user in one short sentence: {action['text']}", wake=False)
+            from mint.app.pending_work import report
+            _tell(report(f"(Automation '{auto['name']}', set up by the user earlier - not something they just said.) "
+                         f"Tell the user in one short sentence: {action['text']}", False), wake=False)
         return True, "notified"
     if action["how"] == "agent":
         from mint.agents.runtime import hub
@@ -1142,9 +1145,10 @@ def _pass_on(auto: dict, reply: str, wake: bool) -> str:
     if not (wake or _awake()):
         return said                      # a notice while Mint sleeps: the notification is enough
     try:
-        _tell(f"(Automation '{auto['name']}' ran by itself - the user did not just say this.) What it found, to tell "
-              f"the user now in your own voice (keep it short unless it is a briefing meant to be read in full):\n"
-              + said[:3000], wake=wake)
+        from mint.app.pending_work import report
+        _tell(report(f"(Automation '{auto['name']}' ran by itself - the user did not just say this.) What it found, "
+                     "to tell the user now in your own voice (keep it short unless it is a briefing meant to be read "
+                     f"in full):\n" + said[:3000], True), wake=wake)
     except Exception as error:
         log.info("automation %s: told by notification only (%s)", auto["name"], error)
     return said

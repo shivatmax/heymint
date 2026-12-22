@@ -211,8 +211,9 @@ def tool(args: dict) -> str:
             state["result"] = f"FAILED: {error}"
         if state.get("late"):
             try:
+                from mint.app.pending_work import report
                 from mint.tools.work import _notify_mint
-                _notify_mint("(Mint's mail helper, not the user.) " + state["result"])
+                _notify_mint(report("(Mint's mail helper, not the user.) " + state["result"], state["result"]))
             except Exception:
                 pass
     worker = threading.Thread(target=run, daemon=True, name="mail")

@@ -2,6 +2,7 @@
 # Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
 """Shared test setup: nothing a test does is written to the real Mint folder, and nothing it runs can touch the
 real system (apps, processes, sound, settings): see system_guard.py."""
+import atexit
 import os
 
 
@@ -30,6 +31,41 @@ def ignore_env_secrets(path: str, environ) -> None:
 
 ignore_env_secrets(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"), os.environ)
 
+
+def own_home() -> str:
+    """The user's real home folder; from here on HOME is an empty one made for this run, like in `make ci`. Three times
+    a test wrote or deleted the user's real files because one path was not redirected (22 Dec: logs, the undo journal,
+    the clipboard history): with this, a path nobody thought of is a scratch one too. Set before any mint module is
+    imported (they keep Path.home() at import). Workers and child processes inherit it. Checks that need the real Mac
+    (MINT_INTEGRATION=1) keep the real home."""
+    import tempfile
+    real = os.environ.get("MINT_TEST_REAL_HOME") or os.path.expanduser("~")
+    inherited = os.environ.get("MINT_TEST_REAL_HOME") and os.environ.get("HOME", "").startswith("/private/tmp/mint-test-home.")
+    if os.environ.get("MINT_INTEGRATION") or inherited:
+        return real
+    home = os.path.realpath(tempfile.mkdtemp(prefix="mint-test-home.", dir="/tmp"))      # short: sockets live in it
+    for folder in ("Desktop", "Documents", "Downloads", "Library/Application Support", "Library/Logs", "Library/Preferences"):
+        os.makedirs(os.path.join(home, folder))
+    os.environ.update(MINT_TEST_REAL_HOME=real, HOME=home)
+    _made_home.append(home)
+    atexit.register(remove_own_home)
+    return real
+
+
+_made_home: list[str] = []          # only in the process that made it: a worker or a child never removes it
+
+
+def remove_own_home() -> None:
+    import shutil
+    while _made_home:
+        home = _made_home.pop()
+        if home.startswith("/private/tmp/mint-test-home."):
+            shutil.rmtree(home, ignore_errors=True)
+
+
+_HOME = own_home()                          # the user's real one
+_RUN_HOME = os.path.expanduser("~")         # this run's (the same with MINT_INTEGRATION=1)
+
 import pytest  # noqa: E402
 import system_guard  # noqa: E402
 
@@ -46,11 +82,10 @@ from system_guard import SYSTEM_HITS
 # Real files: the run must not change anything of the user's own Mint (the running app writes some itself: those
 # names are allowed). Compared at the start and the end of the session; a difference fails the run.
 # ---------------------------------------------------------------------------------------------------------------
-_HOME = os.path.expanduser("~")
-WATCHED = [os.path.join(_HOME, "Library", "Application Support", "Mint"),
-           os.path.join(_HOME, "Library", "Application Support", "Hey Mint"),
-           os.path.join(_HOME, "Library", "Logs", "Mint"),
-           os.path.join(_HOME, ".claude")]
+# The run's own home is watched too: a path a test forgot to redirect lands there, harmless, and still fails the run.
+WATCHED = [os.path.join(home, *part) for home in dict.fromkeys((_HOME, _RUN_HOME)) for part in (
+    ("Library", "Application Support", "Mint"), ("Library", "Application Support", "Hey Mint"),
+    ("Library", "Logs", "Mint"), (".claude",))]
 _SKIP_DIRS = {".venv", "node_modules", "projects", "shell-snapshots", "todos", "statsig", "ide", "cache",
               "file-history", "session-env", "telemetry", "plugins", "downloads", "paste-cache", "sessions",
               "debug", "backups", "history.jsonl", "__pycache__", "models", "speech-models", "meet-chrome",
@@ -87,7 +122,7 @@ def _snapshot() -> dict:
             dirs[:] = [d for d in dirs if d not in _SKIP_DIRS]
             for f in files:
                 p = os.path.join(dirpath, f)
-                if ".claude" in root and "mint" not in p.lower():
+                if ".claude" in root and "mint" not in os.path.relpath(p, root).lower():
                     continue                       # of ~/.claude only what is Mint's
                 try:
                     st = os.stat(p)
@@ -98,6 +133,8 @@ def _snapshot() -> dict:
 
 
 def _app_written(path: str) -> bool:
+    if _RUN_HOME != _HOME and path.startswith(_RUN_HOME + os.sep):      # no app runs there: only the real CLIs' own files
+        return "/Mint/claude/" in path or "/Mint/codex/" in path or "/Mint/agy/" in path
     rel = os.path.relpath(path, _HOME)
     return any(part == name or part.startswith(name) for name in APP_WRITTEN for part in rel.split(os.sep))
 
@@ -166,6 +203,29 @@ def pytest_configure(config):
     _session_connection_paths()
     _before.update(_snapshot())
     _fakes_before[0] = _alias_rows()
+
+
+@pytest.fixture(autouse=True)
+def _forgetting_stays_in_tmp(tmp_path, monkeypatch):
+    """"Forget conversations" deletes the logs in ~/Library/Logs/Mint and what the operator learned: never in a test
+    (22 Dec: one that called it did, on the Mac it ran on)."""
+    from mint.knowledge import conversation
+    real_files, real_folders = conversation.forgotten_files, conversation.forgotten_folders
+    home = os.path.expanduser("~/Library")
+
+    def moved(paths):
+        return [tmp_path / "forgotten" / p.name if str(p).startswith(home) else p for p in paths]
+    monkeypatch.setattr(conversation, "forgotten_files", lambda: moved(real_files()))
+    monkeypatch.setattr(conversation, "forgotten_folders", lambda: moved(real_folders()))
+    real_clear = conversation.Memory.clear
+
+    def clear(self):
+        assert not str(conversation.HISTORY).startswith(str(conversation.config.PROJECT_ROOT)), \
+            "point conversation.HISTORY (and SUMMARY, the memory bank) at tmp first: this would forget for real"
+        real_clear(self)
+    monkeypatch.setattr(conversation.Memory, "clear", clear)
+    from mint.screen import repeat
+    monkeypatch.setattr(repeat, "_file", lambda: tmp_path / "forgotten" / "operator-repeats.json")
 
 
 @pytest.fixture(autouse=True)
@@ -315,6 +375,39 @@ def _clean_agent_hub():
     hub.runs, hub._outbox, hub._finished, hub._flush_handle = {}, [], [], None
     yield
     hub.runs, hub._outbox, hub._finished, hub._flush_handle = {}, [], [], None
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _never_the_users_own_logs(tmp_path_factory):
+    """For the whole run: a thread that outlives its test (after the per-test paths are put back) still writes to a
+    throwaway folder (22 Dec: 272 fake steps in the user's tools.log, four fake requests in what-worked.json, a fake
+    entry in undo.jsonl). Never put back: such a thread may still run when the session ends."""
+    folder = tmp_path_factory.mktemp("own-logs")
+    try:
+        from mint.app import session
+        from mint.screen import operator, repeat
+        from mint.tools import clipboard, tidy, undo
+    except ImportError:                                         # pragma: no cover - the flat private layout
+        yield
+        return
+    session.TRACE = str(folder / "tools.log")
+    operator._memory_file = lambda: folder / "what-worked.json"
+    repeat._file = lambda: folder / "operator-repeats.json"
+    clipboard.STORE = folder / "clipboard"                       # its watcher, once started, runs until the end
+    undo.JOURNAL = folder / "undo.jsonl"
+    tidy.JOURNALS = folder / "tidy"
+    report_folder = operator._report_folder
+
+    def reports(run):
+        """Step reports go there too: past 30 the oldest are deleted, and those were the user's real ones."""
+        from mint.core import config
+        real, config.storage = config.storage, lambda *a, **k: folder
+        try:
+            return report_folder(run)
+        finally:
+            config.storage = real
+    operator._report_folder = reports
+    yield
 
 
 @pytest.fixture(autouse=True)
@@ -576,6 +669,7 @@ def pytest_unconfigure(config):
     status = getattr(config, "_mint_exit_status", None)
     if status is None:
         return
+    remove_own_home()                   # (os._exit skips atexit)
     sys.stdout.flush()
     sys.stderr.flush()
     os._exit(int(status))
@@ -702,6 +796,8 @@ def _prefs_in_tmp(monkeypatch, tmp_path):
     from mint.core import prefs
     saved_values, saved_mtime = dict(prefs._values), prefs._mtime
     monkeypatch.setattr(prefs, "PATH", tmp_path / "settings.json")
+    from mint.app import job_store
+    monkeypatch.setattr(job_store, "STORE", tmp_path / "jobs.json")       # nor its jobs.json
     prefs._values.clear()
     prefs._mtime = None
     yield
@@ -737,3 +833,17 @@ def _ddg_quiet(monkeypatch):
         return
     monkeypatch.setattr(agent_tools, "_ddg_state", {"last": 0.0, "blocked_until": 0.0})
     monkeypatch.setattr(agent_tools, "DDG_GAP", 0.0)
+
+
+@pytest.fixture(autouse=True)
+def _no_second_look_at_the_real_screen(monkeypatch):
+    """Right before a click the operator compares its picture with the screen: a test's picture is made up."""
+    from mint.screen import stale
+    monkeypatch.setattr(stale, "_grab", lambda shot, area: None)
+
+
+@pytest.fixture(autouse=True)
+def _no_yes_left_from_another_test(monkeypatch):
+    """A yes to "may I bring it to the front?" holds for a while: never from one test into the next."""
+    from mint.screen import operator
+    monkeypatch.setattr(operator, "_space_ok", [-1e9])

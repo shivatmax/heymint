@@ -71,6 +71,7 @@ DEFAULTS: dict = {
     "cute_agents": True,        # sub-agents as critters from a toy box (critters.py)
     "cute_effects": True,       # a small flourish per action, paw prints on clicks (cute_fx.py)
     "auto_emotions": True,      # the orb shows feelings on its own in conversation (moods.py)
+    "agents_use_mint": False,   # other AI apps (Claude Code, Codex, Cursor...) may hand Mint screen jobs (use_server.py)
     "notch_mode": False,        # Mint lives in the camera notch like a Dynamic Island (notch.py)
     "notch_words": True,        # notch mode: the words show in the notch as they are spoken
     "notch_controls": True,     # notch mode: controls when the pointer rests on the notch
@@ -170,6 +171,8 @@ DEFAULTS: dict = {
     # Screen memory (screen_memory.py) - off until the user turns it on. skip: app names / bundle ids it never keeps
     # (comma-separated); paused_until: 0 = not paused, -1 = until resumed, else a time; days: how long text is kept.
     "screen_memory": False,
+    # screen requests done once are kept and replayed without a model (mint/screen/repeat.py)
+    "operator_repeat": False,
     "screen_memory_skip": "",
     "screen_memory_paused_until": 0,
     "screen_memory_days": 14,
@@ -227,6 +230,9 @@ DEFAULTS: dict = {
     "vocabulary": [],
     # The welcome window (onboarding.py) has been seen, finished or skipped.
     "onboarded": False,
+    # Where it is: the page last shown ("" = none), and whether its window was still open when Mint quit.
+    "onboarding_step": "",
+    "onboarding_open": False,
     # Who's who.
     "assistant_name": "Mint",
     "user_name": "",
@@ -275,6 +281,9 @@ DEFAULTS: dict = {
     # ChatGPT: whichever is chosen falls back to Gemini when it can't answer. Not stored until chosen: it is derived
     # from the old claude_brain switch (see get()), so people who had Think with Claude on stay on Claude.
     "brain": "gemini",
+    # Who looks at the screen (screen_model.py): "" = the same as thinking, else "provider/model".
+    "screen_model": "",
+    "screen_model_fallback": "",    # the screen model the user let the usual ones take over from ("" = none)
     "chatgpt_model": "gpt-6-luna",             # gpt-6-luna | gpt-6.1-sol | gpt-6-astra (agents/codex_plan.py MODELS)
     # brain "google" = the user's Google AI Pro plan through the Antigravity CLI (agents/agy_plan.py); not the Gemini key.
     "google_model": "gemini-4-hydrogen-low",   # gemini-4-hydrogen-low | -medium | -high (agents/agy_plan.py MODELS)
@@ -311,7 +320,9 @@ DEFAULTS: dict = {
     "email_backend": "auto",           # "auto" (app password saved: IMAP, else Mail) | "imap" | "mail"
     "email_mail_account": "",          # the Mail account watched; "" = every inbox
     "stop_words": ["stop", "stop it", "stop everything", "cancel", "cancel that", "abort",
-                   "enough", "hold on", "never mind", "nevermind", "shut up"],
+                   "enough", "hold on", "never mind", "nevermind", "shut up",
+                   # Hindi, only as the whole utterance (control._ALONE).
+                   "ruko", "ruk jao", "bas karo", "rehne do", "रुको", "रुक जाओ", "बस करो", "रहने दो"],
     # The voice session declares only the everyday tools; the rest are found with find_tools and run with
     # use_tool (tool_diet.py). False = declare every tool, as before (takes effect at Mint's next start).
     "tool_diet": True,

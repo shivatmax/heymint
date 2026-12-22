@@ -506,6 +506,9 @@ async def _open_chrome(args: dict) -> str:
 
 async def _run_routine(name: str) -> str:
     found = custom.routines()
+    from mint.screen import operator, repeat          # screen work the user named (operate action=name)
+    if not any(n.lower() == name.strip().lower() for n in found) and repeat.named(name) and operator.enabled():
+        return operator.start(name)
     if not found:
         return "There are no routines. They are defined in custom.json under 'routines'."
     options = {n: f"routine '{n}'" + (f": {s.get('description')}" if s.get("description") else "")

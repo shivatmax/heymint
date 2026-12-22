@@ -171,7 +171,10 @@ LABELS = {                                   # what the full Mint is doing (the 
     "speaking": "Speaking", "paused": "Microphone off", "offline": "Disconnected",
     "error": "Something went wrong", "done": "Done",
 }
-HOOKS = ("talk", "notes", "record", "clipboard", "files", "pause", "settings", "chat", "sleep", "restart", "log", "report",
+STOP = "Stop what I'm doing"
+ANSWER = "Answer the question…"
+RUNNING = ("working", "speaking", "thinking")   # states with something to stop, whatever the work file says
+HOOKS = ("stop", "answer", "result", "talk", "notes", "record", "clipboard", "files", "pause", "settings", "chat", "sleep", "restart", "log", "report",
          "more_settings", "mic_on", "quit")
 
 
@@ -222,13 +225,28 @@ class _MenuBarTarget(AppKit.NSObject):
         self.owner.fill(menu)
 
 
+def recent_menu(menu, row, rows: list, loaded: bool) -> None:
+    """The last few things done, newest first; the newest can be shown again as a card."""
+    sub = AppKit.NSMenu.alloc().initWithTitle_("Recent")
+    sub.setAutoenablesItems_(False)
+    for words in rows[:10]:
+        row(sub, words, None)
+    if loaded:
+        sub.addItem_(AppKit.NSMenuItem.separatorItem())
+        row(sub, "Show the last one", "result")
+    parent = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Recent", None, "")
+    parent.setSubmenu_(sub)
+    menu.addItem_(parent)
+
+
 class MenuBarItem:
     """The status item of Mint Lite. `hooks` maps talk / clipboard / files / settings / quit to callables (fakes in the
     tests); `bar` is the NSStatusBar (a fake in the tests). Everything here runs on the main thread."""
 
     def __init__(self, hooks: dict, bar=None, paused=None, recording=None, usage=None, check=None, mic=None,
-                 hidden=None) -> None:
+                 hidden=None, work=None) -> None:
         self.hooks = hooks
+        self.work = work or (lambda: {})           # {"running", "asks", "recent"}; asked when the menu opens
         self.mic = mic or (lambda: True)           # the microphone setting (pref "mic"); asked when the menu opens
         self.hidden = hidden or (lambda: False)    # "Hidden until needed" (pref "stay_hidden")
         self.usage = usage or (lambda: "")         # the plan-usage line (a cached file), only shown while the full Mint is up
@@ -304,6 +322,11 @@ class MenuBarItem:
             self._row(menu, line, None)
         if not self.mic():
             self._row(menu, "Turn microphone on", "mic_on")
+        work = self.work() or {}
+        if work.get("running") or (self.loaded and self.state in RUNNING):
+            self._row(menu, STOP, "stop")
+        if self.loaded and work.get("asks"):
+            self._row(menu, ANSWER, "answer")
         menu.addItem_(sep())
         self._row(menu, f"Talk to {name}", "talk")
         self._row(menu, "Meeting notes…", "notes")
@@ -314,6 +337,8 @@ class MenuBarItem:
             self._row(menu, f"● Stop recording ({int(seconds) // 60}:{int(seconds) % 60:02d})", "record")
         self._row(menu, "Clipboard history…", "clipboard")
         self._row(menu, "File actions…", "files")
+        if work.get("recent"):
+            recent_menu(menu, self._row, work["recent"], self.loaded)
         menu.addItem_(sep())
         self._row(menu, "Resume everything" if self.paused() else "Pause everything", "pause")
         self._row(menu, "Settings…", "settings", ",")

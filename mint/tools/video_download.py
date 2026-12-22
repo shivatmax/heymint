@@ -1441,8 +1441,9 @@ def download_video(args: dict) -> str:
             _jobs.pop(key, None)
             late = state.get("late")
         if late:
-            _notify("(Mint's video downloader, not the user.) The download finished:\n" + state["result"]
-                    + "\nTell the user in a sentence.")
+            from mint.app.pending_work import report
+            _notify(report("(Mint's video downloader, not the user.) The download finished:\n" + state["result"]
+                           + "\nTell the user in a sentence.", bool(state.get("path"))))
             if state.get("phone") and state.get("path"):
                 _send_to_phone(Path(state["path"]), state.get("title") or "")
 

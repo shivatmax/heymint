@@ -161,12 +161,12 @@ def test_silence_and_stalls_try_the_next_model_first(keys3):
     assert live_models.choose("models/a-live") == "models/b-live"
 
 
-def test_a_dropped_connection_hops_a_key_once_then_blames_the_model(keys3):
+def test_a_dropped_connection_hops_a_key_once_and_never_blames_the_model(keys3):
     k1, k2 = keys3.ENVS[:2]
     live_models.record("disconnect", "models/a-live", k1, "1006")
     assert live_models.benched("models/a-live") == 0 and keys3.live_key("models/a-live")[0] == k2
-    live_models.record("disconnect", "models/a-live", k2, "1006")      # again soon: now it is the model's fault
-    assert live_models.benched("models/a-live") > 0
+    live_models.record("disconnect", "models/a-live", k2, "1006")      # again soon: the line, still not the model
+    assert live_models.benched("models/a-live") == 0
 
 
 def test_the_policy_is_one_table_and_one_key_falls_back_to_the_model(keys3, monkeypatch):
@@ -196,10 +196,10 @@ def test_a_turn_that_ended_unanswered_leaves_nothing_in_the_next_turn_line(monke
     assert "web_search" not in m.printed[0] and "first=0.5s" in m.printed[0]
 
 
-def test_a_second_drop_blames_the_model(keys3):
+def test_a_second_drop_blames_the_network(keys3):
     k1, k2 = keys3.ENVS[:2]
     assert live_models.record("disconnect", "models/a-live", k1, "1006") == "key"
-    assert live_models.record("disconnect", "models/a-live", k2, "1006") == "model"
+    assert live_models.record("disconnect", "models/a-live", k2, "1006") == "network"
 
 
 def test_blaming_the_model_never_offers_the_same_model_on_another_key(keys3, monkeypatch):

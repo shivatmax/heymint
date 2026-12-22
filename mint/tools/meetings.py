@@ -42,6 +42,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from mint.app.pending_work import report
 from mint.core import config, logs, nudge, pools
 
 log = logging.getLogger("mint.tools.meetings")
@@ -791,15 +792,16 @@ def _reader(rec: dict, started: threading.Event) -> None:
     log.warning("recorder ended: %s", reason)
     if _has_audio(folder):
         _finish_recording(rec, reason=reason)
-        _notify(f"(Meeting recording stopped by itself: {reason}. Writing the transcript and notes of what was "
-                "recorded; tell the user briefly.)")
+        _notify(report(f"(Meeting recording stopped by itself: {reason}. Writing the transcript and notes of what "
+                       "was recorded; tell the user briefly.)", True))
         return
     # Nothing was recorded (a permission refused, the device gone at once): no empty meeting is left behind.
     _stop_video(rec)
     _drop(rec)
     shutil.rmtree(folder, ignore_errors=True)
     if answered:
-        _notify(f"(The meeting recording could not start: {reason}. Nothing was recorded; tell the user briefly.)")
+        _notify(report(f"(The meeting recording could not start: {reason}. Nothing was recorded; tell the user "
+                       "briefly.)", False))
 
 
 # A meeting tab that says the call is over (Meet "You left the meeting" / "Rejoin", Zoom "Meeting ended", Teams
@@ -924,14 +926,14 @@ def _stop_call_over(rec: dict, quiet: float, why: str = "") -> None:
     if why:
         text = _stop(rec, reason="the call ended")
         if text.startswith("Stopped"):
-            _notify(f"(Meeting notes) The call is over ({why}), so I stopped recording '{rec['title']}'. Writing "
-                    "the transcript and notes now. (Tell the user briefly.)")
+            _notify(report(f"(Meeting notes) The call is over ({why}), so I stopped recording '{rec['title']}'. "
+                           "Writing the transcript and notes now. (Tell the user briefly.)", True))
         return
     text = _stop(rec, reason="the call ended")
     if text.startswith("Stopped"):
-        _notify(f"(Meeting notes) The call is over, so I stopped recording '{rec['title']}' - nothing has "
-                f"used the microphone or played call sound for {_duration(quiet)}. Writing the "
-                "transcript and notes now. (Tell the user briefly.)")
+        _notify(report(f"(Meeting notes) The call is over, so I stopped recording '{rec['title']}' - nothing has "
+                       f"used the microphone or played call sound for {_duration(quiet)}. Writing the "
+                       "transcript and notes now. (Tell the user briefly.)", True))
 
 
 # --- The small recorder (island.py) -------------------------------------------------------------
@@ -1526,8 +1528,9 @@ def _resume(folders: list[Path]) -> None:
         return
     results = _process_all(folders)
     lines = "\n".join(f"- '{m.get('title')}': {_state_text(m)} ({m.get('folder')})" for m in results)
-    _notify(f"(Mint was closed before the notes of {len(results)} recorded meeting(s) were written. They have "
-            f"been picked up again:\n{lines}\nTell the user briefly.)")
+    _notify(report(f"(Mint was closed before the notes of {len(results)} recorded meeting(s) were written. They "
+                   f"have been picked up again:\n{lines}\nTell the user briefly.)",
+                   all(m.get("status") in ("done", "partial") for m in results)))
 
 
 def retry(which: str = "") -> str:
@@ -2331,11 +2334,13 @@ def _process_and_tell_locked(folder: Path) -> None:
         if meta["status"] == "partial":
             gap = (f" They are only partial: {_missing(meta)}. The audio is kept, so they can be redone later "
                    "(meeting action=retry) - mention this.")
-        _notify(f"(The notes of the meeting '{meta.get('title')}' are ready, saved in {meta['folder']}.{gap} Tell the "
-                f"user in one or two sentences - the gist and how many action items; do not read it all out.)\n\n{notes}")
+        _notify(report(f"(The notes of the meeting '{meta.get('title')}' are ready, saved in {meta['folder']}.{gap} "
+                       "Tell the user in one or two sentences - the gist and how many action items; do not read it "
+                       f"all out.)\n\n{notes}", True))
     else:
-        _notify(f"(The meeting '{meta.get('title')}' was recorded, but writing its notes failed: "
-                f"{meta.get('error', 'unknown error')}. The audio is kept in {meta['folder']}. Tell the user briefly.)")
+        _notify(report(f"(The meeting '{meta.get('title')}' was recorded, but writing its notes failed: "
+                       f"{meta.get('error', 'unknown error')}. The audio is kept in {meta['folder']}. Tell the user "
+                       "briefly.)", False))
 
 
 # --- Past meetings ------------------------------------------------------------------------
@@ -2567,7 +2572,7 @@ def _so_far_tool() -> str:
             log.exception("notes so far")
             state["result"] = f"FAILED: could not write the notes so far: {error}"
         if state.get("late"):
-            _notify(state["result"])
+            _notify(report(state["result"], state["result"]))
     worker = threading.Thread(target=run, daemon=True, name="meeting-so-far")
     worker.start()
     worker.join(25)

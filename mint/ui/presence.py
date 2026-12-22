@@ -21,7 +21,8 @@ from PyObjCTools import AppHelper
 from mint.core import hotkeys, prefs
 from mint.ui import effects
 from mint.ui.hud import HUD
-from mint.ui.menubar import DOT, DOT_AT, FACE, FACES, GLYPHS, LABELS, FaceView, face_image  # noqa: F401 - the face moved to menubar.py
+from mint.ui.menubar import (  # noqa: F401 - the face moved to menubar.py
+    ANSWER, DOT, DOT_AT, FACE, FACES, GLYPHS, LABELS, RUNNING, STOP, FaceView, face_image, recent_menu)
 
 log = logging.getLogger("mint.ui.presence")
 
@@ -67,6 +68,9 @@ class _Handler(AppKit.NSObject):
         prefs.check_file()
         try:
             self.owner.watch_lite()
+            if self.owner._lite_has_menubar():       # what Mint Lite's menu shows (written only when it changes)
+                from mint.app import outcomes
+                outcomes.publish()
         except Exception:
             pass
         try:
@@ -371,6 +375,14 @@ class Presence:
         self._row(menu, f"{label} — {self._note}" if self._note else label, enabled=False)
         if self.hands_free:
             self._row(menu, f'Say "{self.wake_word}" to wake', enabled=False)
+        from mint.app import outcomes, questions
+        if outcomes.running() or self._state in RUNNING:
+            self._row(menu, STOP, "stop_all")
+        if questions.waiting(guard=True):
+            self._row(menu, ANSWER, "answer")
+        if outcomes.recent():
+            recent_menu(menu, lambda m, title, hook: self._row(m, title, hook or "", enabled=bool(hook)),
+                        outcomes.menu_rows(), True)
         menu.addItem_(AppKit.NSMenuItem.separatorItem())
         shortcut = hotkeys.display(prefs.get("shortcuts").get("toggle", ""))
         self._row(menu, "Open chat…" + (f"   {shortcut}" if shortcut else ""), "console")
@@ -466,6 +478,14 @@ class Presence:
             return
         if action == "console_open" and self.hud is not None:
             AppHelper.callAfter(self._open_console)            # open it; never close one that is already open
+            return
+        if action == "answer":
+            from mint.ui import answer_window
+            AppHelper.callAfter(answer_window.show)
+            return
+        if action == "result":
+            from mint.app import outcomes
+            outcomes.show_again()
             return
         if action == "hide" and self.hud is not None:
             self.hud.toggle_hidden()                 # main thread inside

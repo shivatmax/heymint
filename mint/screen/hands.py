@@ -89,6 +89,9 @@ def _hands_idle() -> float:
     return focus_guard._hands_idle()
 
 
+FROM_BEHIND = ("done with the app behind - if the next picture shows no change, do it once more and it will be done "
+               "with the app in front")
+AWAY = "its window is on another desktop"      # in a refusal: only bringing the app forward would help
 _needs_front: set[int] = set()    # apps whose controls did nothing from behind (this session)
 front_note: dict = {"text": "", "until": 0.0}   # a few seconds on the notch when an app is brought forward
 
@@ -126,8 +129,10 @@ class Front:
         if not operator.on_current_space(self.pid):
             # Its window is on another Space (behind a full-screen app, another desktop): bringing it forward would
             # switch the user's whole screen. Not without asking them.
-            self.ok, self.away = False, True
-            return self
+            if not operator.may_switch_desktop():
+                self.ok, self.away = False, True
+                return self
+            self.keep = True                            # they said yes: it stays, not back and forth between desktops
         if _hands_idle() < BUSY_IDLE:                   # the user is busy elsewhere: wait for a pause first
             until = self.clock() + PAUSE_WAIT
             while _hands_idle() < BUSY_IDLE * 0.6 and self.clock() < until:
@@ -161,7 +166,7 @@ class Front:
             return (f"this needs the app in front {what}, but the user is typing in another app right now - their "
                     "keys would land in it. Try again in a moment, or ask them.")
         if self.away:
-            return (f"this needs the app in front {what}, but its window is on another desktop, minimised or behind a "
+            return (f"this needs the app in front {what}, but {AWAY}, minimised or behind a "
                     "full-screen app - bringing it forward would switch the user's screen. Ask the user first, or do it another "
                     "way that works from behind (an element's own button, typing into a field).")
         return f"couldn't bring the app forward {what}"
@@ -362,8 +367,7 @@ def _click(x: float, y: float, *, pid: int | None = None, element: dict | None =
         done = _ax_click(element, inv or {})
         if done is not None:
             if front_pid() != pid and pid and done.detail == "pressed":
-                done.detail = "done with the app behind - if the next picture shows no change, do it once more " \
-                              "and it will be done with the app in front"
+                done.detail = FROM_BEHIND
             return done
     mine = bg_pointer.click(x, y, button=button, count=min(count, 2), pid=pid)
     if mine.landed:
@@ -536,17 +540,33 @@ def _read_value(element) -> str | None:
     return raw if isinstance(raw, str) else None
 
 
+def _new_line(element) -> Result | None:
+    """Return where the app can't come forward for the key: in a text area of several lines it is a line break, which
+    goes in like text (22 Dec: "milk", "eggs", "bread" typed from behind became one word). None: not such a field."""
+    from mint.screen import axkit, effect
+    if str(axkit.attr(element, "AXRole") or "") != "AXTextArea":
+        return None
+    try:
+        progress, _n, _note = effect.ax_insert(element, "\n", at="caret")
+    except Exception:
+        log.debug("new line", exc_info=True)
+        return None
+    return Result(ACCESSIBILITY, CONFIRMED, "Return put in as a new line; if Return sends here, it was not sent") \
+        if progress == "complete" else None
+
+
 def type_text(text: str, *, pid: int | None = None, enter: bool = False, clear: bool = False,
               at_end: bool = False) -> Result:
     """Type `text` into the focused field of app `pid`. A native text field takes it through accessibility (no
     keys, the app may stay behind); anything else gets key events sent to that app only. Never into a password
-    field."""
+    field. If the focus leaves the field or app where it began, the rest is not typed (and no Return)."""
     from mint.app import control
     from mint.screen import axkit, effect
     from mint.tools import fastinput
     if control.stopped():
         return Result("", REFUSED, "stopped by the user")
     pid = pid or front_pid()
+    began = time.monotonic()
     if password_focused(pid):
         return Result("", REFUSED, "the focused field is a password field - ask the user instead")
     focused = None
@@ -564,21 +584,30 @@ def type_text(text: str, *, pid: int | None = None, enter: bool = False, clear: 
             if enter:
                 pressed = keys("return", pid=pid)
                 if not pressed.done:
-                    return Result(ACCESSIBILITY, CONFIRMED, "typed, but Return could not be pressed")
+                    return _new_line(focused) or Result(
+                        ACCESSIBILITY, REFUSED, f"typed, but Return was not pressed (don't type it again): {pressed.detail}")
             return Result(ACCESSIBILITY, CONFIRMED)
         # partial / unverifiable / skipped (web content) / rejected: the keyboard way below. A partial write
         # left text behind: select all first so the keys replace it rather than add to it.
         if progress == "partial":
             clear = True
     before = _read_value(focused) if focused is not None else None
+    total = len(text.replace("\r\n", "\n"))
     with Front(pid) as front:
         if not front.ok:
             return Result(KEYS, REFUSED, front.why("to type there"))
+        # From the field read above: a click elsewhere while waiting for the front is caught too.
+        watch = fastinput.TypingWatch(pid, focused, began)
+        if watch.moved():          # before select all: never over another field's text
+            return Result(KEYS, REFUSED, fastinput.stopped_words(0, total, watch.reason))
         if clear:
             fastinput.press_key("a", ["command"], pid=pid)
         elif at_end:
             fastinput.press_key("down", ["command"], pid=pid)       # the end of the text
-        sent = fastinput.type_unicode(text, pid=pid) if text else 0
+        sent = fastinput.type_unicode(text, pid=pid, watch=watch) if text else 0
+        if watch.reason or (enter and watch.moved()):
+            return Result(KEYS, REFUSED, fastinput.stopped_words(sent, total, watch.reason)
+                          if sent < total else f"typed, but Return was not pressed: {watch.reason}")
         if enter:
             fastinput.press_key("return", pid=pid)
     if text and not sent:

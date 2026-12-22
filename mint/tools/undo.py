@@ -104,9 +104,10 @@ def _update(entry_id: str, **changes) -> None:
         _save(rows)
 
 
-def record(kind: str, summary: str, inverse: dict | None = None, why: str = "") -> None:
+def record(kind: str, summary: str, inverse: dict | None = None, why: str = "", once: str = "") -> None:
     """Note something Mint just did. `inverse` puts it back; None = it can't be undone, and `why` says
-    why. Never raises: a journal problem must not break the action itself."""
+    why. `once`: the one entry under that name moves to now. Never raises: a journal problem must not break the action
+    itself."""
     try:
         caught = getattr(_local, "caught", None)
         if caught is not None:
@@ -114,9 +115,9 @@ def record(kind: str, summary: str, inverse: dict | None = None, why: str = "") 
             return
         json.dumps(inverse)
         entry = {"id": uuid.uuid4().hex[:8], "at": time.time(), "kind": kind, "summary": summary,
-                 "inverse": inverse, "why": why, "undone": False}
+                 "inverse": inverse, "why": why, "undone": False, **({"once": once} if once else {})}
         with _lock:
-            rows = _load()
+            rows = [r for r in _load() if not once or r.get("once") != once]
             rows.append(entry)
             _save(rows)
         log.info("undo: recorded %s: %s", kind, summary)

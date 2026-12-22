@@ -155,7 +155,11 @@ def type_text(text: str, press_return: bool = False, pid: int | None = None) -> 
         if progress in ("complete", "partial", "unverifiable"):
             route, delivery = "accessibility", "background"
         elif progress in ("unchanged", "rejected") and len(text) <= fastinput.UNICODE_MAX:
-            fastinput.type_unicode(text, pid=app_pid or None)
+            sent = fastinput.type_unicode(text, pid=app_pid or None)
+            if fastinput.why_stopped():     # the user moved on: no paste of the rest, no Return
+                return effect.Effect(effect.PARTIAL if sent else effect.REFUSED,
+                                     fastinput.stopped_words(sent, len(text), fastinput.why_stopped()),
+                                     "synthetic_events", "foreground", delivered=sent).render()
             time.sleep(0.15)
             raw = axkit.attr(focused, "AXValue")
             progress, count = effect.typed_progress(value_before, raw if isinstance(raw, str) else None, text)

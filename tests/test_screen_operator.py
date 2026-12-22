@@ -96,12 +96,17 @@ def rig(monkeypatch):
     monkeypatch.setattr(op, "read_elements", lambda shot, **k: None)
     monkeypatch.setattr(op, "act", lambda a, shot: done.append(a) or f"did {a['action']}")
     monkeypatch.setattr(op, "SETTLE", 0)
+    monkeypatch.setattr(op, "CALM_GAP", 0)
     control = __import__(op.__name__.rsplit(".", 2)[0] + (".app.control" if ".screen." in op.__name__
                                                          else ".control"), fromlist=["stopped"])
     monkeypatch.setattr(control, "stopped", lambda: False)
 
     monkeypatch.setattr(op, "_brains", lambda: [])
     op._paused.clear()
+    op._parked.clear()
+    op._parked_before.clear()
+    op._queue.clear()
+    op._space_ok[0] = -1e9
 
     def run(actions, goal="do the thing", confirm=""):
         brain = FakeBrain(actions)
@@ -225,7 +230,7 @@ def test_off_by_default_offers_nothing(monkeypatch):
     assert op.declarations() == [] and "isn't turned on" in op.HANDLERS["operate"]({"goal": "x"})
 
 
-def test_one_run_at_a_time(monkeypatch):
+def test_one_run_at_a_time_the_next_waits_in_line(monkeypatch):
     fastinput = __import__(op.__name__.rsplit(".", 2)[0] + (".tools.fastinput" if ".screen." in op.__name__
                                                            else ".fastinput"), fromlist=["has_accessibility"])
     monkeypatch.setattr(fastinput, "has_accessibility", lambda: True)
@@ -234,8 +239,11 @@ def test_one_run_at_a_time(monkeypatch):
     monkeypatch.setattr(op, "_finish", lambda run: None)
     first = op.start("open Notes and write a shopping list")
     assert first.startswith("STARTED, not finished")
-    assert "still working" in op.start("something else")
-    assert "Working on" in op.status()
+    second = op.start("something else")
+    assert second.startswith("STARTED, not finished") and "in line (1 ahead" in second
+    assert "Working on" in op.status() and "something else" in op.status()
+    assert op._run.goal.startswith("open Notes")
+    op.stop()
     gate.set()
     time.sleep(0.1)
     op._run.state = "done"
@@ -638,6 +646,29 @@ def test_live_brain_maps_0_1000_to_pixels(monkeypatch):
     monkeypatch.setattr(gk, "live_key", lambda *a: ("GEMINI_API_KEY", "test-key"))
     a = b.decide(shot, "")
     assert (a["x"], a["y"], a["to_x"], a["to_y"]) == (500, 250, 1000, 0)
+
+
+@pytest.mark.parametrize("answers, ends", [
+    ([None, {"action": "wait"}], "wait"),                       # it talked instead of acting: asked again
+    ([None, None, {"action": "wait"}], "wait"),
+    ([RuntimeError("busy"), {"action": "wait"}], "wait"),
+    ([None, None, None], "fail"),
+])
+def test_the_live_brain_is_asked_again_when_it_names_no_action(monkeypatch, answers, ends):
+    import asyncio
+
+    from mint.core import gemini_keys
+
+    def answer(coro):
+        coro.close()
+        got = answers.pop(0)
+        if isinstance(got, Exception):
+            raise got
+        return got
+    monkeypatch.setattr(asyncio, "run", answer)
+    monkeypatch.setattr(gemini_keys, "live_key", lambda *a: ("GEMINI_API_KEY", "test-key"))
+    a = op.GeminiLiveBrain("x").decide(_shot(1000, 500), "")
+    assert a["action"] == ends and "Gemini" not in str(a.get("reason"))
 
 
 # --- audit round 5 regressions -------------------------------------------------------------------------------------
@@ -1089,6 +1120,30 @@ def test_waiting_for_the_user_ends_after_they_act_and_pause():
     assert said.startswith("The user did something")
 
 
+def test_a_yes_to_another_desktop_holds_for_a_while_and_stop_takes_it_back(rig, monkeypatch):
+    """Working in full screen, macOS opens every other app on another desktop: each request asked again."""
+    away, came = {"on": True}, []
+    monkeypatch.setattr(op, "_out_of_reach", lambda pid: away["on"])
+    monkeypatch.setattr(op, "_app_name", lambda pid: "Notes")
+    hands = __import__(op.__name__.rsplit(".", 1)[0] + ".hands", fromlist=["_forward"])
+    monkeypatch.setattr(hands, "_forward", lambda pid: came.append(pid) or True)
+    op._space_ok[0] = op.time.monotonic()                       # they said yes a moment ago
+    r, _, _ = rig([{"action": "done", "answer": "Done."}])
+    assert r.state == "done" and len(came) == 1
+    monkeypatch.setattr(op, "_run", None)
+    op.stop()
+    r, _, _ = rig([{"action": "done", "answer": "Done."}])
+    assert r.state == "needs_user" and len(came) == 1
+
+
+def test_an_app_opened_on_another_desktop_half_way_is_asked_about_too(rig, monkeypatch):
+    monkeypatch.setattr(op, "_app_name", lambda pid: "Calculator")
+    monkeypatch.setattr(op, "_out_of_reach", lambda pid: pid == 77)
+    monkeypatch.setattr(op, "_follow", lambda run, *a: setattr(run, "target_pid", 77))
+    r, done, _ = rig([{"action": "open_app", "name": "Calculator"}, {"action": "click", "x": 1, "y": 1}])
+    assert r.state == "needs_user" and op._parked.get("why") == "space" and [a["action"] for a in done] == ["open_app"]
+
+
 @pytest.mark.parametrize("answer", ["ok what does that mean?", "sure, why do you need it", "fine but only for a second"])
 def test_a_yes_that_isnt_plain_asks_again_about_another_desktop(rig, monkeypatch, answer):
     monkeypatch.setattr(op, "_out_of_reach", lambda pid: True)
@@ -1280,3 +1335,15 @@ def test_decomposed_accents_match_precomposed_ones():
     screen = unicodedata.normalize("NFD", "Café menu")
     assert op._whole(op._norm("café")).search(op._norm(screen))
     assert not op._whole(op._norm("café")).search(op._norm(unicodedata.normalize("NFD", "cafés")))
+
+
+def test_stop_said_while_it_was_deciding_leaves_no_question(rig, monkeypatch):
+    r = op.Run("x")
+
+    class Stops(FakeBrain):
+        def decide(self, shot, note):
+            r.stop_flag.set()
+            return {"action": "click", "element": 1, "thought": "press Delete"}
+    monkeypatch.setattr(op, "_brain", lambda goal: Stops([]))
+    op._loop(r)
+    assert r.state == "stopped" and not op._parked

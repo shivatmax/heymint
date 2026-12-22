@@ -18,6 +18,8 @@ from pathlib import Path
 from mint.core import config
 
 SAY_NOTIFICATION = "local.mint.say"
+# Settings the voice session only reads when it connects: its voice and words, and which tools it has.
+RECONNECT_KEYS = ("voice_name", "speaking_style", "reply_language", "personality", "operator_enabled")
 LOG_DIR = Path.home() / "Library" / "Logs" / "Mint"
 
 
@@ -83,6 +85,8 @@ def _parse() -> argparse.Namespace:
                              "open -n ~/Applications/Mint.app --args --tool NAME '{...}'")
     parser.add_argument("--doctor", action="store_true",
                         help="Check the key, permissions, runtime and setup; print a checklist and exit.")
+    parser.add_argument("--json", action="store_true",
+                        help="With --doctor: print the checks as JSON (no keys, names or home paths).")
     return parser.parse_args()
 
 
@@ -367,6 +371,13 @@ def run_pending_opens(lines, fire, now: float | None = None, launch_reason: str 
     return done
 
 
+async def stop_all(mint) -> None:
+    """The menu bar's "Stop what I'm doing": everything spoken "stop" ends, and the background jobs too."""
+    from mint.agents.runtime import hub
+    hub.cancel("all")
+    await mint.stop_everything("menu")
+
+
 def halt_from_menu(on: bool) -> None:
     """The menu bar icon (Mint Lite) asked to pause or resume everything: automations.halt stops running jobs, so off the main thread."""
     from mint.tools import automations
@@ -408,7 +419,7 @@ def main() -> int:
     args = _parse()
     if args.doctor:
         from mint.app import doctor
-        return doctor.run(verbose=args.verbose)
+        return doctor.run(verbose=args.verbose, as_json=args.json)
     if os.path.exists(os.path.expanduser("~/Library/Application Support/Mint/profile-memory")) and not args.say:
         _memory_profile()
 
@@ -608,6 +619,7 @@ def main() -> int:
     presence.on("dismiss", in_session(dismiss))
     presence.on("sleep", in_session(dismiss))     # the moon button and "Go to sleep"
     presence.on("stop", in_session(lambda: mint.stop_everything("button")))
+    presence.on("stop_all", in_session(lambda: stop_all(mint)))     # the menu's Stop: screen work, jobs and speech
     presence.on("new_session", in_session(lambda: mint.new_session("button")))
 
     async def compact():
@@ -637,7 +649,7 @@ def main() -> int:
             mint.apply_audio_settings()
         elif key == "assistant_name":
             rename_later()
-        elif key in ("voice_name", "speaking_style", "reply_language", "personality"):
+        elif key in RECONNECT_KEYS:
             revoice_later()                   # applies at a reconnect, once Mint is quiet
 
     # A new voice or speaking style (Settings, or set_voice): once the typing
@@ -842,7 +854,8 @@ def main() -> int:
             alert = AppKit.NSAlert.alloc().init()
             alert.setMessageText_("Forget your conversations and what Mint remembers?")
             alert.setInformativeText_("This deletes everything you and Mint said on this Mac, its search index, "
-                                      "Mint's notes, and the facts it remembered about you. Your settings, skills and "
+                                      "Mint's notes, the facts it remembered about you and the screen steps it kept to "
+                                      "repeat. Your settings, skills and "
                                       "voice training stay. This can't be undone.")
             alert.addButtonWithTitle_("Forget")
             alert.addButtonWithTitle_("Cancel")
@@ -957,7 +970,8 @@ def main() -> int:
         observers.append(NSDistributedNotificationCenter.defaultCenter().addObserverForName_object_queue_usingBlock_(
             "local.mint.open", "talk", __import__("Foundation").NSOperationQueue.mainQueue(),
             lambda _note: presence.fire("wake")))
-        for what, action in (("console", "console_open"), ("sleep", "sleep")):       # the icon's "Open chat…" / "Go to sleep"
+        for what, action in (("console", "console_open"), ("sleep", "sleep"),        # the icon's "Open chat…" / "Go to sleep"
+                             ("stop", "stop_all"), ("answer", "answer"), ("result", "result")):
             observers.append(NSDistributedNotificationCenter.defaultCenter().addObserverForName_object_queue_usingBlock_(
                 "local.mint.open", what, __import__("Foundation").NSOperationQueue.mainQueue(),
                 lambda _note, action=action: presence.fire(action)))
@@ -975,7 +989,7 @@ def main() -> int:
         # First run: the welcome window (name, voice, permissions, shortcuts, a tour).
         # Later runs still ask for Accessibility once if it is missing, like macOS apps do.
         from mint.ui import onboarding
-        if onboarding.needed():
+        if onboarding.due():
             onboarding.resume()
         elif not fastinput.has_accessibility():
             fastinput.request_accessibility()
@@ -999,6 +1013,11 @@ def main() -> int:
         except Exception:
             logging.getLogger("mint").exception("pending opens")
         lite_client.write_mint_pid()
+        try:
+            from mint.app import use_server
+            use_server.start()                  # other AI apps' jobs: a socket, refused until the user turns it on
+        except Exception:
+            logging.getLogger("mint").exception("the socket for other apps")
         # Last: the main thread's heartbeat for Mint.app's watchdog (a hung Mint is restarted, its
         # stack logged) - see ear.py.
         from mint.app import ear

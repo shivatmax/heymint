@@ -25,14 +25,14 @@ to **agents** that run in the background and report back.
 
 | Package | Responsibility | Key modules |
 |---|---|---|
-| `mint.app` | Startup, the Live session, lifecycle | `main` (entry point, flags), `session` (audio in/out, tool calls, wake/sleep, reconnects), `autopilot` (finishing multi-part requests), `control` (stop), `power` (quit, login item), `ear` (hand-over to the low-memory listener), `tasks` (plans that survive restarts: sub-steps, replanning, resuming), `instant` (simple voice commands run locally), `pending_work` (no "done" before the outcome: STARTED results, finish messages, corrections, the line said during a long read), `telegram` (remote control from your own Telegram bot: pairing, live mirror, buttons, voice notes), `updater` (in-place updates from GitHub releases), `report` (Report a problem) |
+| `mint.app` | Startup, the Live session, lifecycle | `main` (entry point, flags), `questions` (every question waiting for the user - screen work, jobs, the guard - in one shape; an answer reaches only that question), `outcomes` (how things ended, in memory: the result card and the menu's "Recent"; writes `menu-work.json` for Mint Lite's menu, only when it changes), `session` (audio in/out, tool calls, wake/sleep, reconnects), `autopilot` (finishing multi-part requests), `control` (stop), `power` (quit, login item), `ear` (hand-over to the low-memory listener), `tasks` (plans that survive restarts: sub-steps, replanning, resuming), `background` (a job's worker: its tools, its turn on the screen, the check before "done"), `job_store` (jobs.json: jobs cut off by a quit are offered again, never restarted), `instant` (simple voice commands run locally), `pending_work` (no "done" before the outcome: STARTED results, finish messages, corrections, the line said during a long read), `use_server` (the socket for jobs from other AI apps), `telegram` (remote control from your own Telegram bot: pairing, live mirror, buttons, voice notes), `updater` (in-place updates from GitHub releases), `report` (Report a problem) |
 | `mint.core` | Shared configuration and services | `config` (keys, models, the system instruction), `prefs` (settings.json), `custom` (custom.json), `jev`, `llm` (Gemini requests for background jobs, with retries across models), `pools` (autorelease pools for Mint's own threads: a thread that calls AppKit wraps each pass in `with pools.pool():`, or its objects are never freed), `logs` (capped append-only logs for child processes), `hotkeys`; `hotkeys` also reports key release and watches single modifier keys (`ModifierHold`), `usage` (tokens per model per day), `recent` (short-term working context: the folder just listed or opened and the last result, handed to the model and the router for follow-ups) |
-| `mint.voice` | Listening and speaking | `engine` (AVAudioEngine with voice processing - only in a conversation: never with the mic off (`mic_off`) or, while waiting for the wake word, while another app plays sound (`media`, from `devices.others_playing`, polled with the call check), since it ducks every other app; rebuilt rarely: resting only stops it, a "setup changed" notice rebuilds only if the devices or format really changed, and nothing automatic rebuilds it while Mint speaks - but a stopped engine is not speaking: it is started again; a start or rebuild mid-reply schedules again what was not yet played, and while audio is queued a one-shot check notices a reply that makes no progress (the first buffer after a start gets 4 s, for a waking Bluetooth speaker), starts the engine again - at most 3 starts in 30 s that did not lead to playback, on any path - and then gives it up (what is still queued is cleared) in the log instead of silently; a call taking the speaker drops what was queued), `wake` + `features` (the "Hey Mint" detector), `voicelock` + `enroll` (speaker verification), `hearing` + `vocab` (words it gets wrong), `voices`, `dictation` (hold a key, talk, clean text pasted at the cursor), `wake_train` (train a custom wake phrase on this Mac) |
+| `mint.voice` | Listening and speaking | `engine` (AVAudioEngine with voice processing - only in a conversation: never with the mic off (`mic_off`) or, while waiting for the wake word, while another app plays sound (`media`, from `devices.others_playing`, polled with the call check), since it ducks every other app; rebuilt rarely: resting only stops it, a "setup changed" notice rebuilds only if the devices or format really changed, and nothing automatic rebuilds it while Mint speaks - but a stopped engine is not speaking: it is started again; a start or rebuild mid-reply schedules again what was not yet played, and while audio is queued a one-shot check notices a reply that makes no progress (the first buffer after a start gets 4 s, for a waking Bluetooth speaker), starts the engine again - at most 3 starts in 30 s that did not lead to playback, on any path - and then gives it up (what is still queued is cleared) in the log instead of silently; a call taking the speaker drops what was queued), `wake` + `features` (the "Hey Mint" detector), `voicelock` + `enroll` (speaker verification), `hearing` + `vocab` (words it gets wrong), `voices`, `dictation` (hold a key, talk, clean text pasted at the cursor), `turns` (whose turn it is: a cut-off reply stays dropped until the server ends that turn, the end of the user's speech without a voice lock, the few seconds of audio kept while reconnecting), `wake_train` (train a custom wake phrase on this Mac) |
 | `mint.knowledge` | What Mint knows | `conversation` (history and rolling summary), `memory` (one fact per block; Jev or Gemini recall; keeps earlier values; daily tidy), `journal` (what happened when: `recall_history`), `timeline` (the opt-in activity timeline), `screen_memory` (the opt-in screen memory, below), `teach` (skills from one demonstration), `skills` (Markdown how-tos by category), `learner` (writes skills from experience) |
-| `mint.tools` | Everything Gemini can call | `registry` (declarations and dispatch), `harness` (files, web, browser, menus, scrolling, AppleScript), `everyday` (calendar, reminders, notes, mail drafts), `clipboard` (clipboard history, pins, Keychain secrets, screenshots), `apps`, `browser_choice`, `workspace`, `work` (long tasks), `video` (watching videos: captions or transcription, keyframes, digest), `automations` (schedules and triggers), `meetings` (meeting recording and notes, with the `MintRecorder` helper), `meetings_mcp` (a read-only stdio MCP server over the Meetings folder for other AI apps: list, get, transcript pages, keyword search; standard library only, started by the AI app, never by Mint; Settings adds it to Claude Code and Codex as `mint-meetings`), `rewrite` (editing selected text), `sheets` (documents to .xlsx), `tidy` (folder clean-up with undo), `mac` (brightness, keep awake, Do Not Disturb, window layouts, music, Night Shift), `screenrec` (screen recordings, with the `MintScreen` helper), `extra` (skills, memory, expressions, marks, moving the orb), `trackers` ("let me know when it's done"), `cards` (answers as island cards), `drawn` (`draw_card`: hand-drawn explainer cards for any subject, one card or a series; validates the model's steps and pieces and splits an overfull card onto the next), `convert` (OCR to clipboard, tables to .xlsx, documents translated and converted), `video_edit` (voice video editing with QA), `agentapps` (drive the ChatGPT and Claude apps), `notifications` (read and act on Notification Center), `undo` (the undo journal), `accounts` (Google through Internet Accounts), `hub` + `mcp_client` (connectors to apps' own data over MCP), `composio` (optional: more apps through Composio with the user's own key) |
-| `mint.screen` | Seeing and acting on the screen | `axkit` (Accessibility), `ground` (finding the control you meant), `ocr` (on-device text recognition), `vision` (screenshots for the model), `pointer` (finding words and marking them), `memory_sources` (screen memory's reads of the front window), `hands` (every click, drag, scroll, key and piece of typing the screen operator does, by the quietest route: Accessibility, then Mint's background pointer, the real pointer last and handed back; borrows the front only for a step, never switches the user's Space), `operator` (the screen operator: it works in one app's window - pictured alone, even behind the user's windows or on another Space - with a plan, ranked elements, verify, close-ups and step batches; a reviewer and per-app rules for steps that can't be undone; a pause is continued, not restarted) |
-| `mint.ui` | Everything drawn | `presence` (menu bar and wiring), `hud` + `orb` (the orb, its face and morphs), `chat`, `settings`, `brain` (skills and memory window), `effects` + `flourishes`, `emotes`, `motion` (60 fps paths and tricks), `marks`, `critters` (agents as creatures), `labels` (pure, no AppKit: tool ids to plain words, fenced outside text removed, counts "9+", "+N more" caps for the notch, bar and agents lists), `sharing` (screen-share visibility), `tutor` (step-by-step guides on screen), `island` (the orb morphing into a recorder, cards, lessons, drop target - Dynamic Island style), `teach_fx` (the pointer ring and click captures while teaching), `sketch` (pure, no AppKit: a drawn card's layout - boxes laid out from their arrows as a flow, cycle, tree or message sequence, arrows routed round other pieces, formulas, formula triangles, numbered steps, groups - its hand-drawn strokes, their timing to the speech, a series' timing, pagination and zoom) + `card_desk` (pure: the screen the user is on, the zoom, where open cards go - centred, side by side or cascaded - at most 3 open, dragging) + `drawn_card` (draws cards with CAShapeLayer strokeEnd animations in non-activating panels, drag to move, a close x on hover; no timer while shown, one call-later per card still to come in a series, everything freed on close), `clipboard_window` (the orb turned into the clipboard card), `onboarding` (the first-run welcome window: profile, voice, permissions, shortcuts, tour) |
-| `mint.agents` | Background agents | `runtime` (the hub and each agent's tool loop), `registry` (agents.json), `providers` (OpenAI: every agent runs on GPT-6 Luna), `codex` (OpenAI Codex runner), `team` (agents asking agents), `orchestrator` (the tools Gemini uses to delegate) |
+| `mint.tools` | Everything Gemini can call | `registry` (declarations and dispatch), `harness` (files, web, browser, menus, scrolling, AppleScript), `webgoal` (multi-step web tasks in one tab), `chrome_script` + `cdp` (the two ways into Chrome), `everyday` (calendar, reminders, notes, mail drafts), `clipboard` (clipboard history, pins, Keychain secrets, screenshots), `apps`, `browser_choice`, `workspace`, `work` (long tasks), `video` (watching videos: captions or transcription, keyframes, digest), `automations` (schedules and triggers), `meetings` (meeting recording and notes, with the `MintRecorder` helper), `meetings_mcp` (a read-only stdio MCP server over the Meetings folder for other AI apps: list, get, transcript pages, keyword search; standard library only, started by the AI app, never by Mint; Settings adds it to Claude Code and Codex as `mint-meetings`), `use_mcp` (the stdio MCP server through which another AI app hands the running Mint a screen job; standard library only, see *Jobs from other AI apps*), `rewrite` (editing selected text), `sheets` (documents to .xlsx), `tidy` (folder clean-up with undo), `mac` (brightness, keep awake, Do Not Disturb, window layouts, music, Night Shift), `screenrec` (screen recordings, with the `MintScreen` helper), `extra` (skills, memory, expressions, marks, moving the orb), `trackers` ("let me know when it's done"), `cards` (answers as island cards), `drawn` (`draw_card`: hand-drawn explainer cards for any subject, one card or a series; validates the model's steps and pieces and splits an overfull card onto the next), `convert` (OCR to clipboard, tables to .xlsx, documents translated and converted), `video_edit` (voice video editing with QA), `agentapps` (drive the ChatGPT and Claude apps), `notifications` (read and act on Notification Center), `undo` (the undo journal), `accounts` (Google through Internet Accounts), `hub` + `mcp_client` (connectors to apps' own data over MCP), `composio` (optional: more apps through Composio with the user's own key) |
+| `mint.screen` | Seeing and acting on the screen | `browser_page` (the operator's view of a browser: address, loading, `goto` in a tab of its own, page text, and which addresses need a yes), `axkit` (Accessibility), `ground` (finding the control you meant), `ocr` (on-device text recognition), `vision` (screenshots for the model), `pointer` (finding words and marking them), `memory_sources` (screen memory's reads of the front window), `hands` (every click, drag, scroll, key and piece of typing the screen operator does, by the quietest route: Accessibility, then Mint's background pointer, the real pointer last and handed back; borrows the front only for a step, never switches the user's Space), `stale` (right before acting: is the target still what the model saw - the control re-read, and a small patch of the screen compared), `operator` (the screen operator: it works in one app's window - pictured alone, even behind the user's windows or on another Space - with a plan, ranked elements, verify, close-ups and step batches; a reviewer and per-app rules for steps that can't be undone; a pause is continued, not restarted; one run at a time with a line of up to six, changes read before the next step, and a background job's run reports to its job), `repeat` (off by default: keeps a checked run's steps by control name and replays them as a stand-in brain inside the operator's loop, so the same rules apply; strict request matching, hands over to the model at the first doubt), `outside` (what differs for another AI app's job) |
+| `mint.ui` | Everything drawn | `presence` (menu bar and wiring), `hud` + `orb` (the orb, its face and morphs), `chat`, `settings`, `brain` (skills and memory window), `effects` + `flourishes`, `emotes`, `motion` (60 fps paths and tricks), `marks`, `critters` (agents as creatures), `labels` (pure, no AppKit: tool ids to plain words, fenced outside text removed, counts "9+", "+N more" caps for the notch, bar and agents lists), `sharing` (screen-share visibility), `tutor` (step-by-step guides on screen), `island` (the orb morphing into a recorder, cards, lessons, drop target - Dynamic Island style), `teach_fx` (the pointer ring and click captures while teaching), `sketch` (pure, no AppKit: a drawn card's layout - boxes laid out from their arrows as a flow, cycle, tree or message sequence, arrows routed round other pieces, formulas, formula triangles, numbered steps, groups - its hand-drawn strokes, their timing to the speech, a series' timing, pagination and zoom) + `card_desk` (pure: the screen the user is on, the zoom, where open cards go - centred, side by side or cascaded - at most 3 open, dragging) + `drawn_card` (draws cards with CAShapeLayer strokeEnd animations in non-activating panels, drag to move, a close x on hover; no timer while shown, one call-later per card still to come in a series, everything freed on close), `clipboard_window` (the orb turned into the clipboard card), `onboarding` (the first-run welcome window: profile, voice, permissions, shortcuts, tour; its last page lists what is still off), `answer_window` (answering a question by typing: the only key window of the set) |
+| `mint.agents` | Background agents | `runtime` (the hub and each agent's tool loop), `screen_model` (the user's own model for screen work: which can see, which run on this Mac, one call through `providers`, errors in plain words), `registry` (agents.json), `providers` (OpenAI: every agent runs on GPT-6 Luna), `codex` (OpenAI Codex runner), `team` (agents asking agents), `orchestrator` (the tools Gemini uses to delegate) |
 
 `launcher/` holds Mint.app's Swift launcher and **Mint Ear**, which keeps the wake word
 running in about 70 MB while the Python process is unloaded (Mint exits with code 75 to unload, or 77 when the pointer was on the notch just before: the Ear then starts it again at once; an older Ear treats 77 as an unexpected stop and restarts Mint, which is harmless, and both ship together in the app), and the **screen-control engine**
@@ -225,12 +225,30 @@ requests, no timer.
    they go (`mint.app.tasks`), so "where were we?" works after a restart, and the journal
    (`mint.knowledge.journal`) answers questions about any of it by date.
 
+**The fixed prompt.** `config.SYSTEM_INSTRUCTION` says when to answer, look up, ask or read the front window, and
+which messages are Mint's own. Most tools are hidden behind `find_tools`; `diet.prompt_line` names the everyday ones
+(timers, reminders, calendar, files, selection, Mac switches, `browser`, `web_goal`) so they are one step. The budgets
+in `tests/test_prompt_budget.py` (heaviest user, with and without the screen operator) and `tests/test_tool_diet.py`
+keep it small.
+
 **Follow-ups.** `mint.core.recent` keeps what was just listed, found or opened (15 minutes, in memory). The router
 (`mint.tools.router`) decides tool groups from the words alone (`decide_locally`, milliseconds, no network) when one
-group is clearly ahead on its own words; otherwise a model decides (at most `MODEL_WAIT`, words as the fallback). The
+group is clearly ahead on its own words (groups that share everyday words, such as videos and PDFs, also need one
+word of their own kind, and a web request - Gmail, "this site", a form, flights - always gets the web group, with
+`browser` and `web_goal` listed first); otherwise a model decides (at most `MODEL_WAIT`, words as the fallback). The
 context only adds: a follow-up (short, and it refers to the last result or names something in the listing) also gets
 the files group, or the previous groups when its words name none; no group the request needs is ever dropped.
 The snapshot (which tells the model to answer a local recommendation from the listing, not the web) is appended to the first tool result's context and to `find_tools`' answer only for a follow-up or when the files group was chosen.
+
+**Claims and results.** After a turn, "I've sent it" or "Added to your calendar" is checked against a successful
+call for this request (`pending_work.unbacked`, ledger in `autopilot`); with none, the model is told once to do it
+or take it back. A call belongs to the utterance (`live.turn`), so late pieces of its transcript change nothing. When
+the request only asked to look, a successful lookup backs how things are ("your standup is scheduled for 10"), never
+a deed ("I've scheduled it"). A report counts when its sender flags it as success (`pending_work.Report`), or, from
+a sender with no flag, unless it says it failed (`runtime.succeeded`). A "thanks" mid-turn starts no new utterance; a yes to Mint's own question does.
+Questions about earlier work, offers, quotes and Mint's own notes are not checked. When every call
+of a batch is a lookup (`Mint._TOGETHER`), they run side by side. A new session replays only whole history entries
+(web text keeps its frame) and leaves out weather, scores, prices and times older than ten minutes.
 
 **Running by itself.** `mint.tools.automations` checks its schedules and watchers every 15
 seconds and hands what is due to the session through the agents' hub, as a message Mint acts on.
@@ -245,6 +263,54 @@ When the Python process has unloaded, it has already written the next due time t
 
 A Flash model then writes the digest from the transcript, the sheet and the measured pace and
 colours. Everything is cached per video.
+
+## Web pages
+
+Everything a page says (title, labels, text, address) reaches a model framed as outside text
+(`core.untrusted`): the `browser`, `web_goal`, `switch_to`, `list_open` and `open_url` results, a
+background job's running note, and the screen operator's element list in a browser. The tool's own
+first words ("Clicked", "FAILED") stay outside the frame.
+
+`webgoal.SNAPSHOT_JS` sees open shadow roots and same-origin frames (not cross-origin ones);
+`chrome_script.INPUT_JS` sends events into them. `web_goal` uses its own tab, or the user's current
+one when their words mean this page. When it stops for approval or a missing value the tab is kept
+(`HELD_FOR`, 600 s) and `resume` continues there if the page is still the same; the guard asks again.
+
+In a browser the screen operator also has `goto` (a new tab of its own, without activating the app)
+and `page_text`. `browser_page.url_risk` pauses an address that could carry data to a host the task
+did not name. A page that is still loading is not taken as settled (`LOAD_CAP`, 6 s).
+
+Two approval words are dropped when Accessibility shows they cannot commit anything
+(`operator._enter_field`, `_opens_draft`, `browser_page.focused_field`): "send" and the typed words
+for a plain Return in a search box or the address bar (only the first action of a batch; `act` looks
+again before typing), and "reply" for a button or the Mail menu command that only opens a draft. The
+table of cases is in `tests/test_browser_jobs.py`.
+
+## Who looks at the screen
+
+`operator._brains()` orders the models that decide screen steps. With prefs `screen_model` empty (the default): the
+thinking plan if it is one, then Gemini computer use, then Gemini Live. With a model picked, `OwnModelBrain` goes first
+and **alone** unless `screen_model_fallback` names that same model. It calls `providers._call` for exactly that
+provider and model, never `providers.chat` and its backup chain. The promise this keeps: with a local screen model and
+no permission, no screen picture leaves the Mac for screen work. It rests on four things, each tested in
+`tests/test_screen_model.py`: the brain list has nothing else in it (and `_loop` takes no fallback from a brain with
+`keeps_pictures`); a run paused with another brain is handed to the user's model; a provider that no longer exists is
+an error, not guessed as OpenAI; and the shared HTTP client never proxies localhost. A new code path that sends a
+picture of the screen somewhere during a run has to respect `screen_model`.
+
+## What a screen step sees
+
+Each turn the model gets one picture and a list of controls. The list (`operator.elements_text`) gives a control's name,
+what it holds (cut to 40 characters, 900 for the whole list) and its state; a password field's content is dropped where
+it is read (`ground.inventory`). Controls scrolled out of view are named on one line, and `reveal` reaches them. When
+the pictured windows cover less than 60% of the display, only the area around them is captured (`operator._crop`):
+nothing else is drawn in that picture, and `Shot.origin`/`scale` map pixels back to screen points. The stuck check names
+a step by what it acts on, not by its list number, which changes on every look. The log has one `times:` line per step
+(look, read, think, act, settle).
+
+Gemini computer use gets the list on every turn (positions 0-999, like its clicks). It has no system prompt or custom
+functions: Google's documentation shows them only for the browser and mobile environments. An action Mint's hands don't
+have (holding a button or key, middle click) is answered with what to do instead.
 
 ## What a resting Mint costs
 
@@ -363,6 +429,20 @@ timer (`start()` only registers a settings listener; a stored database gets one 
 Its design follows ideas from studying screenpipe's public design notes (event-triggered capture, Accessibility
 before OCR, a pixel-hash OCR gate, power profiles, FTS5 with external content); no code, prompt or text of theirs.
 
+## Jobs from other AI apps
+
+`mint.tools.use_mcp` (run by the AI app, one per open session) talks to `mint.app.use_server` in the running Mint
+over `~/Library/Application Support/Mint/use.sock` (0600, peer user checked with `getpeereid`, one JSON line each
+way, 64 KB at most). One connection is held for the session: when it closes, that app's jobs are stopped. No
+polling: `follow` waits on a condition, and Mint's side is one thread asleep in `accept()`.
+
+A job is `operator.start_for(goal, on_end, source)`, so it uses the operator's queue and safety. `Run.source`
+marks it as another program's words: the model is told they are not the user's (`screen/outside.py`); no operator
+memory goes in or comes out; a question is parked in `use_server`, not with the user's own paused runs, so a
+spoken or typed "yes" to Mint can't reach it and only the card does (`operator.asking()` / `click_answer()`); and
+its words are kept out of what Mint's voice model reads (`operator.status()`, the queue's lines). The switch is
+`agents_use_mint`, checked on every request.
+
 ## Safety by construction
 
 - Password fields are never typed into, and secrets are refused by the file, memory and skill
@@ -371,6 +451,34 @@ before OCR, a pixel-hash OCR gate, power profiles, FTS5 with external content); 
   never sent twice within two minutes.
 - AppleScript cannot run shell commands; the shell tool is off unless `MINT_ALLOW_SHELL=1`.
 - "Stop" (`mint.app.control`) cancels queued clicks and keys immediately.
+
+## Which job the user means
+
+The voice model often picks the wrong tool for a follow-up (a second `background_task` for "make it five instead", three
+times out of four - `bench/routing_eval.py`), so code decides where it lands. `background._meant_for_a_running_one`
+turns a new job into a change of the running one when the user's own words say it is a change and the job is mostly the
+same one; `operator._background_instead` passes a change, status or stop to the background job when no screen work is
+meant. A job of its own ("also…", "while you do that…") always starts one, and so does the same request for another name
+("also do that for Globex"): a job is never overwritten on a guess. With two alike, the one the user's words name is
+changed; if neither, the tool answers "WHICH job". `background_task("stop task-3")` stops that job.
+
+## Turns, drops and the microphone
+
+- **A cut-off reply** (talk keys, Stop, a typed "stop", talking over Mint): the server goes on sending it, so its audio
+  and transcript are dropped (`turns.ReplyCut`) until `turn_complete`, `interrupted` or a new connection; a gap in the
+  stream or a new request ends it too, so the next reply is always heard.
+- **Notes to the model** (job reports, timers) are realtime input, which cancels a pending tool call and talks over a
+  speaking user: they wait for both (`runtime.held_back`; speech for 30 s at most) and keep their order.
+- **The microphone loop** runs once for the whole run, not once per connection. While reconnecting the wake word still
+  works and awake speech is kept (`turns.Backlog`, 8 s, nothing over 10 s old is sent). Stop and sleep drop it; Stop
+  also drops requests typed while there was no connection.
+- **Held words** (hold to talk) are kept until answered: sent when the connection is back, once more if it drops before
+  anything comes back, and given up after 30 s with a line saying so. Older typed requests go first; one typed
+  after them replaces them. A tap that heard nothing plays an answer that had not started yet, with what arrived of it
+  under the keys.
+- **End of speech** comes from the voice lock's gate; without one, from `turns.Endpoint` (loudness over the room's
+  noise, then 0.7 s of quiet), and only counts once words were transcribed. It starts the same stall watch and resend.
+  Both watches are dropped when silence is the right answer (not for Mint, half a sentence, only a "hmm", Stop).
 
 ## Data on your Mac
 

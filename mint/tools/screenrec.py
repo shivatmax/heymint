@@ -36,6 +36,7 @@ import threading
 import time
 from pathlib import Path
 
+from mint.app.pending_work import report
 from mint.core import config, nudge
 
 log = logging.getLogger("mint.tools.screenrec")
@@ -373,11 +374,11 @@ def _reader(rec: dict, started: threading.Event) -> None:
     if done.get("seconds"):
         why = (f"it reached the {_duration(MAX_RECORDING)} limit" if rec.get("why") == "time limit"
                else rec.get("error") or rec.get("why") or f"the recorder exited ({proc.returncode})")
-        _notify(f"(Screen recording stopped by itself: {why}. Saved {_duration(done['seconds'])} to "
-                f"{done['file']}. Tell the user briefly.)")
+        _notify(report(f"(Screen recording stopped by itself: {why}. Saved {_duration(done['seconds'])} to "
+                       f"{done['file']}. Tell the user briefly.)", True))
     else:
-        _notify(f"(The screen recording ended without a video: {rec.get('error') or 'nothing was captured'}. "
-                "Tell the user briefly.)")
+        _notify(report(f"(The screen recording ended without a video: {rec.get('error') or 'nothing was captured'}. "
+                       "Tell the user briefly.)", False))
 
 
 def _finish(rec: dict) -> dict:

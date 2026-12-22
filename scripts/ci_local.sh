@@ -59,7 +59,7 @@ for version in $PYTHONS; do
   log=".ci/pytest-$version.log"
   # As on the runner: UTC, no integration checks switched on from this shell, and an empty home folder - like a
   # fresh runner, and so neither a running Hey Mint nor your own files can change the result (or be changed).
-  # (the tests' real-file guard then watches this home, as on the runner; `make test` guards your real folders)
+  # (the tests make one of their own inside the run as well, and their real-file guard watches both)
   home="$(mktemp -d /tmp/mint-ci-home.XXXXXX)" && home="$(cd "$home" && pwd -P)" || home=""   # /tmp is a link
   if [[ "$home" != /private/tmp/mint-ci-home.* || ! -d "$home" ]]; then     # never a home (or rm -rf) elsewhere
     fail "could not make a temporary home folder"; continue

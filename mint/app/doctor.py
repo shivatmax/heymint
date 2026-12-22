@@ -14,11 +14,15 @@ never stops the rest. run() returns 1 when any line is ✗, else 0.
 
 from __future__ import annotations
 
+import contextlib
+import json
 import os
 import platform
 import plistlib
+import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -345,6 +349,15 @@ def check_downloads():
                                      "the video add-on - delete it in Mint's extras folder and download a video again")
 
 
+def check_use():
+    from mint.core import prefs
+    if prefs.get("agents_use_mint") is not True:
+        return OK, "off (optional: Settings ▸ AI models & agents ▸ Let other AI apps use Mint)", ""
+    if not prefs.get("operator_enabled"):
+        return WARN, "on, but \"Use apps by itself\" is off", "turn it on in Settings ▸ General"
+    return OK, "on: connected AI apps can hand Mint screen jobs", ""
+
+
 # --- remote control ---------------------------------------------------------------------------------------
 
 def check_connectors():
@@ -414,6 +427,7 @@ CHECKS = (
     ("Status line", check_statusline),
     ("Codex", check_codex),
     ("Agents ask Mint", check_mcp),
+    ("Apps use Mint", check_use),
     ("Video downloads", check_downloads),
     ("Connectors", check_connectors),
     ("Telegram", check_telegram),
@@ -427,8 +441,54 @@ def line(mark: str, title: str, words: str, hint: str = "") -> str:
     return f"{mark} {title:<17} {words}" + (f"  → {hint}" if hint and mark != OK else "")
 
 
-def run(verbose: bool = False) -> int:
-    """Print the checklist; 1 when anything is ✗, else 0."""
+def _private(title: str, words: str, mark: str = OK) -> str:
+    """A line fit to hand to another program: no key (not even its last four), no home folder or account name, no
+    names of the user's connected accounts, no error text."""
+    if title == "Connectors":
+        words = "connect it again in Settings ▸ Connectors" if words.startswith("say 'connect") else \
+            re.sub(r"^(connected|sign-in expired): .*", r"\1", words, flags=re.S)
+    if title == "Gemini key" and mark == BAD and ";" in words:
+        words = words.split(";")[0] + "; not accepted by Google"      # (its own words can hold the whole key)
+    if words.startswith("couldn't check"):
+        words = "couldn't check"
+    words = re.sub(r"(••••)[\w-]*", r"\1", words)
+    from mint.core import gemini_keys
+    for _, key in gemini_keys.keys():
+        words = words.replace(key, "(key)")
+    words = re.sub(r"AIza[\w-]{20,}", "(key)", words)
+    words = re.sub(re.escape(str(HOME)) + r"(?![^/\s'\"),;:])", "~", words)
+    for homes in {str(HOME.parent), "/Users"} - {"/"}:      # another account's folder, wherever homes are kept
+        words = re.sub(re.escape(homes) + r"/[^/\s]+", "~", words)
+    return re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "(address)", words)
+
+
+def _json(verbose: bool) -> int:
+    checks = []
+    for title, check in CHECKS:
+        try:
+            with contextlib.redirect_stdout(sys.stderr):        # (a warning a check prints is not part of the JSON)
+                mark, words, hint = check()
+        except Exception as error:
+            mark, words, hint = WARN, f"couldn't check ({type(error).__name__})", ""
+        checks.append({"name": title, "status": {OK: "ok", WARN: "warn", BAD: "bad"}[mark],
+                       "detail": _private(title, words, mark),
+                       "hint": _private(title, hint) if mark != OK else ""})
+    try:
+        from mint.app import updater
+        version = updater.current_version()
+    except Exception:
+        version = "?"
+    bad = sum(c["status"] == "bad" for c in checks)
+    print(json.dumps({"version": version, "ok": not bad, "problems": bad,
+                      "warnings": sum(c["status"] == "warn" for c in checks), "checks": checks},
+                     ensure_ascii=False, indent=2), flush=True)
+    return 1 if bad else 0
+
+
+def run(verbose: bool = False, as_json: bool = False) -> int:
+    """Print the checklist (`as_json`: the same as JSON); 1 when anything is ✗, else 0."""
+    if as_json:
+        return _json(verbose)
     try:
         from mint.app import updater
         version = updater.current_version()

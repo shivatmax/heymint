@@ -712,6 +712,8 @@ def test_bringing_an_app_forward_says_so_on_the_notch(world):
 def test_escape_stops_the_run_while_its_app_is_in_front(monkeypatch):
     stopped = []
     monkeypatch.setattr(op, "stop", lambda: stopped.append(1) or "Stopping.")
+    monkeypatch.setattr(op, "_own_escape_at", [-1e9])           # (another test's Escape, a moment ago)
+    monkeypatch.setattr(op, "_escape_at", [-1e9])
     r = op.Run("x")
     r.target_pid = 200
     monkeypatch.setattr(op, "_run", r)

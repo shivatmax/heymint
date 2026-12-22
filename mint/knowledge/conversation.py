@@ -96,7 +96,8 @@ def forgotten_files() -> list[Path]:
     """Files besides history.jsonl that hold what was said or done (cleared by "Forget conversation history")."""
     logs = Path.home() / "Library" / "Logs" / "Mint"
     return [HISTORY.parent / "agents-experience.jsonl", HISTORY.parent / "web-runs.jsonl", logs / "tools.log",
-            logs / "tools.log.1"]
+            logs / "tools.log.1",
+            Path.home() / "Library" / "Application Support" / "Mint" / "operator-what-worked.json"]    # (its requests)
 
 
 def forgotten_folders() -> list[Path]:
@@ -398,6 +399,17 @@ class Memory:
             learner.forget()                   # turns it holds for its next skill review
         except Exception:
             log.debug("forget: learner", exc_info=True)
+        try:
+            from mint.screen import repeat
+            repeat.forget_all()                # screen requests kept to be repeated
+        except Exception:
+            log.warning("forget: kept screen steps", exc_info=True)
+        try:
+            from mint.app import outcomes
+            outcomes.clear()                   # "Recent", also in the menu bar's file
+            outcomes.publish()
+        except Exception:
+            log.warning("forget: recent work", exc_info=True)
         for path in (HISTORY, _state_path(), *forgotten_files()):
             try:
                 path.unlink()

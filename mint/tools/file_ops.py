@@ -1394,8 +1394,10 @@ def _tool_entry(args: dict) -> str:
     if result is None:
         def later(res: dict) -> None:
             try:
+                from mint.app.pending_work import report
                 from mint.tools.work import _notify_mint
-                _notify_mint(f"(Mint's file action, not the user.) {result_text(res)} Tell the user briefly.")
+                _notify_mint(report(f"(Mint's file action, not the user.) {result_text(res)} Tell the user briefly.",
+                                    bool(res.get("ok"))))
             except Exception:
                 pass
         threading.Thread(target=lambda: later(job.wait() or {}), daemon=True, name="file-job-later").start()

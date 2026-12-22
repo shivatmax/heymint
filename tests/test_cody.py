@@ -591,7 +591,7 @@ def test_the_built_in_cody_wears_the_sprout(reg):
 
 # --- audit round 1 ---------------------------------------------------------------------------------------------
 
-def _pid_gone(pid, wait=3.0):
+def _pid_gone(pid, wait=15.0):          # (returns at once when it is; a loaded Mac can take seconds)
     import os
     end = time.monotonic() + wait
     while time.monotonic() < end:

@@ -1399,8 +1399,9 @@ def edit_video(args: dict) -> str:
             _jobs.pop(key, None)
             late = state.get("late")
         if late:
-            _notify("(Mint's video editor, not the user.) The video edit finished:\n" + state["result"]
-                    + "\nTell the user in a sentence or two.")
+            from mint.app.pending_work import report
+            _notify(report("(Mint's video editor, not the user.) The video edit finished:\n" + state["result"]
+                           + "\nTell the user in a sentence or two.", state["result"]))
 
     thread = threading.Thread(target=run, daemon=True, name="edit-video")
     with _lock:

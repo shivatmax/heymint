@@ -130,7 +130,7 @@ def _by_gemini(request: str) -> list[str] | None:
 
 
 _CHAT = set("how what who why when where which are was were hey hi hello mint thank thanks okay ok yes no good "
-            "great nice cool sorry please tell".split())     # words of chat, not of a job
+            "great nice cool sorry please tell mac".split())  # words of chat, not of a job
 
 
 LIVE_FAMILY = "meeting notes, minutes, action items and past meetings"
@@ -148,6 +148,41 @@ def _live_suggestion() -> bool:
         return False
 
 
+# Groups that share everyday words with other jobs need one word of their own kind before the words pick them
+# (22 Dec: "summarise this page" and "why is my Mac slow" chose the video instructions, "convert 50 dollars" PDFs,
+# "what does this error mean" screen recording).
+_NEEDS = {
+    "videos": r"video|clip|movie|youtube|mp4|mov\b|gif|reels?\b|caption|subtitle|vimeo|instagram|tiktok|m3u8|trim|"
+              r"footage|recording|watch|film",
+    "documents and PDFs": r"pdf|doc|file|image|photo|picture|ocr|scan|txt|png|jpe?g|epub|markdown|html|zip|sheet|excel|"
+                          r"csv|background|resize|mp3|mp4|wav|audio|table|translat|location|metadata",
+    "screen recording": r"record|screen|capture|video",
+    "odds and ends": r"window|slack|workspace|channel|account|chat|conversation|session|quit|update|version|mouse|"
+                     r"pointer|wait|localhost|preview|front",
+}
+# The web: a page, a site or a web app, whatever else the words suggest. Gmail in the browser is not the Mail app.
+_WEB_ASK = re.compile(r"\b(gmail|web ?site|web ?page|(?:this|the) (?:web )?site|online form|(?:this|the) (?:\w+ )?form|"
+                      r"flights?|return policy|shopping cart)\b|\bon [\w-]+\.(?:com|in|org|io|net)\b", re.I)
+_DAY_WORDS = re.compile(r"\b(remind\w*|calendar|event|meeting|notes?|timer|alarm)\b", re.I)
+
+
+def web_ask(request: str) -> bool:
+    return bool(_WEB_ASK.search(str(request or "")))
+
+
+def _web_first(groups: list[str], request: str) -> list[str]:
+    """For a web request the browser tools lead, and Gmail is not offered the Mail app's tools."""
+    if not web_ask(request):
+        return groups
+    web = _family_of_label("web, browser and websites")
+    out = [web] + [g for g in groups if g != web]
+    text = str(request).lower()
+    if "gmail" in text and "mail app" not in text:
+        out = [g for g in out if _families()[g].get("label") != "email triage"
+               and (_DAY_WORDS.search(text) or "compose_email" not in _families()[g]["tools"])]
+    return out[:MAX_GROUPS]
+
+
 def _rank(request: str) -> list[tuple[str, float, float]]:
     """(group, score, share of the score that comes from the group's own words), best first. Idf-weighted: a word
     only one group has counts more than one every group has."""
@@ -162,7 +197,11 @@ def _rank(request: str) -> list[tuple[str, float, float]]:
                         set(tool_diet._words(tool_diet.guide(family))))
     total = len(docs)
     ranked = []
+    text = str(request).lower()
     for family, (strong, weak) in docs.items():
+        need = _NEEDS.get(_families()[family].get("label"))
+        if need and not re.search(rf"\b(?:{need})", text):
+            continue
         score = own = 0.0
         for word in wanted:
             have = sum(1 for s, w in docs.values() if word in s or word in w)
@@ -183,9 +222,9 @@ def by_words(request: str, limit: int = MAX_GROUPS) -> list[str]:
         return [LIVE_FAMILY]                       # "OK, do it" right after an in-call suggestion (meeting_live.py)
     ranked = _rank(request)
     if not ranked:
-        return []
+        return _web_first([], request)
     floor = max(ranked[0][1] * 0.5, 1.2)              # a lone common word ("open", "my") is no match
-    return [f for f, score, _ in ranked if score >= floor][:limit]
+    return _web_first([f for f, score, _ in ranked if score >= floor], request)[:limit]
 
 
 CLEAR_OWN = 2.0            # the best group's own words must weigh this much...
@@ -236,7 +275,7 @@ def decide_locally(request: str) -> Route | None:
     The recent context is added on top (files, for a follow-up); nothing the words chose is removed."""
     started = time.monotonic()
     words = by_words(request)
-    if words and clear_winner(request):
+    if words and (clear_winner(request) or web_ask(request)):
         groups, source = _with_context(words, request)
         return Route(groups, source or "words", time.monotonic() - started)
     if not words:
@@ -278,7 +317,7 @@ def route(request: str, timeout: float = TIMEOUT) -> Route:
                 log.exception("router %s failed", how)
         if groups is None:
             groups = by_words(request)
-        groups, added = _with_context(groups, request)
+        groups, added = _with_context(_web_first(groups, request), request)
         found = Route(groups, added if added and source == "words" else source, time.monotonic() - started)
     else:
         found.took = time.monotonic() - started

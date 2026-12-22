@@ -148,6 +148,8 @@ def resolve(tool: str, args: dict) -> dict:
 def ran(tool: str, args: dict, said: str) -> None:
     _done.append((time.monotonic(), tool, dict(args), said))
     del _done[:-10]
+    from mint.app import autopilot
+    autopilot.acted(tool)                # "Paused." right after is true
 
 
 def model_ran(tool: str) -> None:

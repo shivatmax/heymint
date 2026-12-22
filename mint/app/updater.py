@@ -866,7 +866,12 @@ def _others_busy() -> str:
         from mint.tools import work as work_tools
         return work_tools
 
-    for load, call, reason in ((meetings, "busy", "recording a meeting"), (dictation, "capturing", "dictating"),
+    def operator():
+        from mint.screen import operator
+        return operator
+
+    for load, call, reason in ((operator, "busy", "doing something on the screen"),
+                               (meetings, "busy", "recording a meeting"), (dictation, "capturing", "dictating"),
                                (screenrec, "busy", "recording the screen"), (teach, "recording", "learning a task"),
                                (work_tools, "busy", "watching the screen")):
         if ask(load, call):
@@ -1001,8 +1006,9 @@ def _busy() -> bool:
     """Recording a meeting or the screen, or tracking something: not the moment to restart."""
     try:
         from mint.knowledge import teach
+        from mint.screen import operator
         from mint.tools import meetings, screenrec, trackers
-        return meetings.busy() or meetings.remote_busy() or screenrec.busy() or teach.recording() or trackers.busy()
+        return operator.busy() or meetings.busy() or meetings.remote_busy() or screenrec.busy() or teach.recording() or trackers.busy()
     except Exception:
         return False
 

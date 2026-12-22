@@ -162,3 +162,39 @@ def test_first_tool_result_does_not_repeat_what_find_tools_gave(monkeypatch):
     assert "- calendar_events:" in tool_diet.find_for_request("check calendar events", request=request)
     assert tool_diet.kit_given(request)
     assert "Picked for this request" not in extra_tools._context_pack(request, False)
+
+
+@pytest.mark.parametrize("request_text", ["summarise this page", "summarize this page", "why is my Mac so slow",
+                                          "convert 50 dollars to rupees", "what does this error mean"])
+def test_words_do_not_pick_how_to_for_the_wrong_job(request_text):
+    """22 Dec audit: these chose video, document or recording instructions on their own."""
+    picked = router.by_words(request_text)
+    for label in ("videos", "documents and PDFs", "screen recording", "odds and ends"):
+        assert not any(tool_diet.FAMILIES[g].get("label") == label for g in picked), (request_text, label)
+
+
+@pytest.mark.parametrize("request_text,label", [("trim the video to ten seconds", "videos"),
+                                                ("summarise this youtube video", "videos"),
+                                                ("split the first page of the pdf", "documents and PDFs")])
+def test_the_real_jobs_still_get_theirs(request_text, label):
+    assert router.route(request_text).groups[0] == _family(label)
+
+
+WEB_ASKS = ["reply to the last mail in Gmail", "find the return policy on this site", "fill this form for me",
+            "search flights from Delhi to Pune on Friday"]
+
+
+@pytest.mark.parametrize("request_text", WEB_ASKS)
+def test_web_requests_are_offered_the_web_tools(request_text, monkeypatch):
+    web = _family("web, browser and websites")
+    groups = router.route(request_text).groups
+    assert groups[0] == web
+    assert _family("reminders, calendar, notes, email, timers") not in groups or "gmail" not in request_text.lower()
+    pack = tool_diet.pack(groups, request_text)
+    assert "\n- browser:" in pack and "\n- web_goal:" in pack, request_text
+    assert len(pack) <= tool_diet.PACK_BUDGET + 400
+    # ...and when a model picks the groups, the web is still among them
+    monkeypatch.setattr(router, "mode", lambda: "gemini")
+    monkeypatch.setattr(router, "_by_gemini", lambda request: [_family("reminders, calendar, notes, email, timers")])
+    router.reset()
+    assert router.route(request_text).groups[0] == web

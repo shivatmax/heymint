@@ -57,7 +57,10 @@ def stopped() -> bool:
 
 
 DEFAULT_WORDS = ["stop", "stop it", "stop everything", "cancel", "cancel that", "abort",
-                 "enough", "hold on", "never mind", "nevermind", "shut up"]
+                 "enough", "hold on", "never mind", "nevermind", "shut up",
+                 "ruko", "ruk jao", "bas karo", "rehne do", "रुको", "रुक जाओ", "बस करो", "रहने दो"]
+# Hindi: only as the whole utterance ("isko rehne do yahan" is a request). Not "band karo" - close or turn off.
+_ALONE = {"ruko", "ruk jao", "bas karo", "rehne do", "रुको", "रुक जाओ", "बस करो", "रहने दो"}
 _NEGATIONS = {"don't", "dont", "do", "not", "never", "no", "won't", "can't"}
 # "stop recording", "stop the screen recording", "stop the music": a request about one thing, for the
 # model - not the stop switch (which would leave that very recording running).
@@ -76,7 +79,7 @@ def _about_something(words: list[str], after: int) -> bool:
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"[a-z']+", text.lower())
+    return re.findall(r"[a-z']+|[\u0900-\u0963]+", text.lower())      # (Devanagari without the full stop)
 
 
 def is_stop(text: str, phrases: list[str] | None = None) -> bool:
@@ -93,6 +96,10 @@ def is_stop(text: str, phrases: list[str] | None = None) -> bool:
         target = _words(phrase)
         n = len(target)
         if not n:
+            continue
+        if " ".join(target) in _ALONE:
+            if words == target:
+                return True
             continue
         for i in range(len(words) - n + 1):
             if words[i:i + n] != target:

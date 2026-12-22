@@ -31,8 +31,8 @@ show sidebar): menu. Off screen: scroll_to. "Where my mouse is": pointer. drag m
 Every app is reachable (Mint unlocks Electron apps): never say an app is blocked or ask the user to click for you. \
 type_text finds an app's main message box itself (`field` for another box). open_app picks the closest installed \
 app (speech mishears names: "Xcode" for ZCode). Installed apps before websites: open_app for ChatGPT, Slack, \
-Notion...; the website only when they say website, Chrome or browser. The desktop tool suits multi-step goals in \
-native Mac apps; in Electron apps use ui_act. Reuse what is open (list_open); never open a second copy. Never quit \
+Notion...; the website only when they say website, Chrome or browser. The desktop tool, if you have it, suits \
+multi-step goals in native Mac apps; in Electron apps use ui_act. Reuse what is open (list_open); never open a second copy. Never quit \
 or close an app, window or tab to recover from a problem."""
 
 WEB = """The web:
