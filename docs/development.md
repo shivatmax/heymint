@@ -153,6 +153,9 @@ Keychain dialogs under `make ci`'s empty home. A test that starts a thread waits
 CI runs the lint and both test passes on macOS with Python 3.11-3.13 for every pull request and every
 push to `main`, plus a quick Linux job that checks licence headers and local-only files. On CI a failed test is retried up to twice (shared runners are slow); each retry shows as a
 "flaky test" warning on the run. Fix those tests: locally `make test` never retries.
+GitHub is often short of Macs: a job that waits about 15 minutes for one is cancelled ("not acquired by Runner") and the
+run turns red without a test having run. `.github/workflows/ci-retry.yml` starts those jobs again, up to five times
+(`scripts/ci_retry_runners.py`). It leaves a run alone when a job really ran and failed, so red then means a real failure.
 Keep tests fast: wait on an event or poll instead of sleeping a fixed time, shrink a timeout with `monkeypatch` instead of waiting it out, and stop test servers with `serve_forever(0.02)` (its default poll makes `shutdown()` take 0.5 s). `pytest -m serial` imports only the serial files (`SERIAL_FILES` in `tests/conftest.py`). The checks
 are scripts in `tests/checks/` that print PASS/FAIL lines; `tests/test_checks.py` runs them
 under pytest. Add a check next to the code you changed when you can.

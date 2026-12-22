@@ -105,7 +105,10 @@ SCRIPT = textwrap.dedent("""
     import json, os, sys, time, pathlib
     os.environ["HOME"] = sys.argv[2]
     sys.path.insert(0, sys.argv[1])
-    from mint.core import prefs
+    from mint.core import powerstate, prefs
+    # Someone is at the Mac, whatever this one's display does: asleep or locked, every ticker waits 30 s (powerstate).
+    powerstate._probe = lambda: (False, False)
+    powerstate.low_power = lambda: False
     prefs.PATH = pathlib.Path(sys.argv[2]) / "settings.json"
     prefs.PATH.write_text(json.dumps({"notch_mode": True, "mic": False}))
     import AppKit
