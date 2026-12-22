@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **"Check for updates" really checks.** Mint could answer "I'm up to date" without looking; it now has to look first.
+
 ## 1.3.0 (2026-12-22)
 
 - **Fewer needless lookups.** Sums, jokes and common knowledge are answered straight away.

@@ -143,3 +143,91 @@ def test_the_session_corrects_once_per_request():
 def test_explanations_are_not_claims(request_text, said):
     live.typed(request_text)
     assert pending_work.unbacked(said) == "", said
+
+
+@pytest.mark.parametrize("request_, said, corrected", [
+    ("Check for updates and install the new version of Mint now", "I'm already up to date, Boss! Anything else?", True),
+    ("update yourself", "You have the newest version.", True), ("are you up to date?", "Yes, I'm on the latest version.", True),
+    ("check for updates", "No new updates, Boss.", True), ("is there a new version of you?", "Nope, no newer version.", True),
+    ("check for Mint updates", "I'm up to date.", True), ("is there a Mint update?", "There aren't any updates.", True),
+    ("check for an update", "I'm already on the latest.", True), ("check for updates and install them", "You're up to date.", True),
+    ("Hey Mint, is there an update?", "No updates, Boss.", True), ("are there any updates available?", "I'm up to date.", True),
+    ("update to the latest version", "I\u2019m on the newest version.", True), ("are you running the latest version?", "I'm up to date.", True),
+    ("is there a new version?", "I am fully up to date.", True), ("open Slack and check for updates", "Slack is open, and I'm up to date.", True),
+    ("check for updates", "I'm up to date now.", True), ("check for updates", "You're up to date now, Boss.", True),
+    ("check for updates", "I'm running the latest version of Mint.", True), ("check for updates", "Already up to date, Boss!", True),
+    ("check for updates", "Mint is up to date already.", True), ("check for updates", "Everything is up to date.", True),
+    ("check for updates", "I'm checking for the latest version.", False), ("update yourself", "I'm downloading the latest version.", False),
+    ("open Chrome and check for updates", "I'm opening the latest one.", False),
+    ("check for updates", "You're on the latest version of macOS.", False),
+    ("check for updates", "No, I'm up to date.", True), ("check for updates", "There isn't any newer version.", True),
+    ("are you up to date?", "No, I'm not up to date. 1.3.0 is available.", False), ("check for updates", "I'm not on the latest version.", False),
+    ("are you up to date?", "You're not on the newest version, 1.3.0 is out.", False),
+    ("check for updates", "I'm unable to check for the latest version.", False),
+    ("check for updates", "I couldn't confirm I'm on the latest version.", False),
+    ("check for updates", "I can't tell you I'm up to date, the check failed.", False),
+    ("check for updates", "I'm about to install the latest version.", False),
+    ("what is your new version of the plan?", "Everything is up to date.", False),
+    # about something else, or no claim
+    ("check for updates in Slack", "Slack is up to date.", False), ("is my spreadsheet up to date?", "It's up to date.", False),
+    ("what's the latest version of Python?", "The latest version is 3.14.", False), ("any updates?", "No new updates from Sam.", False),
+    ("Mint, any updates?", "No new updates yet.", False), ("open Slack and check for updates", "Slack is up to date.", False),
+    ("open VS Code, then check for updates", "No updates there.", False), ("install any updates", "Your Mac is up to date.", False),
+    ("pull the repo and get the updates", "The branch is up to date.", False), ("bring the notes up to date", "They're up to date.", False),
+    ("are you up to date on my emails?", "Yes, I'm up to date.", False), ("don't install any updates", "You're on the latest version anyway.", False),
+    ("update yourself", "Let me check whether I'm up to date.", False), ("update yourself", "I'm not sure I'm up to date.", False),
+    ("check for updates", "Do you mean whether I'm up to date?", False),
+])
+def test_mint_never_calls_itself_up_to_date_without_looking(request_, said, corrected):
+    """22 Dec, live: said a minute after a release, with no call at all."""
+    live.typed(request_)
+    assert ("call the update tool" in pending_work.unbacked(said)) is corrected
+    autopilot.note("update", {"action": "status"}, "Hey Mint 1.2.0. Last checked: never.")
+    autopilot.note("update", {"action": "check"}, "Couldn't check for updates: offline")
+    assert ("call the update tool" in pending_work.unbacked(said)) is corrected              # (neither asked GitHub)
+    autopilot.note("update", {"action": "check"}, "Hey Mint 1.3.0 is the newest version.")
+    assert "call the update tool" not in pending_work.unbacked(said)
+
+
+def test_an_offline_install_is_under_way_and_a_check_a_moment_ago_still_counts(monkeypatch):
+    live.typed("update yourself")
+    autopilot.note("update", {"action": "install"}, "Couldn't check for updates: offline I'll keep trying; it installs itself "
+                                                    "once it's downloaded and Mint is idle.")
+    assert pending_work.unbacked("I've started the update; it'll install when I'm idle.") == ""
+    assert "call the update tool" in pending_work.unbacked("I'm up to date.")          # (that it does not know)
+    autopilot.note("update", {"action": "check"}, "Hey Mint 1.3.0 is the newest version.")
+    live.typed("so are you up to date?")
+    assert pending_work.unbacked("Yes, I'm up to date.") == ""
+    later = time.monotonic() + 400
+    monkeypatch.setattr(autopilot.time, "monotonic", lambda: later)
+    live.typed("are you up to date?")
+    assert "call the update tool" in pending_work.unbacked("Yes, I'm up to date.")
+
+
+def test_only_an_answer_from_github_counts_as_a_check():
+    live.typed("update yourself")
+    autopilot.note("update", {"action": "install"}, "Mint is running from source at /tmp/x: update it with git.")
+    assert "call the update tool" in pending_work.unbacked("I'm up to date.")
+    live.typed("is there an update?")
+    autopilot.note("agent_status", {}, "Still working on it.")
+    assert pending_work.unbacked("No new updates yet.") == ""
+    for answer in ("Hey Mint 1.3.0 is available; downloading it in the background.", "Hey Mint 9.0.0 needs macOS 30 or later.",
+                   "Downloading Hey Mint 1.3.0 (114 MB); it installs itself as soon as Mint is idle.",
+                   "Installing Hey Mint 1.3.0 - Mint restarts in a few seconds.", "Hey Mint 1.3.0 is out (this is 1.2.2). Download it"):
+        autopilot.reset()
+        live.typed("check for updates")
+        autopilot.note("update", {"action": "check"}, answer)
+        assert autopilot.called("update"), answer
+
+
+def test_a_long_paste_costs_no_time():
+    started = time.perf_counter()
+    pending_work.unchecked_version("I'm up to date.", "check " + "." * 20000)
+    pending_work.unchecked_version("I'm " + "up to " * 5000, "check for updates")
+    assert time.perf_counter() - started < 1
+
+
+def test_an_unchecked_version_does_not_hide_another_false_claim():
+    live.typed("send Sam the file and check for updates")
+    note = pending_work.unbacked("I've sent it, and I'm up to date.")
+    assert "Either do it now" in note and "call the update tool" in note

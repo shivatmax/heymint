@@ -180,6 +180,18 @@ def page_did_it() -> bool:
         return any(name == "open_and_do" and _for_this(asked) for _, name, asked in _acts)
 
 
+# What the update tool says once GitHub has answered (updater.py); not "Couldn't check ...", "... update it with git".
+_FROM_GITHUB = re.compile(r"^Hey Mint \S+ (?:is|needs)\b|^(?:Downloading|Installing) Hey Mint\b")
+
+
+def called(tool: str, within: float = 0.0) -> bool:
+    """Did a call of this tool work for this request, or in the last `within` seconds?"""
+    with _lock:
+        _sync_request()
+        since = time.monotonic() - within
+        return any(name == tool and (_for_this(asked) or at >= since) for at, name, asked in _acts + _looks)
+
+
 def waited() -> bool:
     """Did a wait for something to finish, made for this request, see it finish?"""
     with _lock:
@@ -235,7 +247,11 @@ def note(name: str, args: dict, result: str) -> None:
         looking = reads(name, args)
         if not looking:
             _state["changed"] = True        # something was done, not only looked at
-        if _worked(text):
+        if name == "update" and (not _FROM_GITHUB.search(text) or str((args or {}).get("action") or "status").lower() == "status"):
+            # No word from GitHub: whether there is something newer is not known. An install goes on trying, though.
+            if "keep trying" in text:
+                _acts.append((time.monotonic(), "update_later", _asked()))
+        elif _worked(text):
             did = _done_as(name, args, looking)
             seen = "waited" if name == "wait_until_done" and " is done (" in text[:200] else name
             for kept, what in ((_looks, seen if looking else ""), (_acts, did)):
