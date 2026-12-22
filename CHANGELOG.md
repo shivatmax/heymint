@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.4.0 (2026-12-22)
+
 - **"Check for updates" really checks.** Mint could answer "I'm up to date" without looking; it now has to look first.
 - **Switches in the notch.** A new tab in the open notch has the Mac's quick switches as tiles, each showing what the
   Mac really is now: dark mode, keep awake (right-click for 30 minutes to 5 hours), hidden files, hide the Dock, hide
