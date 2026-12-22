@@ -99,6 +99,9 @@ def needs_screen(name: str, args: dict | None = None) -> bool:
         return True
     if name == "file_action":
         return str((args or {}).get("action", "")).lower() in ("open", "reveal", "show", "quicklook", "preview")
+    if name == "mac" and str((args or {}).get("control", "")).lower() == "hidden_files":
+        from mint.tools import switches
+        return switches.meaning("hidden_files", (args or {}).get("value", "")) != "status"   # (Finder starts again)
     return False
 
 

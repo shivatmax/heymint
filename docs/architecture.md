@@ -314,6 +314,11 @@ have (holding a button or key, middle click) is answered with what to do instead
 
 ## What a resting Mint costs
 
+The Mac's quick switches are one list, `mint.tools.switches` (each with its way to read and to change the Mac), used by
+the notch's Switches tab (`mint.ui.notch_switches`), Settings ▸ Mac switches and the `mac` tool. The tab reads the
+states on a background thread when it shows and every 3 s while it does, and never while the notch is closed. Mint does
+not unload while it keeps the Mac awake: its `caffeinate` ends with it (`-w`).
+
 Mint stays loaded by default (`unload_after_minutes` 0), so a hover on the notch is answered at once. Asleep, with the
 pointer away, nothing repeats on a short timer: every UI ticker (`gfx.pace`: notch, orb, island, agents bar, sharing
 keeper, the notch views) falls from 30 a second to a calm 1 s and then to `gfx.STANDBY` (30 s) once nothing has

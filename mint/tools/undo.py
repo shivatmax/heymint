@@ -401,6 +401,12 @@ def _wifi(spec: dict) -> str:
     return macctl.wifi("on" if spec.get("on") else "off")
 
 
+@inverse("switch")
+def _switch(spec: dict) -> str:
+    from mint.tools import switches
+    return switches.turn(str(spec.get("key")), bool(spec.get("on")))
+
+
 @inverse("window_frame")
 def _window_frame(spec: dict):
     from mint.tools import mac as macctl
