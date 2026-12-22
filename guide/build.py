@@ -10,7 +10,6 @@ Shortcuts inside pages:
   {{video NAME | caption}}     a looping clip from media/NAME.mp4 (poster media/NAME.jpg)
   {{video NAME 360 | caption}} the same, shown at most 360 px wide
   {{shot NAME 300 | caption}}  a still picture from media/fa/NAME-light.webp and NAME-dark.webp (shown by the visitor's theme)
-  {{scene NAME}}               a clip for the landing page's player
   {{orb}}                      the orb's face (eyes, mouth, cheeks, brows, shades, hands)
   {{voices}} {{tools}}         the 30 voices and the tool table, from the code and docs/usage.md
   {{setting KEY | what it does}}   a settings.json row; the default comes from mint/core/prefs.py DEFAULTS
@@ -37,8 +36,8 @@ SITE = "https://hey-mint.pages.dev/"          # Cloudflare Pages (clean URLs: /d
 REPO = "https://github.com/shivatmax/heymint"
 DOWNLOAD = REPO + "/releases/latest"
 NAME = "Hey Mint"
-OG_ALT = ("Hey Mint: a Jarvis-style voice assistant for your Mac. A teal orb with eyes, a row of little critters, "
-          "and the request “Hey Mint, do a trick”.")
+OG_ALT = ("“Your notch woke up”, written in a giant black notch on mint green, with Mint's round face peeking out "
+          "below it and four coloured tabs hanging beside it.")
 # The docs pages, in reading order: data-group -> (address under docs/, title, blurb, sections shown first).
 DOC_PAGES = [
     ("Start", "start", "Get started",
@@ -188,20 +187,12 @@ def shot(m):
     return f'<figure class="clip">{tag}<figcaption>{cap}</figcaption></figure>' if cap else tag
 
 
-def scene(m):
-    name = m.group(1)
-    w, h = media(name)
-    return (f'<video data-v="{name}" src="media/{name}.mp4" poster="media/{name}.jpg" width="{w}" height="{h}" '
-            f'preload="metadata" muted playsinline aria-label="Mint: {name.replace("-", " ")}"></video>')
-
-
 def expand(text):
     speed = json.loads((HERE / "media" / "agent.json").read_text()).get("speed", 2)
     for key, value in (("orb", ORB), ("download", DOWNLOAD), ("repo", REPO), ("agent_speed", str(speed))):
         text = text.replace("{{" + key + "}}", value)
     text = re.sub(r"\{\{video ([\w-]+)(?: (\d+))?\s*(?:\|(.*?))?\}\}", video, text, flags=re.S)
     text = re.sub(r"\{\{shot ([\w-]+)(?: (\d+))?\s*(?:\|(.*?))?\}\}", shot, text, flags=re.S)
-    text = re.sub(r"\{\{scene ([\w-]+)\}\}", scene, text)
     text = re.sub(r"\{\{setting ([\w.]+)\s*\|(.*?)\}\}", setting, text, flags=re.S)
     text = re.sub(r"\{\{env ([A-Z0-9_]+)\s*\|(.*?)\}\}", env, text, flags=re.S)
     if "{{voices}}" in text:
@@ -227,7 +218,7 @@ HEAD = """<!doctype html>
 {jsonld}
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{root}assets/guide.css"></head>
+<link rel="stylesheet" href="{root}assets/guide.css"><link rel="stylesheet" href="{root}assets/mint.css"></head>
 <body data-hello="{hello}" data-page="{page}" data-doc="{doc}" data-root="{root}">
 <header class="top"><div class="top-in"><a class="brand" href="{home}"><span class="dot"></span>Hey Mint</a>
 <nav aria-label="Site"><a href="{root}docs"{docs_on}>Docs</a><a href="{repo}">GitHub</a><a class="btn primary small" href="{download}">Download</a></nav></div></header>
@@ -238,6 +229,53 @@ TAIL = """<footer><span>Hey Mint · open-source voice assistant for macOS · GPL
 <div class="bubble" id="bubble" role="status" aria-live="polite"></div>
 <div class="buddy" aria-hidden="true"><div class="body"><button class="orb" tabindex="-1" aria-label="The page's Mint. Poke it.">{orb}</button></div></div>
 {extra}<script src="{root}assets/guide.js"></script><script src="{root}assets/critters.js"></script>
+</body></html>"""
+
+# The landing page has its own look (assets/landing.css, assets/landing.js; see docs/landing-design.md).
+LANDING_HEAD = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<script>(function(d){{var t;try{{t=localStorage.getItem('mint-theme')}}catch(e){{}}d.classList.add('js');
+if(t)d.dataset.theme=t;addEventListener('load',function(){{window.PageMint||d.classList.remove('js')}})}})(document.documentElement)</script>
+<title>{full_title}</title><meta name="description" content="{desc}">
+<link rel="canonical" href="{url}"><meta name="theme-color" content="#000000">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="assets/og.png">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Hey Mint">
+<meta property="og:title" content="{full_title}"><meta property="og:description" content="{desc}">
+<meta property="og:url" content="{url}"><meta property="og:image" content="{site}assets/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{og_alt}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{full_title}">
+<meta name="twitter:description" content="{desc}"><meta name="twitter:image" content="{site}assets/og.png">
+<meta name="twitter:image:alt" content="{og_alt}">
+{jsonld}
+<link rel="preload" href="assets/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/mint.css"><link rel="stylesheet" href="assets/landing.css"></head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header class="bezel"><div class="bezel-in"><a class="brand" href="./">Hey Mint</a>
+<nav aria-label="Site"><a href="#notch">Notch</a><a href="#hands">Hands</a><a href="#crew">Crew</a><a href="#compare">Compare</a><a href="docs">Docs</a></nav>
+<span class="gap"></span>
+<a class="b-star" href="{repo}" data-star><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l3 6.300 6.900.9-5.100 4.800 1.300 6.800L12 17.700 5.900 21l1.300-6.800L2.100 9.400l6.900-.9z"/></svg><span>Star on GitHub</span></a>
+<a class="b-get" href="{download}" data-download><span>Download<i> for Mac</i></span></a></div></header>
+<div class="lip island" data-island="lip"><svg class="shape" aria-hidden="true"><path/></svg>
+<div class="pane lip-closed" data-name="closed"><button type="button" data-open><span class="orb-slot" data-slot="lip"></span><span>Ask this page</span></button></div>
+<div class="pane lip-open" data-name="open"><span class="orb-slot" data-slot="talk"></span><p class="reply" data-reply aria-live="polite">What should I do?</p>
+<div class="yesno" data-yesno hidden><button type="button" data-yes>Yes, go</button><button type="button" data-no>No</button></div>
+<form class="ask" data-ask autocomplete="off"><label class="vh" for="ask-lip">Ask this page to do something</label>
+<input id="ask-lip" type="text" name="q" placeholder="compare, show numbers, lights off" enterkeyhint="go" autocapitalize="off" spellcheck="false"><button type="submit">Do it</button></form></div></div>
+<main id="main">
+"""
+
+LANDING_TAIL = """</main>
+<footer class="end"><div class="wrap">
+<div class="mark" aria-label="Hey Mint" role="img">{letters}</div>
+<div class="end-grid"><ul><li><a href="docs/start">Install</a></li><li><a href="docs">Docs</a></li><li><a href="{repo}/releases">What's new</a></li></ul>
+<ul><li><a href="{repo}">GitHub</a></li><li><a href="{repo}/issues">Report a problem</a></li><li><a href="{repo}/blob/main/CONTRIBUTING.md">Contribute</a></li></ul>
+<ul><li><a href="docs/safety">Safety and privacy</a></li><li><a href="{repo}/blob/main/LICENSE">GPL-3.0 licence</a></li><li><a href="https://youtu.be/dmxK-wFhuow">Launch film</a></li></ul>
+<p>The notch in Mint grew out of <a href="https://github.com/TheBoredTeam/boring.notch">Boring Notch</a>, also GPL-3.0. Thank you. Skydive, ChatGPT, Claude, Gemini and the other names belong to their owners, who have nothing to do with this page.</p></div>
+<p class="copy">© 2026 shivatmax and the Hey Mint contributors</p></div></footer>
+<dialog class="cinema" data-cinema aria-label="The launch film"><button type="button" data-close>Close</button><video controls playsinline preload="none" poster="media/film.jpg" src="media/film.mp4?v=4"></video></dialog>
+<script src="assets/landing.js"></script><script src="assets/critters.js"></script>
 </body></html>"""
 
 SECTION = re.compile(r'<section id="([\w-]+)" data-group="([^"]+)">\s*<h2>(.*?)</h2>(.*?)</section>', re.S)
@@ -361,6 +399,8 @@ def main():
         written.append(rel)
 
     # ---- the landing page ----
+    def letter(i, ch):
+        return f'<span style="--i:{i}" class="k{i}"><b>{ch}</b></span>'
     raw = (HERE / "src" / "index.html").read_text()
     m = re.match(r"\s*<!--(\{.*?\})-->", raw, re.S)
     meta, body = json.loads(m.group(1)), expand(raw[m.end():])
@@ -371,9 +411,18 @@ def main():
                  "downloadUrl": DOWNLOAD, "image": SITE + "assets/og.png",
                  "license": "https://www.gnu.org/licenses/gpl-3.0.html", "codeRepository": REPO,
                  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
-                 "keywords": "voice assistant, macOS, Jarvis, AI agent, Gemini Live, open source, desktop automation"})
-    write("index.html", full_title=meta.get("full_title") or f'{meta["title"]} · Hey Mint', desc=desc, url=SITE,
-          jsonld=jsonld, hello=meta.get("hello", ""), page="index", doc="", depth=0, body=relink(body, 0, None, where))
+                 "keywords": "open-source Skydive alternative, voice agent, macOS, notch app, computer use, AI agent, dictation, "
+                             "meeting notes, Gemini Live, open source"})
+    asked = re.findall(r"<summary>(.*?)</summary>\s*<p>(.*?)</p>", body, re.S)
+    if asked:
+        jsonld += "\n" + ld({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+            {"@type": "Question", "name": plain(q), "acceptedAnswer": {"@type": "Answer", "text": plain(a)}} for q, a in asked]})
+    page = LANDING_HEAD.format(full_title=html.escape(meta["full_title"]), desc=html.escape(desc), url=SITE, site=SITE,
+                               jsonld=jsonld, og_alt=html.escape(OG_ALT), repo=REPO, download=DOWNLOAD)
+    page += relink(body, 0, None, where)
+    page += LANDING_TAIL.format(repo=REPO, letters="".join(letter(i, ch) for i, ch in enumerate("HeyMint")))
+    (HERE / "index.html").write_text(page)
+    written.append("index.html")
 
     # ---- the search index: every page, section, example, and named row (settings, variables, tools) ----
     index = []
