@@ -87,6 +87,12 @@ def enabled() -> bool:
     return bool(prefs.get(PREF))
 
 
+def tab_step(count: int, room: float) -> float:
+    """From one header tab to the next: 36, closer together when `count` of them would run into the little Mint in the
+    wing (a tab is up to 32 wide and leaves 2 before the next)."""
+    return max(24.0, min(36.0, (room + 2) / max(1, count)))
+
+
 # --- where the notch is -------------------------------------------------------------------------
 
 def geometry():
@@ -1512,10 +1518,12 @@ class Notch:
                                       left + 36, top_y),
                      "shelf": button("tray.full.fill", "Shelf: files to AirDrop or share", lambda: self._set_tab("shelf"),
                                      left + 72, top_y)}
+        h["tabs"]["switches"] = button("switch.2", "Switches: dark mode, keep awake, hidden files…",
+                                       lambda: self._set_tab("switches"), left + 108, top_y)
         h["tabs"]["agents"] = button("sparkles", "Coding agents: Claude Code and Codex", lambda: self._set_tab("agents"),
-                                     left + 108, top_y)
+                                     left + 144, top_y)
         h["tabs"]["compose"] = button("plus", "Type to Mint here (Enter sends, Esc cancels)", self.compose,
-                                      left + 144, top_y)
+                                      left + 180, top_y)
         h["gear"] = button("gearshape.fill", "Settings", self._settings_from_button, right - 32, top_y)
         h["chat"] = button("bubble.left.and.bubble.right.fill", "Open the chat", self._chat, right - 64, top_y)
         battery = self._mod("notch_battery") if prefs.get("notch_battery") is not False else None
@@ -1732,7 +1740,46 @@ class Notch:
         rather than by a click."""
         return bool(prefs.get("agent_compact")) or (getattr(self, "_agent_push", False) and not self.pinned)
 
+    # --- the Mac's quick switches (notch_switches) ---------------------------------------------------
+
+    def _switches_mod(self):
+        return self._mod("notch_switches") if prefs.get("notch_switches") is not False else None
+
+    def _switches_pane(self, on: bool, body_top: float) -> None:
+        h = self.home
+        view = h.get("switches")
+        if on and view is None:
+            mod = self._switches_mod()
+            if mod is None:
+                return
+            try:
+                mod.on_settings = lambda: self._settings_from_button("switches")
+                mod.on_fold = lambda: self.st.close(time.monotonic())
+                view, update = mod.view(HOME_W - 24)
+                view.setHidden_(True)
+                self.box.addSubview_(view)
+                h["switches"], h["switches_update"] = view, update
+            except Exception:
+                log.debug("switches view failed", exc_info=True)
+                return
+        if view is None:
+            return
+        if on:
+            if view.isHidden():
+                self._repaint_soon(h.get("switches_update"))
+            height = view.frame().size.height
+            self._reveal(view, AppKit.NSMakeRect(WIN_W / 2 - (HOME_W - 24) / 2, body_top - height, HOME_W - 24,
+                                                 height), delay=0.06)
+        elif not view.isHidden():
+            self._conceal(view)
+
     def _body_h(self) -> float:
+        if self.tab == "switches":
+            mod = self._switches_mod()
+            try:
+                return mod.height() if mod is not None else BODY_H
+            except Exception:
+                return BODY_H
         if self.tab != "agents":
             return BODY_H
         return AGENT_MINI_H if self._agents_mini() else AGENT_H
@@ -1893,8 +1940,9 @@ class Notch:
             return
         shelf_ok = self._shelf_ok()
         agents_ok = self._agents_ok()
+        switches_ok = self._switches_mod() is not None
         if (self.tab == "shelf" and not shelf_ok) or (self.tab == "search" and not self._search_ok()) or \
-                (self.tab == "agents" and not agents_ok):
+                (self.tab == "agents" and not agents_ok) or (self.tab == "switches" and not switches_ok):
             self.tab = "home"
         now = time.monotonic()
         if on and not self.mode == "home" and now >= self.drag_until and now >= self.search_until \
@@ -1906,8 +1954,8 @@ class Notch:
             claude = mod is not None and (mod.mode() == "on" or mod.live() and mod.busy())
             self.tab = "agents" if claude else "home"
             first = prefs.get("notch_open_to")          # Settings ▸ Appearance & Sound: the tab it opens to
-            if first in ("home", "search", "shelf", "agents") and {
-                    "home": True, "search": self._search_ok(), "shelf": shelf_ok, "agents": agents_ok}[first]:
+            if {"home": True, "search": self._search_ok(), "shelf": shelf_ok, "agents": agents_ok,
+                    "switches": switches_ok}.get(first):
                 self.tab = first
         self._agents_asked = False
         body_top = WIN_H - self.nh - 8
@@ -1919,12 +1967,16 @@ class Notch:
         search_ok = self._search_ok()
         composer = prefs.get("notch_composer") is not False
         slot = 0
+        here = {"home": shelf_ok or search_ok or agents_ok or composer or switches_ok, "shelf": shelf_ok,
+                "search": search_ok, "agents": agents_ok, "compose": composer, "switches": switches_ok}
+        face_left = self.face_center[0] - FACE / 2
+        step = tab_step(sum(map(bool, here.values())), face_left - 4 - left)
         for name, b in h["tabs"].items():
-            show = on and {"home": shelf_ok or search_ok or agents_ok or composer, "shelf": shelf_ok,
-                           "search": search_ok, "agents": agents_ok, "compose": composer}[name]
+            show = on and here[name]
             if show:                                # side by side, no gaps for the tabs that don't apply
-                if abs(b.frame().origin.x - (left + 36 * slot)) > 0.5:
-                    b.setFrameOrigin_(AppKit.NSMakePoint(left + 36 * slot, b.frame().origin.y))
+                frame, w = b.frame(), min(32.0, step - 2)
+                if abs(frame.origin.x - (left + step * slot)) > 0.5 or abs(frame.size.width - w) > 0.5:
+                    b.setFrame_(AppKit.NSMakeRect(left + step * slot, frame.origin.y, w, frame.size.height))
                 slot += 1
             self._top(b, show)
             if show:
@@ -1945,8 +1997,12 @@ class Notch:
         if h.get("queued") is not None:
             if waiting:
                 after = max([AppKit.NSMaxX(b.frame()) for b in h["tabs"].values() if not b.isHidden()] or [left])
-                h["queued"].setStringValue_(f"+{waiting} waiting")
-                self._reveal(h["queued"], AppKit.NSMakeRect(after + 8, top_y - 8, 110, 16), delay=0.2, style="fade")
+                # Beside the tabs while it fits before the little Mint, else (shorter) on the other side of the
+                # camera, past the agent's little face in that wing.
+                fits = after + 8 + 68 <= face_left
+                h["queued"].setStringValue_(f"+{waiting} waiting" if fits else f"+{waiting} more")
+                x = after + 8 if fits else WIN_W / 2 + self.nw / 2 + WING
+                self._reveal(h["queued"], AppKit.NSMakeRect(x, top_y - 8, 72 if fits else 52, 16), delay=0.2, style="fade")
             else:
                 self._fade(h["queued"], False)
         # body: a scene takes it whole (the other panes step aside), else the tab
@@ -2019,6 +2075,7 @@ class Notch:
                 self._conceal(side)
         self._search_pane(body and self.tab == "search", body_top)
         self._agents_pane(body and self.tab == "agents", body_top)
+        self._switches_pane(body and self.tab == "switches", body_top)
         # body: shelf tab
         shelf = h["shelf"]
         if shelf is not None:
@@ -3297,7 +3354,7 @@ class Notch:
         from mint.ui import sharing
         sharing.set_visible(not sharing.visible())
 
-    def _settings_from_button(self) -> None:
+    def _settings_from_button(self, page: str | None = None) -> None:
         """The gear (open notch) or the small row's settings button: Settings opens at once, and the notch folds (it
         was only opened to get there). Mic, voice, sleep and the rest have their own buttons right beside it."""
         try:
@@ -3309,7 +3366,7 @@ class Notch:
         self._put_away_scene()
         self.st.close(time.monotonic())
         _sfx("close")
-        self.hud._fire("open_settings")
+        self.hud._fire("open_settings", *([page] if page else []))
 
     def on_face(self, point) -> bool:
         x, y, scale = self._face_spot

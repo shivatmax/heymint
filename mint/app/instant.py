@@ -92,6 +92,17 @@ def match(said: str) -> tuple[str, dict, str] | None:
         return "system_action", {"action": "dark_mode_on"}, "Dark mode on"
     if full(r"(?:turn )?(?:off )?dark mode off|light mode(?: on)?|switch to light mode|turn off dark mode"):
         return "system_action", {"action": "dark_mode_off"}, "Dark mode off"
+    if m := full(r"(show|hide|turn on|turn off) (?:the |my )?hidden files"):
+        on = m.group(1) in ("show", "turn on")
+        return "mac", {"control": "hidden_files", "value": "on" if on else "off"}, \
+            "Showing hidden files" if on else "Hiding hidden files"
+    if m := full(r"(show|hide) (?:the |my )?desktop icons"):
+        return "mac", {"control": "desktop_icons", "value": "on" if m.group(1) == "show" else "off"}, \
+            "Desktop icons on" if m.group(1) == "show" else "Desktop icons hidden"
+    if m := full(r"(auto ?-?hide|hide|(?:always )?show|don'?t hide) (?:the |my )?(dock|menu bar)"):
+        on = "hide" in m.group(1) and not m.group(1).startswith("don")
+        return "mac", {"control": m.group(2).replace(" ", "_"), "value": "on" if on else "off"}, \
+            f"{m.group(2).capitalize()} {'hides itself' if on else 'stays'}"
     if full(r"show (?:me )?(?:the |my )?desktop"):
         return "mac", {"control": "show", "value": "desktop"}, "Desktop"
     if full(r"(?:open |show )?mission control"):
@@ -145,11 +156,47 @@ def resolve(tool: str, args: dict) -> dict:
     return args
 
 
-def ran(tool: str, args: dict, said: str) -> None:
-    _done.append((time.monotonic(), tool, dict(args), said))
+def ran(tool: str, args: dict, said: str) -> tuple:
+    entry = (time.monotonic(), tool, dict(args), said)
+    _done.append(entry)
     del _done[:-10]
-    from mint.app import autopilot
-    autopilot.acted(tool)                # "Paused." right after is true
+    if tool == "google_meet":            # (begun here with no end reported; the rest count in ended())
+        from mint.app import autopilot
+        autopilot.acted(tool)
+    return entry
+
+
+_running: dict = {}            # id(entry) of an instant command still at work -> entry
+_results: dict = {}            # id(entry) -> (entry, what the tool said)
+
+
+def started(entry: tuple) -> None:
+    _running[id(entry)] = entry
+
+
+def ended(entry: tuple, result: str) -> None:
+    """An instant command is over. It counts as just done from now, not from when it began (a busy Finder takes longer
+    than CLAIM_FOR), and what the tool said is kept for the model: it may have failed."""
+    _running.pop(id(entry), None)
+    now = (time.monotonic(), *entry[1:])
+    for i, done in enumerate(_done):
+        if done is entry:
+            _done[i] = now
+            _results[id(now)] = (now, " ".join(str(result or "").split())[:600])
+            from mint.app import autopilot
+            if autopilot._worked(result):
+                autopilot.acted(entry[1])            # "Paused." right after is true
+    while len(_results) > 10:
+        del _results[next(iter(_results))]
+
+
+async def settled(tool: str, args: dict | None = None, longest: float = 20.0) -> None:
+    """Wait for the same instant command to be over (Finder takes a second or more), so claim() knows how it went."""
+    import asyncio
+    end = time.monotonic() + longest
+    while time.monotonic() < end and any(t == tool and _same(tool, a, args or {})
+                                         for _w, t, a, _s in list(_running.values())):
+        await asyncio.sleep(0.05)
 
 
 def model_ran(tool: str) -> None:
@@ -173,18 +220,35 @@ def _same(tool: str, a: dict, b: dict) -> bool:
         if str(a.get("control", "")).lower() != str(b.get("control", "")).lower():
             return False
         va, vb = str(a.get("value", "")).lower(), str(b.get("value", "")).lower()
+        from mint.tools import mac
+        control = str(a.get("control", "")).lower()
+        if control in mac.QUICK:                    # "hide the Dock" (on) and the model's "hide" are the same request
+            from mint.tools import switches
+            return switches.meaning(control, va) == switches.meaning(control, vb)
         # "brighter" vs the model's "up" are the same request; two different numbers are not, nor two layouts.
         return va == vb or (str(a.get("control")).lower() == "brightness" and not (va.isdigit() and vb.isdigit()))
     return str(a.get("action", "")).lower() == str(b.get("action", "")).lower()
 
 
 def claim(tool: str, args: dict | None = None) -> str | None:
-    """The model asked for `tool`: if the same thing was just done instantly, say so (once) instead of
-    doing it twice. A different request ("now make it 50") runs as usual."""
+    """The model asked for `tool`: if the same thing was just done instantly, say so (once), with what came of it,
+    instead of doing it twice. A different request ("now make it 50") runs as usual."""
     now = time.monotonic()
-    for i, (when, done_tool, done_args, said) in enumerate(_done):
-        if done_tool == tool and now - when < CLAIM_FOR and (args is None or _same(tool, done_args, args or {})):
+    for i, entry in enumerate(_done):
+        when, done_tool, done_args, said = entry
+        running = id(entry) in _running
+        if done_tool == tool and (running or now - when < CLAIM_FOR) and (args is None or _same(tool, done_args, args or {})):
+            if running:
+                return (f"NOT FINISHED: it is already running (the user said '{said}'). Do not start it again, and do not "
+                        "say it is done; say you're on it.")
+            result = _results.pop(id(entry), (None, ""))[1]
             del _done[i]
+            if result:
+                from mint.app import autopilot
+                failed = "" if autopilot._worked(result) else "FAILED: "       # (read by its start: autopilot, pending_work)
+                return (f"{failed}It already ran the moment the user finished saying '{said}'. Its result: {result} "
+                        "Do not do it again. If it worked, just confirm in two or three words (and pass on a note, if there "
+                        "is one); if it did not, tell the user what went wrong.")
             return (f"Already done instantly the moment the user finished saying '{said}'. Do not do it again; "
                     "just confirm in two or three words.")
     return None
