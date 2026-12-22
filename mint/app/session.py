@@ -4281,7 +4281,8 @@ class Mint:
                                          f"{int(time.monotonic() - typed)}s ago and is still there - typing it again "
                                          "would double it. Go on from there: click the result or button you need by "
                                          "its name (click_text), or look first."), None
-                    elif name in self._IDEMPOTENT and seen and time.monotonic() - seen[0] < 10:
+                    elif name in self._IDEMPOTENT and seen and time.monotonic() - seen[0] < 10 \
+                            and not seen[1].startswith("FAILED"):                       # (nothing was done: try again)
                         result, image = (f"ALREADY DONE a moment ago, not repeated: {seen[1][:300]} "
                                          "Continue from there."), None
                     elif sent and time.monotonic() - sent[0] < 120 and not any(
@@ -4330,6 +4331,8 @@ class Mint:
                 self._print(f"[{name}] {result[:160]}")
                 _trace(name if name == function.name else f"{name} (use_tool)", args, result)
                 from mint.app import telegram
+                from mint.core import recent
+                recent.note_urls(result, name, args)
                 telegram.on_event("tool_end", {"name": name, "args": args, "result": result})
                 from mint.knowledge.conversation import memory
                 memory.add("tool", f"{name}({_describe(name, args)}) -> {result[:240]}")

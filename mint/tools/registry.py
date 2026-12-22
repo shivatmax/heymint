@@ -17,7 +17,7 @@ from google.genai import types
 
 from mint.core import config, custom, jev
 from mint.screen import ocr, vision
-from mint.tools import apps, documents, fastinput, macos, workspace
+from mint.tools import apps, documents, fastinput, macos, page_check, workspace
 from mint.tools import everyday as skills
 from mint.tools.desktop import bridge
 
@@ -406,7 +406,7 @@ def _number(value) -> float | None:
 
 _SYNC = {
     "open_app": lambda a: macos.open_app(a["name"]),
-    "open_url": lambda a: macos.open_url(a["url"], a.get("browser", "")),
+    "open_url": lambda a: page_check.doubt(a["url"]) or macos.open_url(a["url"], a.get("browser", "")),
     "open_folder": lambda a: macos.open_folder(a["name"]),
     "scroll": lambda a: fastinput.scroll(a.get("direction", "down"), a.get("amount", 3)),
     "press_key": lambda a: fastinput.press_key(a["key"], a.get("modifiers"), a.get("times", 1)),
@@ -502,6 +502,10 @@ async def _open_slack(args: dict) -> str:
 
 
 async def _open_chrome(args: dict) -> str:
+    if args.get("url"):
+        doubt = await asyncio.to_thread(page_check.doubt, args["url"])
+        if doubt:
+            return doubt
     fallback = _fallback_in(asyncio.get_running_loop())
     return await asyncio.to_thread(
         apps.open_chrome, args.get("account", ""), args.get("url", ""), fallback)

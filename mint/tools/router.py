@@ -246,6 +246,9 @@ def _key(request: str) -> str:
 
 
 MODEL_WAIT = 1.0           # seconds the model may take, and only when the words did not clearly decide
+# Gemini needs 0.9-1.0 s, so nearly every wait for it ran out and the words decided anyway, a second later (23 of 27
+# requests, 22 Dec 2026). With groups found by the words it isn't waited for; its answer is cached when it comes.
+SLOW_WAIT = 0.05
 
 
 def _family_of_label(label: str) -> str | None:
@@ -305,13 +308,14 @@ def route(request: str, timeout: float = TIMEOUT) -> Route:
     if found is None:
         groups, source = None, "words"
         if how in ("jev", "gemini"):
-            wait = min(timeout, MODEL_WAIT)
+            near = by_words(request)
+            wait = min(timeout, SLOW_WAIT if how == "gemini" and near else MODEL_WAIT)
             job = _pool.submit(_by_jev if how == "jev" else _by_gemini, request)
             try:
                 groups = job.result(timeout=wait)
                 source = how if groups is not None else "words"
             except FutureTimeout:
-                log.info("router: %s took over %.1f s", how, wait)
+                log.info("router: %s took over %.2f s", how, wait)
                 late = job                  # its answer is cached when it comes, for the next look-up
             except Exception:
                 log.exception("router %s failed", how)
@@ -325,7 +329,8 @@ def route(request: str, timeout: float = TIMEOUT) -> Route:
     print(f"  [router: {found.source}, {found.took * 1000:.0f} ms -> "
           f"{[_families()[g].get('label', g) for g in found.groups]}]", flush=True)
     if late is not None:
-        late.add_done_callback(lambda job: _remember(key, job, how, started))
+        if not contextual:                      # (a follow-up's groups lean on what was just open: never cached)
+            late.add_done_callback(lambda job: _remember(key, job, how, started, request))
     elif not contextual and found.source in ("jev", "gemini"):
         _store(key, found)
     return found
@@ -338,12 +343,13 @@ def _store(key: str, found: Route) -> None:
             _cache.popitem(last=False)
 
 
-def _remember(key: str, job, how: str, started: float) -> None:
+def _remember(key: str, job, how: str, started: float, request: str) -> None:
     try:
         groups = job.result()
     except Exception:
         return
-    if groups is not None:
+    groups = _web_first(groups, request) if groups is not None else None
+    if groups or (groups is not None and not by_words(request)):       # "none" doesn't undo what the words found
         _store(key, Route(groups, how, time.monotonic() - started))
 
 

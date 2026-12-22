@@ -580,12 +580,31 @@ def _ask_showing(name: str, args: dict, danger: Danger, who: str) -> bool:
         open_[0] = False
 
 
+def _nothing_there(name: str, args: dict) -> str:
+    """What to tell the model when the note it wants to delete or change isn't there: no question then. (22 Dec 2026:
+    two of three questions were about notes that didn't exist.)"""
+    a = args or {}
+    if name != "notes" or str(a.get("action") or "").lower() not in ("delete", "replace", "move"):
+        return ""
+    try:
+        from mint.tools import apple_apps
+        row, problem = apple_apps._find_note(str(a.get("note") or ""), str(a.get("folder") or "")
+                                             if str(a.get("action")).lower() != "move" else "")
+    except Exception:
+        log.debug("looking for the note failed", exc_info=True)
+        return ""
+    return "" if row is not None else problem
+
+
 async def check(name: str, args: dict, who: str = "Mint") -> str:
     """'' to go ahead, else what to tell the model (the user said no, or didn't answer)."""
     danger = assess(name, args)
     if not wanted(danger):
         return ""
     import asyncio
+    missing = await asyncio.to_thread(_nothing_there, name, args)
+    if missing:
+        return missing
     ok = await asyncio.to_thread(_ask_showing, name, args, danger, who)
     if ok:
         return ""
@@ -599,6 +618,9 @@ def check_sync(name: str, args: dict, who: str) -> str:
     danger = assess(name, args)
     if not wanted(danger):
         return ""
+    missing = _nothing_there(name, args)
+    if missing:
+        return missing
     if _ask_showing(name, args, danger, who):
         return ""
     if tripped(_request_key(who)):

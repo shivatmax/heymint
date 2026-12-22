@@ -298,6 +298,7 @@ summary page.
 
 - A loop on your own thread that calls AppKit, Foundation or Quartz runs each pass inside `with pools.pool():`
   (`mint.core.pools`). The main thread's run loop drains autoreleased objects; a thread has no pool and leaks them.
+  Full Mint has the same rule: `NSApp.windows()` on such a thread keeps every window it listed alive.
 - Read a pasteboard picture from its bytes (`dataForType_("public.tiff")` into `NSBitmapImageRep`), never through
   `NSImage` + `TIFFRepresentation`: that kept ~50 MB per retina picture.
 - A window or panel you build once is released after it has been hidden for a while (see `clipboard_window.release`
