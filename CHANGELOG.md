@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Setting Mint up with a coding agent works.** The instructions the README tells Claude Code, Codex or Cursor to read
+  were missing from the repository. They are now in `docs/agent-setup/SKILL.md`.
+- **A new README:** short, with moving pictures of what Mint does.
+- **`./set-key.sh` keeps your other keys.** Run from a new clone, it replaced the installed app's whole key file, so keys
+  saved in Settings (another provider's, a Telegram bot token) were lost. Now it changes the Gemini key only. Before the
+  dependencies are installed it saves the key and says it is not checked yet, instead of stopping with an error.
+- **[PRIVACY.md](PRIVACY.md) says more:** it now names the other AI providers you can add, web searches, weather and
+  headlines, connected apps and model downloads.
+
 ## 1.5.0 (2026-12-22)
 
 - **Keep talking while Mint looks something up.** Ask for the weather, a file or your mail, and say something else
