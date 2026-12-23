@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.3 (2026-12-23)
+
 A release of repairs: every part of Mint was gone through for bugs, and the repairs come with tests.
 
 **Talking to Mint**
