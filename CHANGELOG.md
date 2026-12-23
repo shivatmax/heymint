@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A word in passing is not a yes.** "Sort my files in alphabetical order" counted as asking for a "Place order" button,
+  because the word "order" was in it. The same went for "check my mail" and Send, "open the payment folder" and Pay, and
+  "reply, but don't send it". Mint now presses a button that buys, sends, deletes or closes only when you ask for that,
+  and asks you when it isn't sure. Asking for a draft ("write an email to Alex") is not asking to send it.
+
 ## 1.5.3 (2026-12-23)
 
 A release of repairs: every part of Mint was gone through for bugs, and the repairs come with tests.

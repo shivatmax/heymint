@@ -385,7 +385,7 @@ async def guard(core, name: str, args: dict):
 
 # --- Asking before irreversible things ----------------------------------------------------------
 
-# A risky word in a command or control -> words that show the user asked for it.
+# A risky word in a command or control -> words that ask for it, where they are used to ask (wanted.py).
 _RISKY = {
     "send": ("send", "email", "mail", "reply", "post", "submit"),
     "submit": ("submit", "send", "post", "apply"),
@@ -430,10 +430,12 @@ def _risky(text: str, request: str | None = None) -> str:
     if request is None:
         from mint.app import live
         request = live.request() or ""
-    words = " " + " ".join(re.findall(r"[a-z]+", (text or "").lower())) + " "
-    request = " ".join(request.lower().replace("’", "'").split())
+    from mint.tools import wanted
+    words = wanted.label_words(text)
+    said, request = " ".join(request.lower().replace("’", "'").split()), wanted.plain(request)
     for risky, asked in _RISKY.items():
-        if f" {risky} " in words and not any(_asked(request, a) for a in asked):
+        if f" {risky} " in words and not (any(_asked(said, a) for a in asked)              # its word is there...
+                                          and wanted.wanted(request, risky, asked)):       # ...and asks for it
             return risky
     return ""
 
