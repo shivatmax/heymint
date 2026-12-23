@@ -244,7 +244,9 @@ def declarations() -> list[types.FunctionDeclaration]:
 
         # --- Tier 2 ----------------------------------------------------------
         _fn("set_preference",
-            "Change how you (Mint) behave or look, when the user asks: 'don't speak, just "
+            "Read or change Mint's OWN settings (the Mint Settings window, not macOS): any switch by the name on "
+            "screen ('is See my screen while I talk on?' -> setting='See my screen while I talk', value=status; "
+            "'turn off Little sounds' -> value=off). Also how you behave or look, when the user asks: 'don't speak, just "
             "chat' -> spoken_replies off; 'talk to me again' / 'speak' -> spoken_replies on; "
             "'turn off the mic' -> microphone off (then they can only type); 'make it purple' "
             "-> theme; 'move to the bottom left' -> position; also the orb's face, the on-screen "
@@ -256,13 +258,12 @@ def declarations() -> list[types.FunctionDeclaration]:
             "screenshot_to = clipboard; file; both), and the language you answer in ('always answer in Hindi' -> "
             "reply_language = Hindi; 'answer in whatever language I speak' -> reply_language = auto). Confirm "
             "briefly what you changed.",
-            {"setting": {**STRING, "enum": ["spoken_replies", "microphone", "theme", "position",
-                                            "face", "effects", "word_animation", "listen_while_working",
-                                            "activity_timeline", "screen_memory", "storage_folder",
-                                            "instant_commands",
-                                            "screenshot_to", "reply_language"]},
+            {"setting": {**STRING, "description":
+                         "spoken_replies, microphone, theme, position, face, effects, word_animation, "
+                         "listen_while_working, activity_timeline, screen_memory, storage_folder, instant_commands, "
+                         "screenshot_to, reply_language, or a setting's name as written in Mint's Settings."},
              "value": {**STRING, "description":
-                       "on/off for switches (activity_timeline, screen_memory also: clear); theme: mint (green), blue, aurora (teal/violet), sunset "
+                       "status (only read it); on/off for switches (activity_timeline, screen_memory also: clear); theme: mint (green), blue, aurora (teal/violet), sunset "
                        "(orange), rose (pink), mono (white); position: top-right, "
                        "top-left, top-center, bottom-right, bottom-left."}},
             ["setting", "value"]),

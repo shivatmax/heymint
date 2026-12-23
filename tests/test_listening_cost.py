@@ -14,6 +14,7 @@ import types
 
 import numpy as np
 import pytest
+from cost import cpu_seconds
 
 try:
     from mint.voice import engine as audio_vp
@@ -284,10 +285,11 @@ def test_the_plain_audio_class_is_left_alone(monkeypatch):
 
 def _per_call(fn, n):
     fn()
-    started = time.perf_counter()
-    for _ in range(n):
-        fn()
-    return (time.perf_counter() - started) / n
+
+    def calls():
+        for _ in range(n):
+            fn()
+    return cpu_seconds(calls) / n
 
 
 @pytest.mark.parametrize("rate", [48000, 44100, 24000, 16000])

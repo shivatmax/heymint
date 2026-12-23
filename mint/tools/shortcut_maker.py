@@ -279,7 +279,8 @@ def _b_email(v, b):
 # Shell commands that are never put in a shortcut, whatever the plan says.
 _SHELL_NEVER = re.compile(r"\b(sudo|rm|rmdir|srm|shred|mkfs|newfs|dd|diskutil|fdisk|launchctl|csrutil|chmod|chown|"
                           r"kill|killall|pkill|shutdown|reboot|halt|passwd|dscl|security|defaults\s+delete|"
-                          r"tmutil\s+delete|osascript)\b|>\s*/|curl[^|]*\|\s*(ba|z)?sh|:\(\)\s*\{", re.I)
+                          r"tmutil\s+delete|osascript)\b|\bfind\b[^|;&]*\s-delete\b|>\s*[\"']?/|"
+                          r"(?<!>)>\s*[\"']?(~|\$\{?HOME)|curl[^|]*\|\s*(ba|z)?sh|:\(\)\s*\{", re.I)
 
 
 def _b_shell(v, b):

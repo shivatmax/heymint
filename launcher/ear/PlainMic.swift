@@ -18,6 +18,7 @@ final class PlainMic {
     /// What the running microphone does when another one becomes the default. One listener for good: Swift hands CoreAudio
     /// a new block each time, so one that was added can never be removed (it would start the microphone in a call).
     private static var onChange: (() -> Void)?
+    private static weak var latest: PlainMic?           // whose `onChange` it is
     private static let watching: OSStatus = {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice,
                                                  mScope: kAudioObjectPropertyScopeGlobal,
@@ -82,12 +83,13 @@ final class PlainMic {
         queue = made
         _ = PlainMic.watching
         PlainMic.onChange = onChange
+        PlainMic.latest = self
         return nil
     }
 
     func stop() {
         guard let queue else { return }
-        PlainMic.onChange = nil
+        if PlainMic.latest === self { PlainMic.onChange = nil }      // (another may have taken over already)
         self.queue = nil
         AudioQueueStop(queue, true)
         AudioQueueDispose(queue, true)

@@ -465,3 +465,27 @@ def test_latest_in_a_news_question_does_not_switch_off_the_answered_cache():
     assert not background._AGAIN.search("is it up to date")
     assert background._AGAIN.search("check again please")
     assert background._AGAIN.search("refresh it")
+
+
+@pytest.mark.parametrize("answer", ["NOT DONE: the app isn't connected.", "NOT SENT: nothing was sent.",
+                                    "REFUSED: not allowed."])
+def test_a_background_call_that_did_not_do_it_is_not_reported_finished(monkeypatch, answer):
+    ended = []
+    hub.runs.clear()
+
+    async def end(run, status, result):
+        ended.append(status)
+    monkeypatch.setattr(hub, "_end", end)
+    monkeypatch.setattr(hub, "emit", lambda *a, **k: None)
+
+    async def tool():
+        return answer, None
+
+    async def go():
+        background.detach(asyncio.ensure_future(tool()), "app_data", {}, "it is taking a while")
+        await asyncio.sleep(0.05)
+    try:
+        asyncio.run(go())
+    finally:
+        hub.runs.clear()
+    assert ended == ["failed"]

@@ -209,14 +209,14 @@ def test_a_screen_request_started_again_knows_what_was_done(desk, monkeypatch): 
 
     def act(a, shot):
         if a["action"] == "type":
-            gate.wait(5)                                        # Mint quits during this one
+            gate.wait(60)                                       # Mint quits during this one
         return real(a, shot)
     monkeypatch.setattr(op, "act", act)
     desk.scripts["send the report to Alex"] = [{"action": "click", "element": 1},
                                                {"action": "type", "text": "a private line", "enter": True}]
     op.start("send the report to Alex")
-    assert _wait(lambda: any("unknown" in s for r in job_store._load() for s in r["steps"]))
-    op.change("cc Sam")
+    assert _wait(lambda: any("unknown" in s and "type" in s for r in job_store._load() for s in r["steps"]), 30)
+    op.change("cc Sam")                                          # (the click before it reads "unknown" for a moment too)
     assert "private" not in job_store.STORE.read_text()         # what was typed is not kept
     first = op._run
     left = job_store.STORE.read_text()

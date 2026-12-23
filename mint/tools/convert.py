@@ -707,6 +707,10 @@ def _tables_from_image(image, what: str) -> list[dict]:
     return _extract_tables([types.Part.from_bytes(data=buffer.getvalue(), mime_type="image/jpeg")], what)
 
 
+# Commas that group thousands ("1,200", "12,00,000"); "2,5" and "1,2,3" are not one number.
+_GROUPED = re.compile(r"-?[$€£₹¥]?-?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d+)?%?")
+
+
 def _value(value):
     """A cell as the right type: numbers, percentages, amounts with a currency sign, dates."""
     from mint.tools.sheets import _cell
@@ -715,7 +719,9 @@ def _value(value):
     text = str(value).strip()
     if not text:
         return None, None
-    plain = re.sub(r"(?<=[$€£₹¥])\s+|\s+(?=%$)|[,\u00a0\u202f]", "", text)      # "₹ 1,200" -> "₹1200"; "98200 11111" stays
+    plain = re.sub(r"(?<=[$€£₹¥])\s+|\s+(?=%$)|[\u00a0\u202f]", "", text)       # "₹ 1,200" -> "₹1,200"; "98200 11111" stays
+    if _GROUPED.fullmatch(plain):
+        plain = plain.replace(",", "")
     match = re.fullmatch(r"(-?)([$€£₹¥])?(-?\d+(?:\.\d+)?)(%)?", plain)
     if match and not (re.fullmatch(r"0\d+", match.group(3))):        # 007 and phone-like ids stay text
         number = float(match.group(3)) * (-1 if match.group(1) else 1)

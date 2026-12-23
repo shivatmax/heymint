@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import collections
 import datetime as dt
+import functools
 import hashlib
 import logging
 import math
@@ -56,6 +57,7 @@ import time
 from pathlib import Path
 
 from mint.core import config
+from mint.knowledge.history_index import damaged
 
 log = logging.getLogger("mint.knowledge.screen_memory")
 
@@ -690,26 +692,118 @@ _STOP = set("a an the of to in on for and or is are was were be been it its this
             "earlier today yesterday morning afternoon evening".split())
 
 
+def _healing(method):
+    """Damage may show only in the middle of a query: start a new database and do it once more."""
+    @functools.wraps(method)
+    def run(self, *args, **kwargs):
+        with self._lock:
+            self._follow()
+        try:
+            return method(self, *args, **kwargs)
+        except sqlite3.DatabaseError as error:
+            if not damaged(error):
+                raise
+            with self._lock:
+                rebuilt = self._rebuild_index()
+                if not rebuilt:
+                    self._start_again(error)
+            try:
+                return method(self, *args, **kwargs)
+            except sqlite3.DatabaseError as again:
+                if not rebuilt or not damaged(again):
+                    raise
+                with self._lock:
+                    self._start_again(again)
+                return method(self, *args, **kwargs)
+    return run
+
+
 class Store:
     """SQLite + FTS5 (external content: the text is stored once, the index refers to it). One connection, used under
     a lock from any thread."""
 
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, timeout: float = 5):
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         os.chmod(self.folder, 0o700)
         self.thumbs = self.folder / "thumbs"
         self.path = self.folder / "memory.db"
         self._lock = threading.Lock()
-        new = not self.path.exists()
-        if new:
+        self.timeout = timeout
+        self._file = 0                      # which file the connection has open
+        try:
+            self._connect()
+        except sqlite3.DatabaseError as error:
+            if not damaged(error):
+                raise
+            self._start_again(error)
+
+    def _on_disk(self) -> int:
+        try:
+            return self.path.stat().st_ino
+        except OSError:
+            return 0
+
+    def _follow(self) -> None:
+        """Another connection replaced a damaged file: what this one writes would be lost in the old one."""
+        if self._on_disk() != self._file:
+            self.db.close()
+            self._connect()
+
+    def _rebuild_index(self) -> bool:
+        """The search index is a copy: with every capture still readable, only the index is made again."""
+        if not self.fts:
+            return False
+        try:
+            self.db.execute("SELECT sum(length(text) + length(title) + length(app) + length(url)) FROM captures"
+                            ).fetchone()
+            self.db.execute("DROP TABLE captures_fts")
+            self._schema()
+            self.db.execute("INSERT INTO captures_fts(captures_fts) VALUES ('rebuild')")
+        except sqlite3.Error:
+            return False
+        log.warning("screen memory: the search index was damaged; made again")
+        return True
+
+    def _start_again(self, error: Exception) -> None:
+        """Nothing can read it any more, and it must not stay past its days: start over (unless another
+        connection just did)."""
+        if getattr(self, "db", None) is not None:
+            self.db.close()
+        if not self._file or self._on_disk() == self._file:
+            log.warning("screen memory database damaged (%s); starting a new one", error)
+            for suffix in ("", "-wal", "-shm"):
+                Path(f"{self.path}{suffix}").unlink(missing_ok=True)
+            shutil.rmtree(self.thumbs, ignore_errors=True)
+        self._connect()
+
+    def _connect(self) -> None:
+        if not self.path.exists():
             os.close(os.open(self.path, os.O_WRONLY | os.O_CREAT, 0o600))      # private from the first byte
-        self.db = sqlite3.connect(str(self.path), check_same_thread=False, timeout=5, isolation_level=None)
+        self._file = self._on_disk()
+        self.db = sqlite3.connect(str(self.path), check_same_thread=False, timeout=self.timeout, isolation_level=None)
         self.db.row_factory = sqlite3.Row
-        for pragma in ("auto_vacuum=INCREMENTAL", "journal_mode=WAL", "synchronous=NORMAL", "cache_size=-512",
-                       "secure_delete=ON", "temp_store=MEMORY"):
-            self.db.execute(f"PRAGMA {pragma}")
-        self.fts = self._schema()
+        try:
+            for pragma in ("auto_vacuum=INCREMENTAL", "journal_mode=WAL", "synchronous=NORMAL", "cache_size=-512",
+                           "secure_delete=ON", "temp_store=MEMORY"):
+                self._pragma(pragma)
+            self.fts = self._schema()
+        except sqlite3.Error:
+            self.db.close()
+            raise
+
+    def _pragma(self, pragma: str) -> None:
+        """Two connections that open a new file at the same moment: turning WAL on answers "locked" at once, whatever
+        the timeout."""
+        until = time.monotonic() + self.timeout
+        while True:
+            try:
+                self.db.execute(f"PRAGMA {pragma}")
+                return
+            except sqlite3.OperationalError as error:
+                if "locked" not in str(error) or time.monotonic() > until:
+                    raise
+                time.sleep(0.01)
 
     def _schema(self) -> bool:
         self.db.execute("CREATE TABLE IF NOT EXISTS captures(id INTEGER PRIMARY KEY, t REAL NOT NULL, app TEXT, "
@@ -740,11 +834,13 @@ class Store:
 
     # writing
 
+    @_healing
     def seen(self, digest: str, since: float) -> bool:
         with self._lock:
             return self.db.execute("SELECT 1 FROM captures WHERE hash = ? AND t >= ? LIMIT 1",
                                    (digest, since)).fetchone() is not None
 
+    @_healing
     def add(self, row: dict, thumb: bytes | None = None) -> int:
         with self._lock:
             cur = self.db.execute(
@@ -781,6 +877,7 @@ class Store:
         self.db.execute(f"DELETE FROM captures WHERE {where}", args)
         return len(rows)
 
+    @_healing
     def forget_since(self, since: float) -> int:
         """Everything noted at or after `since` (epoch seconds) - thumbnails too."""
         with self._lock:
@@ -788,6 +885,7 @@ class Store:
             self._compact()
         return count
 
+    @_healing
     def forget_between(self, since: float, until: float) -> int:
         """Everything noted in [since, until) - thumbnails too."""
         with self._lock:
@@ -795,6 +893,7 @@ class Store:
             self._compact()
         return count
 
+    @_healing
     def forget_all(self) -> int:
         with self._lock:
             count = self.db.execute("SELECT COUNT(*) FROM captures").fetchone()[0]
@@ -815,6 +914,7 @@ class Store:
         except sqlite3.Error:
             log.debug("screen memory compact", exc_info=True)
 
+    @_healing
     def prune(self, now: float | None = None, days: int = KEEP_DAYS, thumb_days: int = THUMB_DAYS,
               max_bytes: int = MAX_BYTES) -> int:
         """Text older than `days`, thumbnails older than `thumb_days`, and the oldest rows while the folder is
@@ -863,10 +963,12 @@ class Store:
 
     # reading
 
+    @_healing
     def count(self) -> int:
         with self._lock:
             return int(self.db.execute("SELECT COUNT(*) FROM captures").fetchone()[0])
 
+    @_healing
     def oldest(self) -> float | None:
         with self._lock:
             row = self.db.execute("SELECT MIN(t) FROM captures").fetchone()
@@ -877,6 +979,7 @@ class Store:
         words = [w for w in re.findall(r"\w+", (query or "").lower()) if w not in _STOP and len(w) > 1]
         return list(dict.fromkeys(words))[:12]
 
+    @_healing
     def search(self, query: str, start: float = 0.0, end: float | None = None, limit: int = 8) -> list[dict]:
         """Best matches first, at most one per window title: [{id, t, app, title, url, snippet, thumb}]. Every word
         must match (prefixes count); with no such row, any word may."""
@@ -947,6 +1050,7 @@ class Store:
                 break
         return out
 
+    @_healing
     def summary(self, start: float, end: float) -> list[dict]:
         """Time per app in [start, end), with its most seen windows: [{app, seconds, windows: [(title, url)]}].
         The time between two looks counts for the first, at most 5 minutes (a gap is not time spent)."""

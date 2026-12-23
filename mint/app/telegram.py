@@ -83,6 +83,7 @@ STALE = 600                 # a message older than this (the Mac was asleep) is 
 QUIET_END = 90              # after Mint's reply, this long with nothing more ends the request
 SILENT_END = 240            # no event at all for this long: give up mirroring
 LONGEST = 30 * 60           # a request mirrored for this long is closed
+WORK_CAP = 5 * 60           # a tool with no end after this long is not waited for
 MAX_FILE = 20 * 1024 * 1024    # the most a bot may download (getFile)
 MAX_UPLOAD = 50 * 1024 * 1024  # the most a bot may send (sendDocument)
 MAX_FILES = 5
@@ -360,8 +361,10 @@ class Request:
         self.frame = 0                      # the spinner turns one frame per edit
         self.last_edit = 0.0
         self.finished = ""
+        self.running = 0                    # tools started and not yet ended
 
     def start_tool(self, name: str, args: dict) -> None:
+        self.running += 1
         if name == "plan_task":
             self.plan_goal = str(args.get("goal", ""))[:80]
             self.plan = [[str(s)[:80], "·"] for s in (args.get("steps") or []) if str(s).strip()][:12]
@@ -376,6 +379,7 @@ class Request:
         self.dirty = True
 
     def end_tool(self, name: str, args: dict, result: str) -> None:
+        self.running = max(0, self.running - 1)     # a refused tool ends without having started
         self.results.append(result)
         if name == "step_done":
             number = str(args.get("step", "")).strip().rstrip(".")
@@ -1960,9 +1964,11 @@ class Bridge:
         now = time.monotonic()
         if request.scan_until > now:
             self._scan_cards(request)
-        if request.last_reply and now - max(request.last_reply, request.last_event) > QUIET_END:
+        # A running tool is not the end of the request (and its read-only rule still holds).
+        working = request.running and now - request.last_event <= WORK_CAP
+        if not working and request.last_reply and now - max(request.last_reply, request.last_event) > QUIET_END:
             self.finish(request, "quiet")
-        elif now - request.last_event > SILENT_END or now - request.started > LONGEST:
+        elif (not working and now - request.last_event > SILENT_END) or now - request.started > LONGEST:
             self.finish(request, "quiet")
         else:
             if now - self.typing_at >= TYPING_EVERY:

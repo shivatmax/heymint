@@ -7,6 +7,7 @@ was sent, and answers from a script."""
 import json
 import sys
 import textwrap
+import threading
 import time
 
 import pytest
@@ -570,6 +571,12 @@ def test_the_event_loop_never_waits_for_a_sign_in_check(fake, monkeypatch):
 
 
 def test_a_stale_status_is_refreshed_once_for_the_voice_note(fake, monkeypatch):
+    def idle():
+        end = time.monotonic() + 30
+        while claude_plan._refreshing.is_set() and time.monotonic() < end:
+            time.sleep(0.01)
+        return not claude_plan._refreshing.is_set()
+    assert idle()                                   # (no refresh left over from an earlier test)
     claude_plan.status()
     with claude_plan._status_lock:
         claude_plan._status["at"] -= claude_plan.STATUS_TTL + 1
@@ -577,10 +584,18 @@ def test_a_stale_status_is_refreshed_once_for_the_voice_note(fake, monkeypatch):
     real_thread = claude_plan.threading.Thread
     monkeypatch.setattr(claude_plan.threading, "Thread",
                         lambda *a, **k: started.append(k.get("name")) or real_thread(*a, **k))
-    claude_plan.voice_note()
+    real_status, release = claude_plan.status, threading.Event()
+
+    def held(fresh=False):                          # the refresh is still under way when the second note is asked for
+        release.wait(30)
+        return real_status(fresh=fresh)
+    monkeypatch.setattr(claude_plan, "status", held)
+    before = claude_plan._status["at"]
+    assert claude_plan.voice_note()                 # from the stale answer, at once
     claude_plan.voice_note()
     assert started.count("claude-plan-status") == 1
-    time.sleep(0.6)
+    release.set()
+    assert idle() and claude_plan._status["at"] > before
     assert claude_plan.voice_note()
 
 

@@ -260,7 +260,7 @@ def test_write_notes_uses_think(monkeypatch):
     monkeypatch.setattr(llm, "think", lambda prompt, models=None, **k: calls.append((models, k)) or ("# Notes\n", "claude-x"))
     text, _model = meetings.write_notes(None, "[0:01] You: hi", {"title": "T", "seconds": 60})
     assert text == "# Notes\n"
-    assert calls[0][0] == meetings.NOTES_MODELS and calls[0][1]["kind"] == "meeting notes"
+    assert [models for models, k in calls if k.get("kind") == "meeting notes"] == [meetings.NOTES_MODELS]
 
 
 def test_names_are_never_asked_of_a_model_from_the_words_alone(monkeypatch):

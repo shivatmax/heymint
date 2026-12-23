@@ -273,7 +273,8 @@ FAMILIES: dict[str, dict] = {
         "words": "show point highlight underline circle box arrow mark where orb move up down left right "
                  "circle notch island dynamic orb mode voice deeper cheerful accent card count list tiles "
                  "screen share hide visible speak talk chat mic microphone theme color pink purple position "
-                 "language reply hindi setting preference spoken",
+                 "language reply hindi setting settings preference spoken turn enable disable see my screen while "
+                 "talk memory timeline sounds haptics captions voice lock",
         "prompts": ("guides.SETTINGS", "extra_tools.SHOWING", "extra_tools.EXPRESSIVE", "cards")},
     "drawn cards: explaining with a hand-drawn sketch": {
         "label": "drawn sketches",
@@ -620,10 +621,10 @@ def prompt_line() -> str:
     # The everyday hidden tools by name, so a timer or the next meeting is one step, not find_tools and then
     # use_tool. The rest by topic only: find_tools says what there is.
     return ("use_tool these directly: set_timer(minutes,cancel), create_reminder(title,when), calendar_events(), "
-            "find_files(query), get_selected_text(), mac(control,value), browser(action,target), web_goal(goal: a "
-            "many-step job on a website). find_tools also has files, mail, documents, videos, meetings, memory, "
-            "screenshots, settings, connected apps and more. A tool named in these instructions but not in your "
-            "list: use_tool.")
+            "find_files(query), get_selected_text(), mac(control,value), browser(action,target), web_goal(goal), "
+            "music(action,query), ask_apps(question), draw_card(title,steps) [{say,pieces:[{type:box|arrow,id,label,"
+            "from,to}]}]. find_tools: files, mail, videos, meetings, memory, settings, apps. "
+            "Tool not in your list: use_tool.")
 
 
 def prompt_parts(parts: list[str]) -> list[str]:

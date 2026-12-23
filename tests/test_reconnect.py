@@ -577,3 +577,31 @@ def test_a_connection_that_keeps_dying_at_once_waits_longer_each_time(monkeypatc
     asyncio.run(run())
     assert waits[:6] == [2, 4, 8, 16, 32, 60] and waits[6] == 60
     assert waits[-1] == 2                                      # healthy again: back to a quick retry
+
+
+def test_a_network_blip_keeps_the_conversation(monkeypatch):
+    """Wi-Fi off for a few seconds (or just after sleep): the second failed try dropped the resumption handle, so
+    Mint forgot what was being talked about."""
+    m = _mint()
+    monkeypatch.setattr(m, "_count_down", lambda delay, why: asyncio.sleep(0), raising=False)
+
+    async def run():
+        for attempt in (1, 2, 3):
+            await m._backoff(OSError("[Errno 8] nodename nor servname provided, or not known"), attempt)
+    asyncio.run(run())
+    assert m._resume_handle == "handle-1"
+
+
+def test_words_given_during_the_wait_reconnect_at_once():
+    """The network is back but the caption still counts down 30-60 s: words held on the talk keys waited it out,
+    and after HELD_FOR were thrown away."""
+    for field, value in (("_held_clip", {"pcm": b"", "sends": 0}), ("_pending_text", ["open the notes"])):
+        m = _mint(_pending_text=[], _held_clip=None, ui=type("UI", (), {"action": lambda self, line: None})())
+
+        async def run():
+            loop = asyncio.get_running_loop()
+            loop.call_later(0.1, setattr, m, field, value)
+            began = loop.time()
+            await m._count_down(8.0, "No connection")
+            return loop.time() - began
+        assert asyncio.run(run()) < 3.0, field

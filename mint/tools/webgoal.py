@@ -1125,7 +1125,11 @@ class Task:
                 self.page = self.observe()
             except Stale:
                 time.sleep(0.4)                              # a navigation under way
-                self.page = self.observe()
+                try:
+                    self.page = self.observe()
+                except Stale:
+                    return self._result("blocked", "The last step was done, but the page after it didn't load in "
+                                        "time. Look at the page before doing that step again.", started)
             step["page_changed"] = self.page["fingerprint"] != page["fingerprint"]
             tries = self._tries.setdefault(page["url"].split("?")[0].split("#")[0], {})
             tries[(action.get("node"), action["kind"])] = tries.get((action.get("node"), action["kind"]), 0) + 1
@@ -1557,7 +1561,7 @@ def _tell(run):
 
 def _log_run(task: Task, result: Result) -> None:
     try:
-        from mint.core import config
+        from mint.core import config, logs
         path = config.PROJECT_ROOT / "web-runs.jsonl"
         row = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "goal": task.goal[:300], "mode": task.mode,
                "status": result.status, "seconds": result.seconds, "actions": len(result.steps),
@@ -1566,8 +1570,8 @@ def _log_run(task: Task, result: Result) -> None:
         if task.mode == "chrome" and task.tab is not None:
             row["profile"] = task.tab.profile
             row["pick"] = getattr(task.tab.b, "last_pick", None)
-        with path.open("a") as f:
-            f.write(json.dumps(row) + "\n")
+        with logs.open_capped(path) as f:
+            f.write((json.dumps(row) + "\n").encode())
     except Exception:
         log.debug("could not log the web run", exc_info=True)
 

@@ -411,6 +411,9 @@ class ChatPanel:
             tw, th = math.ceil(rect.size.width) + 4, math.ceil(rect.size.height) + 2
             label, view = row["label"], row["view"]
             label.setAttributedStringValue_(attributed)
+            # The field's own lines can be taller than the string's measure: a point short, and it drops the last one.
+            need = label.cell().cellSizeForBounds_(AppKit.NSMakeRect(0, 0, tw, 10000))
+            th = max(th, math.ceil(need.height))
             if bubble:
                 bw, bh = tw + 22, th + 14
                 x = W - PAD - bw if kind == "user" else PAD

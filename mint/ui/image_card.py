@@ -218,6 +218,7 @@ class _ImageCardTarget(AppKit.NSObject):
 class ImageCard:
     def __init__(self) -> None:
         self.panel = None
+        self.ticker = None
         self.versions: list[dict] = []      # {"path", "prompt", "note"}, oldest first
         self.index = -1
         self.style = ""
@@ -402,8 +403,14 @@ class ImageCard:
         self.hint.setAlignment_(AppKit.NSTextAlignmentCenter)
         card.addSubview_(self.hint)
 
-        self.ticker = AppKit.NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
-            1 / 20, self.target, "tick:", None, True)
+    def _ticking(self, on: bool) -> None:
+        """The face and the × follow the pointer only while the card is up: a closed card keeps no timer."""
+        if on and self.ticker is None:
+            self.ticker = AppKit.NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+                1 / 20, self.target, "tick:", None, True)
+        elif not on and self.ticker is not None:
+            self.ticker.invalidate()
+            self.ticker = None
 
     def _round_button(self, symbol, action, size, bg, alpha, ink, symbol_size, tip):
         button = _ImageCardButton.buttonWithImage_target_action_(gfx.symbol(symbol, symbol_size, "bold"),
@@ -651,6 +658,7 @@ class ImageCard:
             self.refresh()
             return
         self.opened = True
+        self._ticking(True)
         front = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
         if front is not None and front.processIdentifier() != os.getpid():
             self.previous_app = front
@@ -679,6 +687,8 @@ class ImageCard:
                 self.panel.setAlphaValue_(1.0)
                 self.panel.orderFront_(None)
                 return
+            self._ticking(False)
+            self._images.clear()                            # full-size pictures; read again from disk if reopened
             self._orb_alpha(1.0, 0.18)
             if previous is not None and not previous.isTerminated() and AppKit.NSApp().isActive():
                 previous.activateWithOptions_(0)

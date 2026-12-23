@@ -284,10 +284,13 @@ class NotchMenu:
 
     def _watch(self) -> None:
         """A click anywhere else, or Esc, rolls it back up."""
-        def outside(event):
+        def outside(event):                 # the global monitor's: must return nothing (a void block)
             if self.is_open() and time.monotonic() - self.opened_at > 0.15:
                 if not AppKit.NSPointInRect(AppKit.NSEvent.mouseLocation(), self.panel.frame()):
                     self.close()
+
+        def inside(event):
+            outside(event)
             return event
 
         def key(event):
@@ -298,7 +301,7 @@ class NotchMenu:
         mask = AppKit.NSEventMaskLeftMouseDown | AppKit.NSEventMaskRightMouseDown
         self.monitors = [
             AppKit.NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(mask, outside),
-            AppKit.NSEvent.addLocalMonitorForEventsMatchingMask_handler_(mask, outside),
+            AppKit.NSEvent.addLocalMonitorForEventsMatchingMask_handler_(mask, inside),
             AppKit.NSEvent.addLocalMonitorForEventsMatchingMask_handler_(AppKit.NSEventMaskKeyDown, key)]
 
     def close(self, animated: bool = True) -> None:

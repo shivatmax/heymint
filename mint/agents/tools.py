@@ -14,6 +14,7 @@ import html
 import json
 import os
 import re
+import signal
 import subprocess
 import threading
 import time
@@ -193,8 +194,7 @@ def run(name: str, args: dict, workspace: Path, team_root: Path | None = None, d
                 lines = [ln for ln in str(args["command"]).splitlines()[:8]]
                 if not guard.ask(guard.Danger(kind, f"run a command that {why}", lines, mono=True), _agent_name()):
                     return "NOT RUN: the user didn't allow this command. Nothing was changed; don't try another way."
-            done = subprocess.run(str(args["command"]), shell=True, cwd=workspace, capture_output=True,
-                                  text=True, timeout=60)
+            done = _shell(str(args["command"]), workspace)
             out = (done.stdout + ("\n" + done.stderr if done.stderr else ""))[-6000:]
             return f"exit {done.returncode}\n{out}"
     except subprocess.TimeoutExpired:
@@ -202,6 +202,21 @@ def run(name: str, args: dict, workspace: Path, team_root: Path | None = None, d
     except Exception as error:
         return f"{name} failed: {str(error)[:300]}"
     return f"Unknown tool {name}."
+
+
+def _shell(command: str, workspace, timeout: float = 60) -> subprocess.CompletedProcess:
+    """A shell command in its own process group, so a timeout stops everything it started, not only the shell."""
+    with subprocess.Popen(command, shell=True, cwd=workspace, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, errors="replace", start_new_session=True) as proc:
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except BaseException:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            raise
+    return subprocess.CompletedProcess(command, proc.returncode, out, err)
 
 
 DDG_GAP = 1.0              # seconds between two DuckDuckGo requests from this process

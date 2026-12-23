@@ -123,6 +123,10 @@ class Enroller:
     def feed(self, pcm: bytes, level: float) -> None:
         if self.step in ("training", "done") or self.cancelled:
             return
+        if self.step == "test" and time.monotonic() > self._test_until:      # also when nobody says anything
+            self.step = "done"
+            self.on_done(True, self._summary())
+            return
         self._level_seen = level
         if self.on_level is not None and time.monotonic() - self._level_pushed > 0.08:
             self._level_pushed = time.monotonic()
@@ -156,9 +160,6 @@ class Enroller:
             voiced = self._voiced
             self._segment, self._pre, self._loud = [], [], 0
             self._finished(audio, voiced)
-        if self.step == "test" and time.monotonic() > self._test_until:
-            self.step = "done"
-            self.on_done(True, self._summary())
 
     def _finished(self, audio: np.ndarray, voiced: float) -> None:
         if self.step == "wake":

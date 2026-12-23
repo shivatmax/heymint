@@ -184,7 +184,11 @@ def show(query: str, style: str = "box", note: str = "", scroll: bool = True, se
     window = ocr._front_window()
     where = f" in {window['app']}" if window and window.get("app") else ""
     moved, direction, reads, last_seen = 0, "down", 0, None
+    from mint.app import control
+    asked_at = control.generation()
     while reads < MAX_READS:
+        if control.generation() != asked_at:      # "stop": no more scrolling or looking
+            return f"STOPPED by the user while looking for '{query}'{where}. Nothing was marked."
         reads += 1
         try:
             lines, area = _read()

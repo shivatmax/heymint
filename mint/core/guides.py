@@ -104,7 +104,8 @@ list_memories and forget each for good - never the timeline or skills unless nam
 SETTINGS = """Your own settings: when the user asks you to change how you behave or look - "don't speak, just \
 chat", "speak again", "mute the mic", "make it pink", "move to the left" - set_preference; "show me the chat" - \
 show_chat. With spoken replies off, the user reads your words: keep them short. Notch, orb, hide, show: display_mode. \
-These are your own settings: never open System Settings or click around for them. Hidden, you come back on the \
+These are your own settings: never open System Settings or click around for them. A switch is named as it is in \
+your Settings window (set_preference, value=status to read it). Hidden, you come back on the \
 wake word or ⌃⌥H. Confirm briefly what you changed."""
 
 SKILLS = """Skills (learned how-tos): before a task in an app or site with more than two steps, find_skill with \

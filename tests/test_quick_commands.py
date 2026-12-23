@@ -246,16 +246,30 @@ def test_a_word_that_may_go_on_waits_a_little_longer(quick):
     _run(m, scenario)
 
 
-def test_what_cannot_simply_be_undone_waits_for_the_rest_of_the_sentence(quick):
+def test_what_cannot_simply_be_undone_waits_for_the_rest_of_the_sentence(quick, monkeypatch):
     m = quick
     m.words = "Lock the screen."
 
     async def scenario():
-        m._open_quick_ears()
-        await _say(m, after=0.36)
-        await asyncio.sleep(0.45)
-        m._hear_short(bytes(FRAME), True)                          # "... in ten minutes"
-        await asyncio.sleep(0.6)
+        # Its pause is held open here: what is said during it does not race the clock of a busy Mac.
+        waits, over = [], asyncio.Event()
+
+        class Held:
+            def __getattr__(self, name):
+                return getattr(asyncio, name)
+
+            async def sleep(self, delay, *a):
+                waits.append(delay)
+                await over.wait()
+        with monkeypatch.context() as held:
+            held.setattr(session, "asyncio", Held())
+            m._open_quick_ears()
+            await _say(m, after=0.36)
+            assert await _wait(lambda: waits, 20)
+            assert waits[0] > 0.3                                  # most of instant.PAUSE is still to come
+            m._hear_short(bytes(FRAME), True)                      # "... in ten minutes"
+            over.set()
+            await asyncio.sleep(0.05)
         assert m.ran == []
         m._open_quick_ears()
         await _say(m, after=0.36)

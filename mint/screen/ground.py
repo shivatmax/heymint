@@ -1308,6 +1308,10 @@ def _scroll_region_search(target: str, action: str, inv: dict):
     wx, wy, ww, wh = inv["window"]
     x = wx + ww * (0.12 if "left" in sides else 0.88)
     point = Quartz.CGPointMake(x, wy + wh * 0.6)
+    pid = inv.get("pid")
+    app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid) if pid else None
+    if app is None or owner_at(x, wy + wh * 0.6) != pid:
+        return None             # the wheel goes to the window on top there, and this one is not it
     from mint.app import control
     for direction in (-1, 1):                      # down first, then back up
         for _ in range(8):
@@ -1317,7 +1321,7 @@ def _scroll_region_search(target: str, action: str, inv: dict):
             Quartz.CGEventSetLocation(event, point)
             Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
             time.sleep(0.35)
-            fresh = inventory()
+            fresh = inventory(app, window_id=inv.get("window_id"))
             pool = [e for e in candidates(fresh, action) if _place_ok(e, place_words, fresh["window"]) > 0]
             hit, why = choose_by_text(target, pool, fresh["window"])
             if hit is not None:
@@ -1626,9 +1630,9 @@ def ground(target: str, action: str = "click", inv: dict | None = None,
 
 # --- 3. acting --------------------------------------------------------------------------------
 
-def _post(kind, point, button=Quartz.kCGMouseButtonLeft, clicks=1):
+def _post(kind, point, button=Quartz.kCGMouseButtonLeft, clicks=1, even_if_stopped=False):
     from mint.app import control
-    if control.stopped():
+    if control.stopped() and not even_if_stopped:
         return
     event = Quartz.CGEventCreateMouseEvent(None, kind, point, button)
     Quartz.CGEventSetIntegerValueField(event, Quartz.kCGMouseEventClickState, clicks)
@@ -1664,10 +1668,13 @@ def mouse_click(x: float, y: float, button: str = "left", double: bool = False, 
     # Enter first, then press: Chromium ignores a press with no hover before it.
     _post(Quartz.kCGEventMouseMoved, point, which)
     time.sleep(0.09)
+    from mint.app import control
     for n in range(count):
+        if control.stopped():
+            break
         _post(down, point, which, n + 1)
         time.sleep(0.045)
-        _post(up, point, which, n + 1)
+        _post(up, point, which, n + 1, even_if_stopped=True)     # never leave the button held down
         time.sleep(0.06)
     axkit.note_click(owner_at(x, y), x, y, label)
     if button != "right":          # an open context menu follows the pointer; leave it
@@ -1690,16 +1697,21 @@ def _learn(mine) -> None:
 def mouse_drag(x0: float, y0: float, x1: float, y1: float, seconds: float = 0.6, pid: int | None = None) -> str:
     """Press at (x0, y0), move to (x1, y1) over `seconds`, release. With Mint's own pointer when both ends are
     in one window (bg_pointer.drag), else with the user's pointer, which goes back where they had it
-    afterwards (unless they moved it meanwhile). -> the route used, as mouse_click."""
-    from mint.app import control
+    afterwards (unless they moved it meanwhile). -> the route used, as mouse_click, or bg_pointer.CANCELLED when
+    the user said stop on the way."""
     from mint.screen import bg_pointer, effect
+    from mint.tools import fastinput
     mine = bg_pointer.drag(x0, y0, x1, y1, seconds, pid=pid)
+    if mine.cancelled:
+        return bg_pointer.CANCELLED
     if mine.landed:
         _debug(f"background pointer drag in {mine.target.app}")
         return bg_pointer.BACKGROUND
     if mine.why:
         _debug(f"background pointer not used for the drag: {mine.why}")
     was = effect.pointer_at()
+    if fastinput.stop_asked():
+        return bg_pointer.CANCELLED
     start = Quartz.CGPointMake(x0, y0)
     _post(Quartz.kCGEventMouseMoved, start)
     time.sleep(0.08)
@@ -1707,16 +1719,25 @@ def mouse_drag(x0: float, y0: float, x1: float, y1: float, seconds: float = 0.6,
     time.sleep(0.12)                        # a held press: lists and canvases tell a drag from a click by it
     steps = max(12, int(seconds * 60))
     for i in range(1, steps + 1):
-        if control.stopped():
+        if fastinput.stop_asked():
             break
         t = i / steps
         t = t * t * (3 - 2 * t)             # ease in and out, like a hand
         _post(Quartz.kCGEventLeftMouseDragged, Quartz.CGPointMake(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t))
         time.sleep(seconds / steps)
     time.sleep(0.08)
-    _post(Quartz.kCGEventLeftMouseUp, Quartz.CGPointMake(x1, y1))
+    end = Quartz.CGPointMake(x1, y1)
+    if cancelled := fastinput.stop_asked():      # stopped: back to where it began, so nothing is dropped anywhere
+        end = start
+        for kind in (Quartz.kCGEventLeftMouseDragged, Quartz.kCGEventLeftMouseUp):     # (_post sends nothing now)
+            Quartz.CGEventPost(Quartz.kCGHIDEventTap,
+                               Quartz.CGEventCreateMouseEvent(None, kind, end, Quartz.kCGMouseButtonLeft))
+    else:
+        _post(Quartz.kCGEventLeftMouseUp, end)      # the button always comes up
     time.sleep(0.1)
-    effect.give_pointer_back(was, (x1, y1))
+    effect.give_pointer_back(was, (end.x, end.y))
+    if cancelled:
+        return bg_pointer.CANCELLED
     _learn(mine)
     return bg_pointer.REAL
 
@@ -2316,6 +2337,7 @@ def act(action: str, target: str, text: str = "", press_return: bool = False,
     from mint.screen import effect
     if control.stopped():
         return "STOPPED by the user; nothing was done."
+    asked_at = control.generation()
     from mint.screen import numbers
     action = (action or "click").lower().replace(" ", "_")
     tags = numbers.command(action, target)
@@ -2386,6 +2408,9 @@ def act(action: str, target: str, text: str = "", press_return: bool = False,
         chosen, inv, why = ground(target, "type" if action == "type" else "click", before)
     if chosen is not None:
         before = inv                    # ground may have taken a fresher look (Electron)
+    if control.generation() != asked_at:      # "stop" said while it was choosing (the vision model takes seconds)
+        front.give_back()
+        return "STOPPED by the user; nothing was done."
     if chosen is None and not own and front.need():
         by_text = _by_screen_text(action, target, text, press_return, inv)   # reads the front window
         if by_text:
@@ -2407,7 +2432,7 @@ def act(action: str, target: str, text: str = "", press_return: bool = False,
     windows_before = effect.window_snapshot()
     if action == "type":
         return _act_type(chosen, name, why, text, press_return, replace, inv, before, app, own, front,
-                         started, windows_before)
+                         started, windows_before, asked_at)
     return _act_click(action, chosen, name, why, inv, before, app, own, front, started, windows_before)
 
 
@@ -2557,7 +2582,8 @@ def _act_click(action, chosen, name, why, inv, before, app, own, front, started,
 
 
 def _act_type(chosen, name, why, text, press_return, replace, inv, before, app, own, front, started,
-              windows_before) -> str:
+              windows_before, asked_at) -> str:
+    from mint.app import control
     from mint.screen import effect
     from mint.tools import everyday as skills
     from mint.tools import fastinput
@@ -2616,9 +2642,16 @@ def _act_type(chosen, name, why, text, press_return, replace, inv, before, app, 
             time.sleep(0.15)
             raw = axkit.attr(ref, "AXValue")
             after = raw if isinstance(raw, str) else None
-            progress, count = (effect.replaced_progress if whole else effect.typed_progress)(value_before, after, text)
+            read = effect.replaced_progress if whole else effect.typed_progress
+            progress, count = read(value_before, after, text)
             route, delivery = "synthetic_events", "foreground"
-        if not keyed or progress == "unchanged":
+            for _ in range(8):          # a busy app shows the keys late: pasting then would type it twice
+                if progress != "unchanged" or control.generation() != asked_at:
+                    break
+                time.sleep(0.15)
+                raw = axkit.attr(ref, "AXValue")
+                progress, count = read(value_before, raw if isinstance(raw, str) else None, text)
+        if control.generation() == asked_at and (not keyed or progress == "unchanged"):
             # 3. Last resort: paste, borrowing the clipboard and putting it back.
             with skills._Clipboard() as clip:
                 clip.board.clearContents()
@@ -2631,10 +2664,15 @@ def _act_type(chosen, name, why, text, press_return, replace, inv, before, app, 
                 "unverifiable"
             count = len(text) if progress == "complete" else 0
             route, delivery = "global_input", "foreground"
+    if not route:
+        return effect.refused("the user said stop, so nothing was typed")
     typed_ok = {"complete": True, "partial": True, "unchanged": False}.get(progress)
     sent_note, how = "", ""
     if press_return and progress != "unchanged":
         time.sleep(0.3)             # let the editor take the text before Return
+    if press_return and control.generation() != asked_at:
+        sent_note, press_return = "; the user said stop, so it was not sent", False
+    if press_return and progress != "unchanged":
         # A chat box with a Send button: click it, as a person would. In
         # ChatGPT (24 Sep) Return emptied the box and the message vanished,
         # unsent, three times in a row, while clicking Send worked at once.

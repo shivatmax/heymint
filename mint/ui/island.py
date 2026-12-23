@@ -852,7 +852,10 @@ class VideoScene(Scene):
         sweep.setRepeatCount_(1e9)
         sweep.setTimingFunction_(Quartz.CAMediaTimingFunction.functionWithName_(
             Quartz.kCAMediaTimingFunctionEaseInEaseOut))
-        scan.addAnimation_forKey_(sweep, "sweep")
+        if kinetics.reduce_motion():
+            scan.setHidden_(True)
+        else:
+            scan.addAnimation_forKey_(sweep, "sweep")
         self.tick(time.time())
 
     def tick(self, now):
@@ -1142,7 +1145,8 @@ class DropScene(Scene):
             march.setToValue_(-18)
             march.setDuration_(0.8)
             march.setRepeatCount_(1e9)
-            ring.addAnimation_forKey_(march, "march")
+            if not kinetics.reduce_motion():
+                ring.addAnimation_forKey_(march, "march")
             icon = AppKit.NSImageView.imageViewWithImage_(gfx.symbol("tray.and.arrow.down.fill", 14))
             icon.setContentTintColor_(_ns(mint))
             icon.setFrame_(AppKit.NSMakeRect(18, mid - 9, 22, 18))

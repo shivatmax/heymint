@@ -538,6 +538,10 @@ def setup_status(args: dict) -> str:
     args = args or {}
     words = str(args.get("feature") or "").strip()
     if words and words.lower() not in ("all", "everything"):
+        from mint.core import own_settings
+        mine = own_settings.named_in(words)
+        if mine is not None:
+            return own_settings.describe(mine) + " Answer in one short sentence."
         feature = resolve(words)
         if feature is None:
             return f"No setup called '{words}'. Known: " + ", ".join(f.title for f in FEATURES) + "."
@@ -627,6 +631,12 @@ def open_setup(args: dict) -> str:
     if not reason:
         return ("NOT OPENED: give `reason` - the user's own words asking to set this up or open its settings. "
                 "Never open Settings on your own.")
+    from mint.core import own_settings
+    mine = own_settings.named_in(words)
+    if mine is not None:
+        if not _open(mine.page, ""):
+            return f"NOT OPENED (Settings can't be opened from here). {own_settings.describe(mine)}"
+        return f"OPENED {own_settings.where(mine)}. {own_settings.describe(mine)} Say it in one short sentence."
     feature = resolve(words)
     if feature is None:
         return (f"NOT OPENED: no setup called '{words}'. Known: " + ", ".join(f.title for f in FEATURES)
@@ -656,7 +666,10 @@ HANDLERS = {"setup_status": setup_status, "open_setup": open_setup}
 PROMPT = """Your own setup: "what can you do?" -> setup_status card=true, then one or two short sentences. "Connect / set \
 up / how do I set up X" -> open_setup with reason=their words. NEVER open Settings on your own or to fix a \
 failure: say what's missing and offer; open only after their yes. An app's connector (Notion, Things) is the \
-connector tool; a shortcut that does something is make_shortcut."""
+connector tool; a shortcut that does something is make_shortcut. A question or change about one of YOUR settings \
+("is See my screen while I talk on?", "turn off Little sounds", Voice lock, Screen memory, Spoken replies) -> use_tool \
+set_preference(setting=that name, value=status/on/off), never macOS System Settings; a macOS setting (Wi-Fi, \
+display, Dock) is mac."""
 
 
 def declarations():

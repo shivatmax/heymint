@@ -42,6 +42,8 @@ SYNC_WAIT = 25.0                  # seconds the tool waits before the job goes o
 SNIFF_SECONDS = 14.0              # how long a page may take to start its video
 MAX_BYTES = 8_000_000_000
 FOLDER = Path.home() / "Downloads"
+RECORD = Path.home() / "Library" / "Application Support" / "Mint" / "downloads.json"
+_record_lock = threading.Lock()
 MEDIA_EXT = re.compile(r"\.(m3u8|mpd|mp4|m4v|mov|webm|mkv|flv)(?:$|[?#])", re.I)
 SEGMENT = re.compile(r"\.(ts|m4s|aac|m4a|vtt|webvtt|key|jpg|jpeg|png|gif|webp)(?:$|[?#])|/(init|seg|segment|chunk|"
                      r"frag)[-_]?\d|[?&](range|bytes)=\d", re.I)
@@ -335,6 +337,45 @@ def _ytdlp_fetch(url: str, folder: Path, quality: str, state: dict, headers: dic
         return _fetch_with(yt_dlp, opts, url, folder, quality, state, name)
 
 
+def _made_from() -> dict:
+    """{file Mint downloaded: the address it came from}."""
+    try:
+        return dict(json.loads((RECORD).read_text()))
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _remember_source(source: str, *paths: str) -> None:
+    with _record_lock:
+        kept = {p: s for p, s in _made_from().items() if os.path.exists(p)}
+        kept.update({p: source for p in paths})
+        try:
+            RECORD.parent.mkdir(parents=True, exist_ok=True)
+            tmp = RECORD.with_suffix(".tmp")
+            tmp.write_text(json.dumps(dict(list(kept.items())[-500:])))
+            tmp.replace(RECORD)
+        except OSError as error:
+            log.info("noting a download: %s", error)
+
+
+def _name_apart(ydl, info: dict, source: str) -> None:
+    """yt-dlp takes a file already there under the same name for this video ("has already been downloaded"):
+    two videos called alike would give the first one twice. Unless that file came from here, pick a free name."""
+    import copy
+    try:
+        chosen = ydl.process_ie_result(copy.deepcopy(info), download=False)
+        path = Path(ydl.prepare_filename(chosen))
+    except Exception:
+        log.debug("name check", exc_info=True)
+        return
+    n = 2
+    free = path
+    while free.exists() and _made_from().get(str(free)) != source:
+        free, n = path.with_name(f"{path.stem} ({n}){path.suffix}"), n + 1
+    if free != path:
+        ydl.params["outtmpl"]["default"] = str(free.with_suffix("")).replace("%", "%%") + ".%(ext)s"
+
+
 def _fetch_with(yt_dlp, opts: dict, url: str, folder: Path, quality: str, state: dict, name: str) -> dict:
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False)
@@ -348,6 +389,8 @@ def _fetch_with(yt_dlp, opts: dict, url: str, folder: Path, quality: str, state:
             raise RuntimeError("it's a live stream that's still on air - try again when it ends")
         state["title"] = name or state.get("title") or info.get("title") or ""
         state["step"] = "Downloading"
+        source = str(info.get("webpage_url") or url)
+        _name_apart(ydl, info, source)
         info = _download_skipping_drm(ydl, info)
     paths = [d.get("filepath") for d in info.get("requested_downloads") or [] if d.get("filepath")]
     path = paths[0] if paths else info.get("filepath") or info.get("_filename")
@@ -362,6 +405,7 @@ def _fetch_with(yt_dlp, opts: dict, url: str, folder: Path, quality: str, state:
            "subs": sorted(info.get("requested_subtitles") or {})}
     if str(quality).lower() not in ("4k", "2160", "1440", "max", "highest", "audio"):
         got["path"] = _quicktime(got["path"], got["vcodec"], info.get("duration"), state)
+    _remember_source(source, path, got["path"])
     return got
 
 

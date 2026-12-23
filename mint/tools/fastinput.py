@@ -12,6 +12,7 @@ terminal app, or Python itself). Launching apps and URLs needs no permission.
 
 from __future__ import annotations
 
+import contextlib
 import subprocess
 import threading
 import time
@@ -61,16 +62,43 @@ def request_accessibility() -> bool:
     ))
 
 
-def _post(event, pid: int | None = None) -> None:
+_stop = threading.local()
+
+
+def stop_asked() -> bool:
+    """Mint's stop switch, or the stop of the job running on this thread (stop_also)."""
+    from mint.app import control
+    check = getattr(_stop, "check", None)
+    return control.stopped() or bool(check is not None and check())
+
+
+@contextlib.contextmanager
+def stop_also(check):
+    """On this thread, `check()` true stops input too: the screen job's own stop doesn't set Mint's switch."""
+    before = getattr(_stop, "check", None)
+    _stop.check = check
+    try:
+        yield
+    finally:
+        _stop.check = before
+
+
+MINE = 0x4D494E54          # on every event Mint sends: its own shortcuts tell them from the user's keys
+
+
+def _post(event, pid: int | None = None, even_if_stopped: bool = False) -> None:
     """Post an event system-wide, or straight to one process.
 
     Targeting a pid matters for multi-key sequences: in testing, focus moved to
     another app halfway through a Slack quick-switch, and the rest of the keys
     typed into that app. Events posted to a pid cannot land anywhere else.
     """
-    from mint.app import control
-    if control.stopped():          # the user said stop: no more input from Mint
+    if stop_asked() and not even_if_stopped:     # the user said stop: no more input from Mint
         return
+    try:
+        Quartz.CGEventSetIntegerValueField(event, Quartz.kCGEventSourceUserData, MINE)
+    except (TypeError, ValueError):
+        pass
     if pid is not None:
         Quartz.CGEventPostToPid(pid, event)
     else:
@@ -85,10 +113,11 @@ _NO_ACCESS = ("Did nothing: Mint lacks Accessibility permission, so key and scro
 
 
 def press_key(key: str, modifiers: list[str] | None = None, times: int = 1,
-              pid: int | None = None) -> str:
+              pid: int | None = None, even_if_stopped: bool = False) -> str:
     """Press a key, optionally with modifiers, one or more times.
 
     With `pid`, the key goes only to that process, whatever is in front.
+    `even_if_stopped`: only for the Escape that cancels a drag the user stopped.
     """
     if not has_accessibility():
         return _NO_ACCESS
@@ -113,8 +142,8 @@ def press_key(key: str, modifiers: list[str] | None = None, times: int = 1,
         # and ChatGPT dropped the message (24 Sep).
         Quartz.CGEventSetFlags(down, flags)
         Quartz.CGEventSetFlags(up, flags)
-        _post(down, pid)
-        _post(up, pid)
+        _post(down, pid, even_if_stopped)
+        _post(up, pid, even_if_stopped)
         time.sleep(0.012)
 
     spoken = "+".join((modifiers or []) + [name])
@@ -233,9 +262,6 @@ class TypingWatch:
         return ""
 
 
-_stop = threading.local()
-
-
 def why_stopped() -> str:
     """Why the last type_unicode on this thread stopped before the end because the focus moved ('' if it didn't)."""
     return getattr(_stop, "reason", "")
@@ -250,12 +276,11 @@ def type_unicode(text: str, pid: int | None = None, gap: float = UNICODE_GAP,
     _stop.reason = ""
     if not has_accessibility():
         return 0
-    from mint.app import control
     pid = pid or _front_pid()
     watch = watch or TypingWatch(pid)
     sent = 0
     for ch in text.replace("\r\n", "\n").replace("\r", "\n"):
-        if control.stopped():
+        if stop_asked():
             break
         _stop.reason = watch.moved(now=sent == 0)
         if _stop.reason:

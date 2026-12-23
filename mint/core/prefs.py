@@ -50,10 +50,14 @@ changes apply at once, shortcuts included.
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import logging
 import os
+import shutil
 import threading
+import time
 
 from mint.core import config
 
@@ -348,6 +352,7 @@ _lock = threading.RLock()
 _values: dict = {}
 _mtime = None
 _listeners: list = []
+_damaged = False               # the file on disk can't be read: copied aside before it is written over
 
 
 def _mtime_now():
@@ -358,12 +363,16 @@ def _mtime_now():
 
 
 def _load() -> dict:
+    global _damaged
     try:
-        stored = json.loads(PATH.read_text())
-        return stored if isinstance(stored, dict) else {}
+        stored = json.loads(PATH.read_text(encoding="utf-8"))
+        _damaged = not isinstance(stored, dict)
+        return stored if isinstance(stored, dict) else dict(_values)
     except FileNotFoundError:
+        _damaged = False
         return {}
-    except (OSError, json.JSONDecodeError) as error:
+    except (OSError, ValueError) as error:            # not JSON, or not even text
+        _damaged = True
         log.warning("settings.json unreadable, keeping current settings: %s", error)
         print(f"  [settings.json is not valid JSON, ignoring the edit: {error}]", flush=True)
         return dict(_values)
@@ -448,16 +457,55 @@ def get(key: str):
 
 
 def _save() -> None:
-    global _mtime
+    global _mtime, _damaged
+    if _damaged:
+        try:                      # the user's choices are still in there: keep them, don't write over the only copy
+            shutil.copy2(PATH, PATH.with_name(PATH.name + ".damaged"))
+            log.warning("settings.json couldn't be read; kept a copy as %s.damaged", PATH.name)
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            log.warning("could not keep a copy of the damaged settings: %s", error)
+            return
+        _damaged = False
     try:
         # Written beside it and renamed over it: a reader (Mint Lite, the Ear's file watcher) never sees half a file.
         temp = PATH.with_name(f"{PATH.name}.{os.getpid()}.tmp")
-        temp.write_text(json.dumps(_values, indent=2, ensure_ascii=False) + "\n")
+        temp.write_text(json.dumps(_values, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         os.chmod(temp, 0o600)
         os.replace(temp, PATH)
         _mtime = _mtime_now()
     except OSError as error:
         log.warning("could not save settings: %s", error)
+
+
+LOCK_WAIT = 0.25               # s: the longest a save waits for another process's (set() may be on the main thread)
+
+
+@contextlib.contextmanager
+def _file_lock():
+    """Read-change-write as one step across processes. Never a reason not to save: a lock that can't be made, or one
+    held longer than LOCK_WAIT, is gone without."""
+    handle = None
+    try:
+        handle = os.open(PATH.with_name(PATH.name + ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+        until = time.monotonic() + LOCK_WAIT
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= until:
+                    log.info("settings.json is held by another process: saving anyway")
+                    break
+                time.sleep(0.005)
+    except OSError as error:
+        log.debug("no lock for settings.json: %s", error)
+    try:
+        yield
+    finally:
+        if handle is not None:
+            os.close(handle)          # closing lets go of the lock
 
 
 _queue = None                  # the worker that tells listeners about main-thread changes (_notify)
@@ -497,13 +545,16 @@ def _notify(changes: list) -> None:
 
 
 def set(key: str, value) -> None:   # noqa: A001 - mirrors get()
-    with _lock:
+    with _lock, _file_lock():
         _ensure_loaded()
-        if key in _values and _values[key] == value:
-            return
-        _values[key] = value
-        _save()
-    _notify([(key, value)])
+        # Another process (Mint Lite, a setup window, a hand edit) may have written since the last look: take that
+        # in first, or this save puts the old values back over it.
+        changes = _reload()
+        if not (key in _values and _values[key] == value):
+            _values[key] = value
+            _save()
+            changes = [c for c in changes if c[0] != key] + [(key, value)]
+    _notify(changes)
 
 
 def name() -> str:
@@ -529,18 +580,23 @@ def write_full() -> None:
 
 def check_file() -> None:
     """Pick up hand edits. Cheap: one stat unless the file changed."""
+    with _lock:
+        changes = _reload()
+    _notify(changes)
+
+
+def _reload() -> list:
+    """Under _lock: read the file again if it changed on disk; [(key, value)] of what is different now."""
     global _mtime
     mtime = _mtime_now()
-    with _lock:
-        if mtime is None or mtime == _mtime:
-            return
-        old = {k: get_raw(k) for k in set_of_keys()}
-        fresh = _load()
-        _values.clear()
-        _values.update(fresh)
-        _mtime = mtime
-        changes = [(k, get_raw(k)) for k in set_of_keys() if get_raw(k) != old.get(k)]
-    _notify(changes)
+    if mtime is None or mtime == _mtime:
+        return []
+    old = {k: get_raw(k) for k in set_of_keys()}
+    fresh = _load()
+    _values.clear()
+    _values.update(fresh)
+    _mtime = mtime
+    return [(k, get_raw(k)) for k in set_of_keys() if get_raw(k) != old.get(k)]
 
 
 def get_raw(key: str):

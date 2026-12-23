@@ -741,6 +741,9 @@ class MusicPlayer:
     # every tenth of a second
     def tick(self) -> None:
         if not self.opened or self.panel is None:
+            if self.timer is not None:                      # put away: no timer until it is shown again
+                self.timer.invalidate()
+                self.timer = None
             return
         if _notch_active():
             self.hide()

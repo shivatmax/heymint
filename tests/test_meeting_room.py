@@ -6,6 +6,7 @@ import copy
 
 import numpy as np
 import pytest
+from cost import cpu_seconds
 
 from mint.core import prefs
 from mint.tools import meeting_items as items
@@ -321,11 +322,8 @@ def _embed_long(row):
 
 
 def test_a_huge_room_is_grouped_in_bounded_time_and_every_row_still_gets_a_voice():
-    import time
     rows = _long_call(3000, 3000)
-    started = time.monotonic()
-    sp._group_rows(rows, _embed_long, False, sp.LINK)
-    assert time.monotonic() - started < 10
+    assert cpu_seconds(lambda: sp._group_rows(rows, _embed_long, False, sp.LINK), 1) < 10
     assert {r["voice"] for r in rows} == {1}
 
 

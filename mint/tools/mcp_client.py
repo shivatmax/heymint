@@ -71,6 +71,10 @@ def loads(text):
         raise Unreadable(UNREADABLE) from None
 
 
+class NoAnswer(McpError):
+    """The request went out and no answer came back: whether it was done is unknown."""
+
+
 class AuthNeeded(McpError):
     """No usable token: the user has to sign in (again)."""
 
@@ -129,7 +133,9 @@ def request(method: str, url: str, headers: dict | None = None, body: bytes | No
         return Reply(error.code, {k.lower(): v for k, v in (error.headers or {}).items()}, data)
     except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, OSError) as error:
         reason = getattr(error, "reason", error)
-        raise McpError(f"couldn't reach {urllib.parse.urlsplit(url).netloc}: {reason}") from None
+        # urllib wraps what fails while connecting or sending; a bare one came while waiting for the answer.
+        kind = McpError if isinstance(error, urllib.error.URLError) else NoAnswer
+        raise kind(f"couldn't reach {urllib.parse.urlsplit(url).netloc}: {reason}") from None
 
 
 def post_form(url: str, fields: dict, auth: tuple[str, str] | None = None) -> Reply:

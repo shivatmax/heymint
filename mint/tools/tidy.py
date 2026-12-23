@@ -95,7 +95,8 @@ def _scan(folder: Path) -> list[dict]:
     # Exact duplicates: same size first, then the same bytes.
     by_size: dict[int, list[dict]] = {}
     for item in items:
-        by_size.setdefault(item["size"], []).append(item)
+        if not item["path"].is_symlink():       # a link is not a second copy of what it points to
+            by_size.setdefault(item["size"], []).append(item)
     for group in by_size.values():
         if len(group) > 1 and group[0]["size"] > 0:
             seen: dict[str, dict] = {}
@@ -200,6 +201,18 @@ def apply() -> str:
     journal, skipped, failed = [], 0, []
     JOURNALS.mkdir(parents=True, exist_ok=True)
     path = JOURNALS / f"{time.strftime('%Y%m%d-%H%M%S')}.json"
+    from mint.tools import undo as undo_log
+
+    def save() -> None:
+        """Before each move, so a Mint that is ended midway can still put back what it moved."""
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"folder": str(folder), "moves": journal}, indent=1, ensure_ascii=False))
+        os.chmod(tmp, 0o600)
+        tmp.replace(path)
+
+    def note(what: str) -> None:
+        undo_log.record("tidy", what, {"kind": "tidy", "journal": str(path)}, once=str(path))
+
     try:
         for m in _plan["moves"]:
             source = Path(m["from"])
@@ -213,19 +226,27 @@ def apply() -> str:
                     skipped += 1
                     continue
                 target_dir.mkdir(parents=True, exist_ok=True)
-                os.rename(source, target)
                 journal.append({"from": str(source), "to": str(target)})
+                try:
+                    save()
+                    if len(journal) == 1:
+                        note(f"tidying {folder.name}")
+                    os.rename(source, target)
+                except OSError:
+                    journal.pop()
+                    raise
             except OSError as error:             # one file that cannot move does not stop the rest
                 failed.append(f"{source.name} ({error.strerror or error})")
     finally:
-        # Written whatever happened, so every move that was made can be undone.
-        path.write_text(json.dumps({"folder": str(folder), "moves": journal}, indent=1, ensure_ascii=False))
-        os.chmod(path, 0o600)
+        if path.exists():
+            if journal:
+                save()                           # without a move that was noted and then failed
+            else:
+                path.unlink(missing_ok=True)
+                undo_log.drop(str(path))
         _plan.clear()
     if journal:
-        from mint.tools import undo as undo_log
-        undo_log.record("tidy", f"tidying {folder.name} ({len(journal)} files moved)",
-                        {"kind": "tidy", "journal": str(path)})
+        note(f"tidying {folder.name} ({len(journal)} files moved)")
     folders = Counter(Path(j["to"]).parent.name for j in journal)
     return (f"Tidied {folder.name}: moved {len(journal)} file(s) into "
             + ", ".join(f"{k} ({v})" for k, v in folders.most_common(8))
@@ -254,7 +275,7 @@ def undo(journal: str = "") -> str:
             was.parent.mkdir(parents=True, exist_ok=True)
             os.rename(now, was)
             back += 1
-        else:
+        elif not was.exists() or now.exists():   # (else: noted, but Mint was ended before it moved)
             missing += 1
     for move in data["moves"]:                  # remove folders the tidy-up made and left empty
         parent = Path(move["to"]).parent

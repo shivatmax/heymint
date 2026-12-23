@@ -1007,7 +1007,7 @@ def detach(coroutine_task: asyncio.Task, name: str, args: dict, why: str) -> str
         else:
             value = task.result()
             result = str(value[0] if isinstance(value, tuple) else value)
-            status = "failed" if result.startswith(("FAILED", "Could not", "NOT RUN")) else "done"
+            status = "failed" if result.startswith(("FAILED", "Could not", "Cannot", "NOT ", "REFUSED")) else "done"
         if run.stop and status == "done":
             status = "stopped"
         asyncio.ensure_future(hub._end(run, status, result))

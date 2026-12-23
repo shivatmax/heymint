@@ -55,6 +55,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from mint.core import logs
+
 log = logging.getLogger("mint.core.guard")
 
 HOME = str(Path.home())
@@ -63,9 +65,22 @@ WAIT_PHONE = 300.0         # ... when asked on Telegram
 BREAKER = 3                # this many "no"s / no answers in a row for one request: stop asking about it
 BREAKER_WINDOW = 600.0     # ... counted within this many seconds
 YES = re.compile(r"^\W*(yes|yeah|yep|yup|sure|ok(ay)?|go ahead|do it|allow( it)?|confirm(ed)?|haan|ha+n?|"
-                 r"theek hai|kar do)\b", re.I)
-NO = re.compile(r"^\W*(no|nope|nah|don'?t|do not|cancel|stop|never ?mind|wait|mat( karo)?|nahi+n?)\b", re.I)
+                 r"theek hai|kar do)\b|^\W*(हाँ|हां|जी हाँ|जी हां|जी|ठीक है|कर दो|करो)(?=$|[\s,.!?।])", re.I)
+NO = re.compile(r"^\W*(no|nope|nah|don'?t|do not|cancel|stop|never ?mind|wait|mat( karo)?|nahi+n?)\b|"
+                r"^\W*(जी )?(नहीं|नही|ना|मत|मत करो|रुको|रुकिए|छोड़ो)(?=$|[\s,.!?।])", re.I)
 ALL = re.compile(r"\b(all|everything|both|each of them|every one|sab)\b", re.I)   # "yes to all", "no, none of them"
+# After a "yes", any of these and it isn't one: "sure, but not that one", "ok what's the weather".
+_UNSURE = re.compile(r"\b(don'?t|not|no|nope|never|wait|but|hold on|actually|instead|except|cancel|stop|mat|nahi+n?|"
+                     r"what|why|how|who|where|which|when|later|afterwards|tomorrow|leave|keep|remind|baad|kya|kaisa|kaise|kab|"
+                     r"lekin)\b|\?|नहीं|नही|मत|रुको|लेकिन|क्या|बाद|कल|कैस|कब|कौन|कहाँ|कहां", re.I)
+# "ok" and "sure" also begin a new request ("ok, remind me to buy milk"): with them, only these may follow.
+_WEAK = re.compile(r"^\W*(ok(ay)?|sure|theek hai|जी|ठीक है)(?![\w\u0900-\u0963])", re.I)
+_WORDS = re.compile(r"[\w\u0900-\u0963\u0966-\u097f]+")     # (\w alone breaks a Hindi word at its vowel signs)
+_PLAIN = set("ok okay sure yes yeah yep please thanks thank you mint then now that this it its is s thats the them these "
+             "those all everything both of go ahead do allow confirm fine good great right works for me with by to "
+             "delete remove move trash replace overwrite run send file files folder folders haan theek hai kar do ji "
+             "जी हाँ हां ठीक है कर करो दो दीजिए कीजिए हटा हटाओ डिलीट इसे इन्हें सब को यह ये वो प्लीज़ प्लीज".split())
+SETTLE = 1.0                       # s a spoken "yes" waits: speech comes in pieces, "ok" may go on "... no, wait"
 
 
 @dataclass
@@ -140,10 +155,23 @@ def _expand(path) -> Path:
     return Path(os.path.expanduser(str(path or ""))).resolve() if path else Path("")
 
 
+def _target(path) -> Path:
+    """The file a tool would act on for this name: "plan.md" or "desktop/a.txt" is not under the current folder."""
+    try:
+        from mint.tools import harness
+        found = harness._resolve(str(path or ""), must_exist=False)[0] if path else None
+    except Exception:
+        log.debug("resolving a path failed", exc_info=True)
+        found = None
+    return found.resolve() if found is not None else _expand(path)
+
+
 def _about(path) -> str:
     """'~/x.pdf (2.3 MB)' / '~/build (a folder, 132 items)'."""
-    p = _expand(path)
+    p = _target(path)
     try:
+        if not p.exists():
+            return _short(path)
         if p.is_dir():
             count = sum(1 for _ in itertools.islice(p.rglob("*"), 5001))
             return f"{_short(p)} (a folder, {count if count <= 5000 else 'over 5000'} items)"
@@ -282,7 +310,7 @@ def _own_danger(name: str, a: dict, action: str) -> Danger | None:
     else:
         return None
     for path in paths:
-        what = protected(path)
+        what = protected(path) or (path and protected(_target(path)))
         if what:
             return Danger("protect", verb.format(what), [_about(path)])
     return None
@@ -303,7 +331,7 @@ def assess(name: str, args: dict) -> Danger | None:
         return Danger("change", "rename this" if action == "rename" else "move this",
                       [_about(a.get("path")), "→ " + _short(os.path.expanduser(str(a.get("to") or "")))])
     if name == "write_file" and str(a.get("mode") or "").lower() in ("overwrite", "replace"):
-        p = _expand(a.get("path"))
+        p = _target(a.get("path"))
         if p.exists():
             what = "replace part of" if str(a.get("mode")).lower() == "replace" else "overwrite"
             return Danger("change", f"{what} a file that already exists", [_about(p)])
@@ -408,6 +436,7 @@ class Pending:
     how: str = ""
     started: float = field(default_factory=time.monotonic)
     timeout: float = WAIT_MAC
+    said: object = None            # the user's last words about it
 
 
 _pending: dict = {}
@@ -430,23 +459,50 @@ def answer(ident: str, yes: bool, how: str = "button") -> bool:
     return True
 
 
-def heard(text: str) -> bool:
-    """The user's words while a question is open: "yes" / "no" answer it; with several open, "yes to all" /
-    "no to all" answers every one."""
-    p = current()
-    if p is None or not text:
+def verdict(text: str) -> bool | None:
+    """True for a plain yes, False for a no ("okay, don't" too), None when it is neither."""
+    rest = re.sub(r"\bno (problem|worries)\b", "", str(text or "").replace("\u2019", "'"), flags=re.I)
+    if NO.search(rest):
         return False
-    if ALL.search(text) and (NO.search(text) or YES.search(text)):
+    said_yes = False
+    while m := YES.search(rest):
+        rest, said_yes = rest[m.end():], True
+    if not said_yes:
+        return None
+    if NO.search(rest):
+        return False
+    if _UNSURE.search(rest) or (_WEAK.search(text) and not set(_WORDS.findall(rest.lower())) <= _PLAIN):
+        return None
+    return True
+
+
+def heard(text: str, spoken: bool = False) -> bool:
+    """The user's words while a question is open: "yes" / "no" answer it; with several open, "yes to all" /
+    "no to all" answers every one. `spoken`: `text` may grow; a yes counts when it has stood for SETTLE seconds."""
+    p = current()
+    yes = verdict(text) if p is not None and text else None
+    if p is not None and text:
+        p.said = said = object()                # (what was said before it no longer counts)
+    if yes is None:
+        return False
+    if yes and spoken:
+        def settled() -> None:
+            if p.said is said:
+                _answer_words(p, True, text)
+        timer = threading.Timer(SETTLE, settled)
+        timer.daemon = True
+        timer.start()
+        return True
+    return _answer_words(p, yes, text)
+
+
+def _answer_words(p: Pending, yes: bool, text: str) -> bool:
+    if ALL.search(text):
         with _lock:
             open_now = [q for q in _pending.values() if not q.event.is_set()]
         if len(open_now) > 1:
-            yes = not NO.search(text)
             return any([answer(q.ident, yes, "voice") for q in open_now])
-    if NO.search(text):
-        return answer(p.ident, False, "voice")
-    if YES.search(text):
-        return answer(p.ident, True, "voice")
-    return False
+    return answer(p.ident, yes, "voice")
 
 
 def _from_phone() -> bool:
@@ -630,9 +686,8 @@ def check_sync(name: str, args: dict, who: str) -> str:
 
 def _audit(kind: str, text: str) -> None:
     try:
-        path = Path.home() / "Library" / "Application Support" / "Mint" / "guard.log"
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {kind}: {text[:400]}\n")
+        with logs.open_capped(Path.home() / "Library" / "Application Support" / "Mint" / "guard.log") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {kind}: {text[:400]}\n".encode("utf-8", "replace"))
     except OSError:
         pass
 

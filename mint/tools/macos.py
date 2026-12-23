@@ -165,7 +165,11 @@ def write_clipboard(text: str) -> str:
 
 def quit_app(name: str) -> str:
     """Ask an application to quit. Unsaved work may prompt the user."""
-    ok, output = _osascript(f'tell application "{name}" to quit')
+    from mint.tools.everyday import _as_string
+    try:
+        ok, output = _osascript(f"tell application {_as_string(name)} to quit")
+    except subprocess.TimeoutExpired:
+        return f"{name} has not quit yet: it may be asking whether to save something. Ask the user to look."
     if not ok:
         return f"Could not quit '{name}'. {output}"
     return f"Asked {name} to quit."

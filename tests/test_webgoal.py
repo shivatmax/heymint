@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -866,3 +867,22 @@ def test_live_comes_first_without_jev(monkeypatch):
     monkeypatch.setattr(webgoal, "_gemini_decide", lambda m, p: pytest.fail("Live answered first"))
     out = webgoal.choose(_page_for_decisions(), "Search Lisbon", [])
     assert out["model"] == "live/talk-live" and out["choice"] == "e2"
+
+
+def test_a_step_whose_next_page_is_slow_is_not_reported_as_failed(monkeypatch):
+    """"FAILED" after the click made the model place the same thing again."""
+    pressed = []
+    page = {"url": "https://example.com/", "title": "t", "text": "", "fingerprint": "a", "scroll": 0,
+            "actions": [{"id": 1, "kind": "click", "label": "Next", "node": 1, "role": "button"}]}
+    task = webgoal.Task("open the next page on example.com")
+    task.page = page
+
+    def observe():
+        raise webgoal.Stale("the page did not settle")
+    monkeypatch.setattr(task, "observe", observe)
+    monkeypatch.setattr(task, "fresh", lambda *a: True)
+    monkeypatch.setattr(task, "act", lambda *a: pressed.append(1))
+    monkeypatch.setattr(webgoal, "choose", lambda *a, **k: {"choice": 1, "confidence": 1.0, "target_confidence": 1.0,
+                                                            "latency_ms": 1})
+    result = task._loop(time.monotonic())
+    assert pressed == [1] and result.status == "blocked" and "was done" in result.message

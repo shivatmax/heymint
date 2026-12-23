@@ -608,7 +608,12 @@ def _input_idle() -> float:
         return 0.0
 
 
-def _on_input(event=None):
+def _on_input(event=None) -> None:
+    """The global monitor's: it must return nothing (what it returns makes PyObjC raise, and the event leaks)."""
+    _input_seen.set()
+
+
+def _on_own_input(event):
     _input_seen.set()
     return event                                 # (a local monitor hands the event on)
 
@@ -646,7 +651,7 @@ def _monitor_apply(on: bool) -> None:
             | AppKit.NSEventMaskRightMouseDown)
     try:
         outside = NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(mask, _on_input)
-        inside = NSEvent.addLocalMonitorForEventsMatchingMask_handler_(mask, _on_input)
+        inside = NSEvent.addLocalMonitorForEventsMatchingMask_handler_(mask, _on_own_input)
     except Exception:
         outside = inside = None
     if outside is None or inside is None:        # no permission to see other apps' input: never slow
@@ -1088,7 +1093,10 @@ def _put_back(h: dict) -> str:
         if h["kind"] == "text":
             _put_text(h["text"])
         elif h["kind"] == "files":
-            _put_files(h["files"])
+            here = [p for p in h["files"] if os.path.lexists(p)]
+            if not here:
+                return "FAILED: that file is not there any more (moved, renamed or deleted)."
+            _put_files(here)
         elif h.get("image") and Path(h["image"]).exists():
             _put_png(Path(h["image"]).read_bytes())
         else:
@@ -1360,8 +1368,9 @@ def _paste_many(args: dict) -> str:
     if not picked:
         return "Nothing in the clipboard history matches that."
     front = _front_app()
+    from mint.tools.everyday import _board_items, _not_a_copy, _put_items
     board = _board()
-    saved = board.stringForType_("public.utf8-plain-text")
+    saved = _board_items(board)
     done = 0
     for h in picked:
         if _put_back(h):
@@ -1369,13 +1378,10 @@ def _paste_many(args: dict) -> str:
         press_key("v", ["command"])
         done += 1
         time.sleep(0.45 if h["kind"] == "image" else 0.2)   # let a chat take in each picture
-    if saved is not None and picked[-1]["kind"] != "text":
+    if saved and done:
         time.sleep(0.4)
-        _restoring[0] = True
-        try:
-            _put_text(str(saved))             # the user's own clipboard back (not a new copy)
-        finally:
-            _restoring[0] = False
+        _put_items(board, saved)              # the user's own clipboard back, whatever kind it was
+        _not_a_copy(board)
     where = front.localizedName() if front is not None else "the front app"
     return (f"Pasted {done} item(s) into {where}, oldest first: " + "; ".join(h["label"][:40] for h in picked)
             + ". Check the chat box before sending - Mint never sends by itself.")
@@ -1469,34 +1475,55 @@ def _secret_names() -> list[str]:
         return []
 
 
+SECRET_LIMIT = 1900                     # `security -i` reads lines of at most 4096 characters, the value as hex
+
+
+def _keychain_add(label: str, value: str) -> bool:
+    """Keep `value` under `label`; True only if the Keychain gives the same value back. Sent on stdin, never in the
+    arguments. Not the `-w` prompt: it silently cuts a value off at 128 characters."""
+    name = " ".join(label.split()).replace("\\", "\\\\").replace('"', '\\"')
+    line = f'add-generic-password -U -s "{KEYCHAIN}" -a "{name}" -X {value.encode().hex()}\n'
+    subprocess.run(["security", "-i"], input=line, capture_output=True, text=True, timeout=10)
+    back = subprocess.run(["security", "find-generic-password", "-s", KEYCHAIN, "-a", " ".join(label.split()), "-w"],
+                          capture_output=True, text=True, timeout=10)
+    return back.returncode == 0 and back.stdout.rstrip("\n") == value
+
+
 def _secret_action(action: str, label: str) -> str:
     """Secrets live in the Keychain only; their values never reach the model or a file."""
     names = _secret_names()
     if action == "secrets":
         return ("Saved secrets (names only): " + ", ".join(names)) if names else "No saved secrets."
+    label = " ".join(label.split())
     if not label:
         return "FAILED: give the secret a name (label), e.g. 'OpenAI key'."
     import json
     if action == "save_secret":
         board = _board()
-        value = board.stringForType_("public.utf8-plain-text")
+        value = str(board.stringForType_("public.utf8-plain-text") or "").strip()
         if not value:
             return "FAILED: there is no text on the clipboard - copy the password or key first, then ask again."
-        done = subprocess.run(["security", "add-generic-password", "-U", "-s", KEYCHAIN, "-a", label, "-w"],
-                              input=f"{value}\n{value}\n", capture_output=True, text=True, timeout=10)
-        if done.returncode != 0:
-            return "FAILED: the Keychain did not take it."
+        # Anything else comes back from `security` as hex, so the paste would be wrong.
+        if not (value.isascii() and value.isprintable()) or len(value) > SECRET_LIMIT:
+            return ("FAILED: Mint can only keep one line of plain letters, digits and signs, up to "
+                    f"{SECRET_LIMIT} characters. It is still on the clipboard.")
+        if not _keychain_add(label, value):
+            return "FAILED: the Keychain did not take it. It is still on the clipboard."
         if label not in names:
             names.append(label)
             (_store() / "secrets.json").write_text(json.dumps(names))
         # It was on the clipboard as plain text: take it out of the history too.
-        HISTORY[:] = [h for h in HISTORY if h.get("text") != str(value)]
+        HISTORY[:] = [h for h in HISTORY if str(h.get("text", "")).strip() != value]
         _save()
         board.clearContents()
         return (f"Saved '{label}' in the macOS Keychain and cleared it from the clipboard. Say 'copy my {label}' "
                 "when you need it (do not repeat or describe the value).")
-    match = next((n for n in names if n.lower() == label.lower()), None) or \
-        next((n for n in names if label.lower() in n.lower()), None)
+    match = next((n for n in names if n.lower() == label.lower()), None)
+    if match is None:
+        close = [n for n in names if label.lower() in n.lower()]
+        if len(close) > 1:
+            return f"FAILED: more than one saved secret matches '{label}': {', '.join(close)}. Which one?"
+        match = close[0] if close else None
     if match is None:
         return f"No saved secret called '{label}'. Saved: {', '.join(names) or 'none'}."
     if action == "forget_secret":

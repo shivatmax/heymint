@@ -34,6 +34,13 @@ def level(extra: int = 1) -> int:
     return int(AppKit.NSStatusWindowLevel + extra)
 
 
+def dialog(window) -> None:
+    """A window the user asked for from something that floats over every app (a card, the file ring): it comes to
+    the Space they are on, over a full-screen app too, not to the desktop behind it."""
+    window.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorMoveToActiveSpace
+                                  | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary)
+
+
 def configure(panel, extra: int = 1) -> None:
     """Make `panel` visible on every Space and over full-screen apps; it is never hidden when Mint is not the front app."""
     panel.setCollectionBehavior_(behavior())

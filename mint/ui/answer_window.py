@@ -10,6 +10,7 @@ import logging
 import math
 import threading
 import time
+import weakref
 
 import AppKit
 
@@ -41,7 +42,7 @@ def _scrolling(body, need: float):
 
 class Window:
     def __init__(self, question: dict) -> None:
-        from mint.ui import island
+        from mint.ui import island, spaces
         from mint.ui.notch_agents import MintAgentAct
         self.question, self.ready_at, self._acts = question, time.monotonic() + 0.4, []
 
@@ -70,6 +71,7 @@ class Window:
         panel.setReleasedWhenClosed_(False)
         panel.setLevel_(AppKit.NSStatusWindowLevel)
         panel.setHidesOnDeactivate_(False)
+        spaces.dialog(panel)
         root = panel.contentView()
         y = height - 18 - title_h
         for label, h, gap in ((title, title_h, 8), (body, body_h, 14)):
@@ -80,7 +82,9 @@ class Window:
         self.field = AppKit.NSTextField.alloc().initWithFrame_(AppKit.NSMakeRect(20, y, W - 40, 24))
         self.field.setPlaceholderString_("Type an answer")
         self.field.setAccessibilityLabel_(f"Your answer to: {question['question'][:200]}")
-        act = MintAgentAct.alloc().initWithFn_(self.submit)
+        # The buttons hold the window weakly: a strong way back would keep every window ever shown (1.3 MB each).
+        me = weakref.proxy(self)
+        act = MintAgentAct.alloc().initWithFn_(lambda: me.submit())
         self._acts.append(act)
         self.field.setTarget_(act)
         self.field.setAction_("fire:")
@@ -90,8 +94,8 @@ class Window:
         root.addSubview_(hint)
         self.hint = hint
         x = W - 14
-        buttons = [("Yes", self.yes), ("No", lambda: self.send("No, don't do that.", "No"))] \
-            if question["approval"] else [("Send", self.submit)]
+        buttons = [("Yes", lambda: me.yes()), ("No", lambda: me.send("No, don't do that.", "No"))] \
+            if question["approval"] else [("Send", lambda: me.submit())]
         if self.no_yes:
             buttons = buttons[1:]
         for text, fn in buttons:
@@ -141,7 +145,18 @@ class Window:
                 from mint.app.pending_work import Report
                 island._notify_mint(Report(said, getattr(said, "ok", False)))      # (a no is no work)
             AppHelper.callAfter(self.panel.close)
-        _later(work)
+
+        def held():
+            from PyObjCTools import AppHelper
+            try:
+                work()
+            finally:                    # freed on the main thread only: this thread must not be the last to hold it
+                AppHelper.callAfter(AppHelper.callLater, 1.0, lambda: _answering.remove(self))
+        _answering.append(self)
+        _later(held)
+
+
+_answering: list = []         # windows whose answer is on its way
 
 
 def _by_click(fn):

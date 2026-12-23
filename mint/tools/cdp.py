@@ -772,7 +772,10 @@ def _attach_user_chrome() -> Browser:
         raise ConsentNeeded(SETUP_STEPS, "toggle")
     if state != "ready":
         raise ConsentNeeded(MESSAGES.get(state, MESSAGES["closed"]), state)
-    port, path = _active_port()
+    found = _active_port()
+    if found is None:                                     # Chrome quit since the look above
+        raise ConsentNeeded(MESSAGES["closed"], "closed")
+    port, path = found
     url = f"ws://127.0.0.1:{port}{path}"
     if _start_bridge():
         try:

@@ -110,9 +110,11 @@ def _cell(value):
     if isinstance(value, (int, float)) or value is None:
         return value
     text = str(value).strip()
-    if re.fullmatch(r"-?\d+(\.\d+)?", text.replace(",", "")) and len(text) < 16 and not text.startswith("0"):
+    from mint.tools.convert import _GROUPED
+    plain = text.replace(",", "") if _GROUPED.fullmatch(text) else text
+    if re.fullmatch(r"-?\d+(\.\d+)?", plain) and len(text) < 16 and not re.match(r"-?0\d", text):     # 007 stays text
         try:
-            return float(text.replace(",", "")) if "." in text else int(text.replace(",", ""))
+            return float(plain) if "." in plain else int(plain)
         except ValueError:
             pass
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
@@ -258,6 +260,25 @@ def _create_if_new(path: str, changing: bool) -> None:
     Workbook().save(file)
 
 
+def _save_whole(book, file) -> None:
+    """Written beside the file and swapped in, so a full disk or a crash midway leaves the old one as it was."""
+    import os
+    import tempfile
+    from pathlib import Path
+
+    from Foundation import NSURL, NSFileManager
+    real = Path(file).resolve()
+    with tempfile.TemporaryDirectory(prefix=".mint-", dir=real.parent) as folder:
+        new = Path(folder) / real.name
+        book.save(new)
+        os.chmod(new, real.stat().st_mode & 0o7777)
+        ok, _url, error = NSFileManager.defaultManager(
+        ).replaceItemAtURL_withItemAtURL_backupItemName_options_resultingItemURL_error_(
+            NSURL.fileURLWithPath_(str(real)), NSURL.fileURLWithPath_(str(new)), None, 0, None, None)   # keeps its tags
+        if not ok:
+            raise OSError(str(error))
+
+
 def edit_spreadsheet(path: str, add_rows=None, set_cells=None, total: bool = False, sheet: str = "") -> str:
     """Change an existing .xlsx in place (a backup is kept): add rows at the bottom, set cells, add or refresh a
     Total row of =SUM formulas. With no change asked for, show what is in it."""
@@ -381,7 +402,7 @@ def edit_spreadsheet(path: str, add_rows=None, set_cells=None, total: bool = Fal
         backup, n = backup.with_name(f"{time.strftime('%Y%m%d-%H%M%S')}-{n}-{file.name}"), n + 1
     shutil.copy2(file, backup)
     try:
-        book.save(file)
+        _save_whole(book, file)
     except OSError as error:
         return f"FAILED: could not save {harness_tools._short(file)}: {error.strerror or error}"
     undo.record("file", f"editing {harness_tools._short(file)}",

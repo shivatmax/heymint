@@ -37,7 +37,7 @@ ignored="$(git ls-files -ci --exclude-standard)"
 
 step "Swift builds (screen-control engine, meeting recorder, screen recorder)"
 (cd launcher/engine && swift build -c release >/tmp/mint-ci-engine.log 2>&1) || fail "engine build (/tmp/mint-ci-engine.log)"
-swiftc -O launcher/recorder/*.swift -o /tmp/MintRecorder -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist \
+swiftc -O launcher/recorder/*.swift launcher/ear/PlainMic.swift -o /tmp/MintRecorder -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist \
   -Xlinker launcher/recorder/Info.plist || fail "recorder build"
 swiftc -O launcher/screenrec/*.swift -o /tmp/MintScreen -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist \
   -Xlinker launcher/screenrec/Info.plist || fail "screen recorder build"

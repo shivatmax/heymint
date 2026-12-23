@@ -102,7 +102,7 @@ def clean_category(text: str) -> str:
 def _parse(path: Path) -> dict | None:
     try:
         raw = path.read_text()
-    except OSError:
+    except (OSError, UnicodeDecodeError):        # (saved by hand in another encoding: that one is left out)
         return None
     meta, body = {}, raw
     match = re.match(r"^---\n(.*?)\n---\n?(.*)$", raw, re.S)

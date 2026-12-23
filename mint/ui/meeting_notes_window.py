@@ -1254,11 +1254,13 @@ def _make_window():
                 if found:
                     AppKit.NSWorkspace.sharedWorkspace().openURL_(AppKit.NSURL.fileURLWithPath_(str(found)))
             elif ident == "review" and row is not None:
-                try:
-                    from mint.tools import meeting_review
-                    meeting_review.open_review(row.path)
-                except Exception:
-                    log.exception("review items")
+                def review(path=row.path):           # it may ask a model for the items: never on the main thread
+                    try:
+                        from mint.tools import meeting_review
+                        meeting_review.open_review(path)
+                    except Exception:
+                        log.exception("review items")
+                threading.Thread(target=review, name="notes-review", daemon=True).start()
             elif ident == "delete" and row is not None:
                 self.confirm_delete(row)
 

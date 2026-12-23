@@ -30,6 +30,8 @@ import AppKit
 import objc
 from PyObjCTools import AppHelper
 
+from mint.ui import spaces
+
 log = logging.getLogger("mint.ui.connector_popup")
 
 W = 520
@@ -110,6 +112,7 @@ class Popup:
             window.setReleasedWhenClosed_(False)
             window.setDelegate_(self.target)
             window.setLevel_(AppKit.NSFloatingWindowLevel)
+            spaces.dialog(window)
             self.window = window
             self._draw()
             window.center()
