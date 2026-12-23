@@ -495,11 +495,15 @@ An in-person recording (no call) only stops when you stop it.
   transcript made after the call replaces it. Switching live suggestions off switches this off too.
 - **Stopped by mistake:** started again under the same title within 15 minutes, it is the same meeting:
   the earlier part's transcript goes into the final notes.
+  Untitled calls ("Zoom call", "Meeting") that ended by themselves are kept as separate meetings.
+- **Notes that could not be written** (offline, the model busy, a full disk) are tried again by itself, up to three
+  times within a week. Ask "retry the meeting notes" to do it now.
 - **The checklist after the call** is a Mac-style panel (follows light or dark mode): a header with the meeting's
   title, day, time, length and the people as coloured initials, then one section per person (**You** first, **Someone**
   for tasks nobody clearly took on), each task a card with a round tick, the owner, the due day (red when overdue,
   orange for today and tomorrow), a line of what was said, where it goes, and **Done** (you did it yourself) and
-  **Skip** buttons. **Do selected**, **Skip**, **Open notes** and **Close** are at the bottom; Esc or Cmd-W closes it.
+  **Skip** buttons. **Do selected**, **Skip**, **Open notes** and **Close** are at the bottom. It never takes your
+  keyboard by itself; after a click in it, Esc or Cmd-W closes it.
 - **Names of the other people:** after the call Mint works out which voices are the same person all through the
   call (`Others (1)`, `Others (2)`...) and puts a name on one only when it is proven: who lit up in the Google Meet
   window (Chrome) while that voice spoke (while recording), a voice Mint already knows, the only guest on the calendar,
@@ -783,7 +787,9 @@ click it to open the chat.
   hear or answer while dictating; a separate microphone stream if Mint lent the mic to a call). Two quick
   Gemini Flash Lite steps (word for word from audio, then tidied as text: punctuation, fillers dropped,
   self-corrections applied, lists, the app's style, Hindi/English/Hinglish script), ~3 s; pasted with the
-  clipboard put back; the last 50 kept in `dictations.jsonl` ("paste my last dictation").
+  clipboard put back; the last 50 kept in `dictations.jsonl` ("paste my last dictation"). You can dictate again while the
+  last one is still being written: they are pasted in order. If you are in another app by then, the earlier one stays on
+  the clipboard, with a notification.
 - **Dropping:** `island.DropScene`; the drag pasteboard is watched while the mouse is down.
 
 ### Answers as cards, and translation in place
@@ -1119,6 +1125,7 @@ misc.
 | "remember what I work on" | `set_preference activity_timeline on` (the timeline, below) |
 | "what was I working on yesterday afternoon?", "how long was I in Slack today?" | `recall_history` with the timeline |
 | "remember what I see on screen" | `set_preference screen_memory on` (screen memory, below) |
+| "is See my screen while I talk on?" / "turn off Little sounds" | `set_preference` (a Mint switch, by its name in Settings) |
 | "what was that page I saw this morning about pricing?" | `screen_memory action=search` (query, when) |
 | "what did I do today?" (on screen) | `screen_memory action=day` |
 | "stop remembering", "stop remembering for 30 minutes", "resume screen memory" | `screen_memory action=pause` (minutes; a pause is only ever made longer) / `resume` |
@@ -1486,7 +1493,7 @@ each description.
 | `create_pdf` | title, content, save_to, open_after | Write a nicely formatted PDF and open it. |
 | `run_routine` | name | Run one of the user's saved routines by name. |
 | `desktop` | goal | Drive the screen to do something that the instant tools cannot: click a specific button or link, type into a particular field, choose a menu item, pick a search result. |
-| `set_preference` | setting, value | Change how you (Mint) behave or look, when the user asks: 'don't speak, just chat' -> spoken_replies off; 'talk to me again' / 'speak' -> spoken_replies on; 'turn off the mic' -> microphone off (then they can only type); 'make it purple' -> theme; 'move to the bottom left' -> position; also the orb's face, the on-screen effects, word-by-word captions, whether you listen while you work, and the activity timeline ('remember what I work on' -> activity_timeline on; 'delete my timeline' -> activity_timeline clear), where Mint saves what it makes ('save everything in my Dropbox' -> storage_folder = that folder's path, e.g. |
+| `set_preference` | setting, value | Read or change Mint's own settings (the Mint Settings window, not macOS): any switch by the name on screen ('is See my screen while I talk on?', 'turn off Little sounds'). Switches that let Mint see, keep or do more turn on only when the user asks in their own words; protections (Voice lock, read-only remote control) are only turned off in Settings. Also how you behave or look, when the user asks: 'don't speak, just chat' -> spoken_replies off; 'talk to me again' / 'speak' -> spoken_replies on; 'turn off the mic' -> microphone off (then they can only type); 'make it purple' -> theme; 'move to the bottom left' -> position; also the orb's face, the on-screen effects, word-by-word captions, whether you listen while you work, and the activity timeline ('remember what I work on' -> activity_timeline on; 'delete my timeline' -> activity_timeline clear), where Mint saves what it makes ('save everything in my Dropbox' -> storage_folder = that folder's path, e.g. |
 | `chat_action` | action | Manage the chat window's conversation when the user asks: 'clear the chat' -> clear (window only; memory is kept); 'summarise / compact our conversation' -> summarize (a Flash model summarises it, a summary card appears, and you are restarted with just that summary as context - like compacting); 'start a new session / start fresh / new conversation' -> new_session (saves this conversation to memory, then restarts you with a clean context). |
 | `show_chat` | open | Open or close the chat window (conversation history, typing box, settings). |
 | `stop_listening` |  | Go back to sleep and wait for the wake word. |

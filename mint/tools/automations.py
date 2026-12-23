@@ -84,6 +84,8 @@ WATCHERS = {"folder", "app_opens"}
 HOW = ("mint", "agent", "notify")
 NOTES_MAX = 1500           # an automation's notepad
 INACTIVITY = 600.0         # a run with no progress this long is stopped
+EVENT_AGAIN = 2 * 3600     # before_event: the calendar is read again at least this often
+EVENT_LOOK = 60.0          # ... and, while Mint runs, at most this often on a pass of the loop
 POLL = 5.0                 # how often a running job is looked at
 FAIL_LIMIT = 3             # failures in a row before the user is asked whether to pause it
 WATCH_MAX = 20000          # characters of a watched source kept for the diff
@@ -94,6 +96,7 @@ _thread: threading.Thread | None = None
 _seen_files: dict[str, set[str]] = {}
 _seen_apps: set[str] | None = None
 _fired_events: dict[str, float] = {}
+_looked: dict[str, float] = {}       # before_event: when its calendar was last read on a pass
 _running: set[str] = set()
 _wake = threading.Event()            # set when the automations or the pause flag change, and when someone is back
 _halted: bool | None = None          # pause everything (None: not read from disk yet)
@@ -248,8 +251,9 @@ def next_run(auto: dict, after: float | None = None) -> float | None:
     if kind == "before_event":
         event = _next_event(trigger, dt.datetime.fromtimestamp(after))
         if event is None:
-            return after + 2 * 3600      # look at the calendar again later
-        return max(after + 1, event[0] - 60 * int(trigger.get("minutes") or 10))
+            return after + EVENT_AGAIN
+        # Never further off: a meeting added meanwhile may start sooner than the one seen now.
+        return min(after + EVENT_AGAIN, max(after + 1, event[0] - 60 * int(trigger.get("minutes") or 10)))
     return None
 
 
@@ -277,7 +281,7 @@ def _next_event(trigger: dict, now: dt.datetime) -> tuple[float, str, str] | Non
                 continue
             begins = float(event.startDate().timeIntervalSince1970())
             key = f"{event.eventIdentifier()}@{begins:.0f}"
-            if key in _fired_events:
+            if key in _fired_events or begins <= now.timestamp():       # (the query also gives what is under way)
                 continue
             return begins, key, title
     except Exception as error:
@@ -643,6 +647,8 @@ def change(action: str, what: str) -> str:
         if action == "run_now":
             if halted():
                 return "NOT RUN: everything is paused. The user can say 'resume everything' first."
+            if auto["id"] in _running:
+                return f"'{auto['name']}' is already running, so it was not started again."
             threading.Thread(target=_run, args=(dict(auto), "the user asked to run it now"), daemon=True).start()
             return f"Running '{auto['name']}' now."
     return f"FAILED: unknown action {action}."
@@ -1259,6 +1265,15 @@ def _tick() -> None:
             kind = t["type"]
             if kind in ("at", "daily", "every", "before_event"):
                 when = auto.get("next_run")
+                for key in auto.get("fired", ()):            # from before a restart: not a second time
+                    _fired_events.setdefault(key, now)
+                if kind == "before_event" and when and now < when and now - _looked.get(auto["id"], 0) >= EVENT_LOOK:
+                    _looked[auto["id"]] = now            # a meeting added since: it may be due sooner
+                    event = _next_event(t, dt.datetime.fromtimestamp(now))
+                    sooner = max(now, event[0] - 60 * int(t.get("minutes") or 10)) if event else when
+                    if sooner < when - 1:
+                        auto["next_run"] = when = sooner
+                        changed = True
                 if when is None or now < when:
                     continue
                 changed = True
@@ -1275,6 +1290,7 @@ def _tick() -> None:
                         auto["next_run"] = next_run(auto)       # the calendar changed: look again
                         continue
                     _fired_events[event[1]] = now
+                    auto["fired"] = [*auto.get("fired", ()), event[1]][-10:]
                     detail = (f"the event is {json.dumps(event[2])} at "
                               f"{dt.datetime.fromtimestamp(event[0]).strftime('%-I:%M %p')}")
                 late = now - when

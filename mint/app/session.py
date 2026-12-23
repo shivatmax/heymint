@@ -376,6 +376,7 @@ class _NoUI:
 class Mint:
     meet = None                     # the Google Meet call going on (meet_call.Call), set by meet_begin
     live = None                     # the running session (set in run): gc scans from threads crashed Mint (6 Oct)
+    loop = None                     # the session's event loop, once run() is on it
 
     def __init__(self, text_mode: bool = False, hands_free: bool = False,
                  wake_word: str = "hey_mint", wake_threshold: float = 0.5,
@@ -774,6 +775,11 @@ class Mint:
         dictation.talk.on_level = None
         pcm = dictation.talk.end()
         seconds = len(pcm) / 2 / dictation.RATE
+        if pcm and getattr(dictation.talk, "slept", lambda: False)():
+            self._print("[hold to talk: the Mac slept during the hold - not acted on]")
+            self._play_tapped()
+            self._state(self._idle_state())
+            return
         if not (dictation._spoken(pcm) or turns.loud(pcm) or await self._local_words(pcm, rescue=True)):
             said = dictation.talk.describe(pcm)
             hint = ""
@@ -781,6 +787,10 @@ class Mint:
                 # Pure zeros from a plain mic: macOS gives silence to an app without microphone permission.
                 hint = " - the microphone gave pure silence: is Hey Mint allowed in Privacy & Security ▸ Microphone?"
                 self.ui.flash_face("error")
+            elif not pcm and time.monotonic() - dictation.talk.began >= 2.0:
+                hint = " - the microphone did not start"     # not one byte in a real hold: not a quiet room
+                self.ui.flash_face("error")
+                self.ui.action("The microphone didn't start - try again")
             self._print(f"[hold to talk: nothing heard in {seconds:.1f}s ({said}){hint}]")
             self._play_tapped()
             self._state(self._idle_state())
@@ -814,7 +824,7 @@ class Mint:
             self._open_quick_ears()              # (paused: no wake_up to do it)
         if self.__dict__.get("_ears") is not None and seconds <= turns.ShortWords.LONGEST:
             self._spawn(self._quick_check(pcm, None))
-        clip = self._held_clip = {"pcm": pcm, "at": time.monotonic(), "sends": 0, "words": ""}
+        clip = self._held_clip = {"pcm": pcm, "at": time.monotonic(), "wall": time.time(), "sends": 0, "words": ""}
         self._spawn(self._expire_clip(clip))
         session = self.session
         waited = time.monotonic()
@@ -880,9 +890,13 @@ class Mint:
         self._last_said = said
 
     async def _send_clip(self, session, clip: dict) -> None:
+        if _slept_since(clip):                   # said before the Mac slept: not acted on after it wakes
+            self._drop_clip(clip)
+            return
         clip["sends"] += 1
         clip["on"] = session
         self._reply_cut().asked()                # its answer is heard, whatever was cut before
+        asked = self._asked_at = time.monotonic()
         step = 16000                             # 0.5 s chunks: few sends, sent as fast as the socket takes them
         try:
             for at in range(0, len(clip["pcm"]), step):
@@ -891,6 +905,7 @@ class Mint:
         except Exception:
             log.debug("hold-to-talk audio not sent", exc_info=True)     # kept: the next connection tries again
         await self._close_user_audio()           # the words are over now - no waiting for a pause
+        self._watch_stall(asked)                 # nothing at all back: another model, and the words again
 
     async def _send_held_clip(self) -> None:
         """A new connection: words held on the talk keys that never reached one, or reached one that dropped before
@@ -899,7 +914,7 @@ class Mint:
         clip, session = getattr(self, "_held_clip", None), self.session
         if not clip or session is None or clip.get("on") is session or getattr(self, "_ptt", False):
             return
-        if clip["sends"] >= 2 or time.monotonic() - clip["at"] > HELD_FOR:
+        if clip["sends"] >= 2 or time.monotonic() - clip["at"] > HELD_FOR or _slept_since(clip):
             self._drop_clip(clip)
             return
         self._print("[sending the words you held again]" if clip["sends"] else "[sending the words you held]")
@@ -919,7 +934,8 @@ class Mint:
             return
         self._held_clip = None
         heard = f": “{clip['words']}”" if clip["words"] else ""
-        line = f"I couldn't reach the voice service in time, so I didn't act on what you said{heard}. Say it again."
+        why = "Your Mac went to sleep" if _slept_since(clip) else "I couldn't reach the voice service in time"
+        line = f"{why}, so I didn't act on what you said{heard}. Say it again."
         self._print(f"[{line}]")
         self.ui.assistant_said(line)
 
@@ -1100,7 +1116,10 @@ class Mint:
             return
 
         def check() -> None:
-            if self.paused and self.meet is None and not self.audio.playing and self.audio_in.empty():
+            from mint.voice import dictation
+            if dictation.talk.on or dictation.capturing():
+                self._audio_rest_later(after)           # the talk or dictation keys are held: it is recording
+            elif self.paused and self.meet is None and not self.audio.playing and self.audio_in.empty():
                 rest()
         timer = threading.Timer(after, check)
         timer.daemon = True
@@ -2378,9 +2397,12 @@ class Mint:
                 or getattr(self, "_speed_switching", False)):
             return
         now = time.monotonic()
-        if now - connected < self.STALE_AFTER or now - max(self._server_at, self._tools_at) < 60:
+        heard = getattr(self, "_alive_wall", 0.0)          # (wall clock: it counts the Mac's sleep, monotonic doesn't)
+        slept = bool(heard) and time.time() - heard > self.STALE_AFTER
+        if not slept and (now - connected < self.STALE_AFTER or now - max(self._server_at, self._tools_at) < 60):
             return
         self._connected_at = now                # once per connection
+        self._alive_wall = time.time()
         self._print("[renewing the voice connection while asleep]")
         self._restarting = True                 # (resumed with its handle: the conversation carries on)
 
@@ -2475,8 +2497,10 @@ class Mint:
         if not self._resume_handle:
             return None
         alive = max(getattr(self, "_handle_at", 0.0) or 0.0, getattr(self, "_server_at", 0.0) or 0.0)
-        age = time.monotonic() - alive
-        if alive and age > self.HANDLE_TTL:
+        age = time.monotonic() - alive if alive else 0.0
+        if heard := getattr(self, "_alive_wall", 0.0):
+            age = max(age, time.time() - heard)          # (monotonic stands still while the Mac sleeps)
+        if age > self.HANDLE_TTL:
             log.info("resumption handle is %.0f s old: a fresh session (memory is kept)", age)
             self._resume_handle = None
             return None
@@ -2579,7 +2603,9 @@ class Mint:
             if playing:
                 self._last_voice = now
             # Words waiting for their verdict (bounded: a turn the model never answers ends too).
-            deciding = bool(self._held) or self._answer_pending() or (
+            clip = getattr(self, "_held_clip", None)     # words from the talk keys still waiting for an answer
+            deciding = bool(self._held) or self._answer_pending() or getattr(self, "_ptt", False) or (
+                clip is not None and now - clip["at"] < HELD_FOR) or (
                 self._verdict_pending() and now - self._last_chunk_at < listening.JUDGE_WAIT)
             idle_for = now - max(self._server_at, self._tools_at)
             # A planned task with steps left is still work between tool batches (the model thinking, the
@@ -2979,6 +3005,7 @@ class Mint:
             self._go_away(going)
             return
         self._last_active = self._server_at = time.monotonic()
+        self._alive_wall = time.time()
         self._unanswered = ""
 
         # A reply the user cut off: its sound and words are dropped until its turn ends (turns.ReplyCut).
@@ -3209,7 +3236,7 @@ class Mint:
             # More of an utterance that was not for Mint: not kept, not answered - but a
             # "stop" or a yes/no for the guard said right after it still counts.
             if guard.current() is not None:
-                guard.heard(chunk)
+                guard.heard(chunk, spoken=True)
             if control.is_stop(chunk, prefs.get("stop_words")):
                 await self.stop_everything("voice")
             return
@@ -3243,8 +3270,8 @@ class Mint:
         chunk = hearing.apply(chunk)          # mishearings the user has corrected
         self._heard += chunk
         said = self._heard[self._seg:]        # the speech being judged (the whole turn, or new speech in it)
-        if guard.current() is not None and guard.heard(said):
-            self._guard_said = True           # "yes" / "no" to the guard's open question
+        if guard.current() is not None:
+            self._guard_said = guard.heard(said, spoken=True)      # "yes" / "no" to the guard's open question
         if getattr(self, "_model_active_at", 0.0) >= self._turn_began and self._verdict_pending():
             self._start_addressee_check()     # the model answered before these words came in
         if _foreign(self._heard):
@@ -4641,7 +4668,10 @@ class Mint:
             async with background.hold(background.Screen.YOU, name, args, waiting):
                 result, image = await tools.dispatch(name, args)
         self.ui.activity_end(name, not _looks_failed(result))
-        return result + self._context_after(name), image
+        return result + await self._glance(name), image
+
+    async def _glance(self, name: str) -> str:
+        return await asyncio.to_thread(self._context_after, name)    # (asks Chrome for its tabs: seconds at worst)
 
     def _instant_poke(self) -> None:
         """After each piece of transcript: if the whole sentence so far is an instant command
@@ -4710,8 +4740,16 @@ class Mint:
             log.exception("instant %s failed", name)
 
     def _set_preference(self, setting: str, value: str) -> str:
-        from mint.core import prefs
-        on = value.strip().lower() in {"on", "true", "yes", "enable", "enabled", "1", "show"}
+        from mint.core import own_settings, prefs
+        found = own_settings.find(setting)
+        asked = value.strip().lower()
+        if found is not None and (asked in own_settings.ASKING or setting == "get"):
+            return own_settings.describe(found)
+        if found is not None:
+            if not found.old:
+                return own_settings.change(found, value)
+            setting = found.old
+        on = asked in own_settings.ON
         switches = {"spoken_replies": "voice", "microphone": "mic", "face": "face",
                     "effects": "cursor_effects", "word_animation": "word_animation",
                     "listen_while_working": "listen_while_working", "activity_timeline": "timeline",
@@ -4749,10 +4787,14 @@ class Mint:
             return timeline.clear()
         if setting == "screen_memory":
             from mint.knowledge import screen_memory
+            if asked not in own_settings.ON | own_settings.OFF | {"clear", "delete", "forget", "erase"}:
+                return "NOT CHANGED: say on, off or clear for screen memory (or status to read it)."
             if value.strip().lower() in {"clear", "delete", "forget", "erase"}:
                 return screen_memory.forget("all", guarded=True)
             return screen_memory.switch(on, guarded=True)      # on only when the user's own words asked
         if setting in switches:
+            if not on and asked not in own_settings.OFF:        # never read an odd value as "off"
+                return f"NOT CHANGED: say on or off for {setting} (or status to read it)."
             prefs.set(switches[setting], on)
             if setting == "spoken_replies":
                 return ("Spoken replies are ON: you speak again." if on else
@@ -4940,7 +4982,8 @@ class Mint:
         name = label.strip() or "timer"
 
         async def ring():
-            await asyncio.sleep(seconds)
+            while (left := ends - time.time()) > 0:     # the wall clock: it goes on while the Mac sleeps
+                await asyncio.sleep(min(left, 20.0))
             self._timers.pop(task, None)              # it rings: too late to cancel, and its words are said in full
             self._ringing.add(task)
             task.add_done_callback(self._ringing.discard)
@@ -4949,15 +4992,16 @@ class Mint:
                 f"(System: the {name} timer for {_duration(seconds)} just finished. "
                 f"Tell the user now, in one short sentence.)")
 
+        ends = time.time() + seconds
         task = asyncio.create_task(ring())
-        self._timers[task] = (name, time.monotonic() + seconds, seconds)
+        self._timers[task] = (name, ends, seconds)
         task.add_done_callback(lambda done: self._timers.pop(done, None))
         which = name if label.strip() else _duration(seconds)
         return (f"Timer set: {name}, {_duration(seconds)}. (It can be stopped: set_timer cancel=true label=\"{which}\". "
                 "get_status says how long is left.)")
 
     def _timers_left(self) -> str:
-        now = time.monotonic()
+        now = time.time()
         return ", ".join(f"{name} ({_duration(length)}, {_duration(max(1.0, round(ends - now)))} left)"
                          for name, ends, length in sorted(self._timers.values(), key=lambda t: t[1]))
 
@@ -5091,6 +5135,7 @@ class Mint:
                     self.session = session
                     self._drop_held_notes()            # notes held for the old connection are not sent to this one
                     self._connected_at = time.monotonic()
+                    self._alive_wall = time.time()
                     self._session_day = dt.date.today()   # the date the instructions give
                     attempt = 0
                     typing = " Type to send text; Ctrl-C to stop." if sys.stdin and sys.stdin.isatty() else ""
@@ -5216,7 +5261,7 @@ class Mint:
         # failure drops the handle (a fresh session, with memory), the fourth
         # moves to the fallback model for a while, and Mint never quits over
         # a server-side problem - it keeps trying every 30 s.
-        if attempt >= 2 and self._resume_handle:
+        if attempt >= 2 and self._resume_handle and not _network_fault(message):
             print("  [reconnect keeps failing; starting a fresh session - memory is kept]", flush=True)
             self._resume_handle = None
         transient = any(word in lowered for word in (
@@ -5281,16 +5326,27 @@ class Mint:
                 log.debug("could not say the outage", exc_info=True)
 
     async def _count_down(self, delay: float, why: str) -> None:
-        """Wait before reconnecting, with the time left in the caption instead of silence."""
+        """Wait before reconnecting, with the time left in the caption instead of silence. Something new from the
+        user (held or typed) ends the wait: it was thrown away when the wait outlasted HELD_FOR."""
+        def asked():
+            return getattr(self, "_held_clip", None), len(getattr(self, "_pending_text", None) or ())
+        clip, typed = asked()
+        shown = 0
         end = time.monotonic() + delay
         while (left := end - time.monotonic()) > 0:
+            now_clip, now_typed = asked()
+            if (now_clip is not None and now_clip is not clip) or now_typed > typed:
+                break
             seconds = max(1, round(left))
             line = f"{why} - trying again in {seconds} second{'' if seconds == 1 else 's'}."
             try:
-                self.ui.action(line)
+                step = math.ceil(seconds / 5) + 100 if seconds > 10 else seconds    # (every 5 s, then the last ten)
+                if step != shown:
+                    self.ui.action(line)
+                    shown = step
             except Exception:
                 log.debug("outage caption failed", exc_info=True)
-            await asyncio.sleep(min(left, 5.0 if left > 10 else 1.0))
+            await asyncio.sleep(min(left, 1.0))
         try:
             self.ui.action("Reconnecting…")
         except Exception:
@@ -5775,6 +5831,11 @@ MEDIA_QUIET = 10.0         # seconds after another app's sound stops before Mint
 PAUSED_SHARE_LOOK = 10.0   # mic off: a call is still noticed (the meeting offer) this often (it was 3 s; Dec 2026, battery)
 SLOW_STALL = 3.0       # an answer slower than this counts against a model (_too_slow)
 STALL_AFTER = 7.0      # nothing at all back this long after a request: another model, at once (3 s was too quick)
+def _slept_since(clip: dict) -> bool:
+    """The Mac slept since the clip was held: the wall clock ran on, the running clock did not."""
+    return "wall" in clip and (time.time() - clip["wall"]) - (time.monotonic() - clip["at"]) > 2.0
+
+
 HELD_FOR = 30.0        # words held on the talk keys are still acted on this long after; older, Mint says it didn't
 PROMISE_WAIT = 10.0    # "I'll start that" with the turn left in progress, and no tool call this long after
 

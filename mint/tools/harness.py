@@ -818,7 +818,7 @@ def write_file(args: dict) -> str:
             return why
     if exists and mode in {"overwrite", "replace"}:
         BACKUPS.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")     # (two in a second are two copies)
         copy = BACKUPS / f"{stamp}-{path.name}"
         shutil.copy2(path, copy)
         backup = f" The previous version is saved at {_short(copy)}."
@@ -917,7 +917,7 @@ def _replace_rich(path: Path, find: str, content: str) -> str:
     keep[AppKit.NSDocumentTypeDocumentAttribute] = AppKit.NSRTFDTextDocumentType if rtfd else AppKit.NSRTFTextDocumentType
     whole = (0, text.length())
     BACKUPS.mkdir(parents=True, exist_ok=True)
-    copy = BACKUPS / f"{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}-{path.name}"
+    copy = BACKUPS / f"{datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')}-{path.name}"
     try:
         if rtfd:
             wrapper, error = text.fileWrapperFromRange_documentAttributes_error_(whole, keep, None)
@@ -1606,12 +1606,18 @@ def file_action(args: dict) -> str:
         why = _blocked(destination, write=True)
         if why:
             return f"FAILED: {why}"
-        if destination.exists():
+        # report.txt -> Report.txt: on the usual Mac disk the new name already "exists", as the file itself.
+        recased = (action != "copy" and destination.parent == path.parent
+                   and destination.name.casefold() == path.name.casefold() and destination.name != path.name
+                   and destination.exists() and os.path.samefile(path, destination))
+        if destination.exists() and not recased:
             return f"FAILED: {_short(destination)} already exists; Mint will not overwrite it. Pick another name."
         destination.parent.mkdir(parents=True, exist_ok=True)
         try:
             if action == "copy":
                 (shutil.copytree if path.is_dir() else shutil.copy2)(path, destination)
+            elif recased:
+                os.rename(path, destination)
             else:
                 shutil.move(str(path), str(destination))
         except OSError as error:
@@ -1689,6 +1695,9 @@ def run_applescript(args: dict) -> str:
         if "-1743" in output or "Not authorized" in output:
             return ("FAILED: macOS has not allowed Mint to control that app. The user can allow it in System "
                     "Settings > Privacy & Security > Automation > Mint.")
+        if output.startswith("timed out") or "(-1712)" in output:
+            return (f"UNVERIFIED: the app did not answer in time ({output[:100]}), so it may or may not have gone "
+                    "through. Do NOT run it again: look first, and tell the user.")
         return f"FAILED: {output[:600]}"
     output = output.strip() or "(done, no result)"
     return output[:4000] + (" … (truncated)" if len(output) > 4000 else "")

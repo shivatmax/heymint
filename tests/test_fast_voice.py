@@ -4,6 +4,7 @@
 turn."""
 import json
 import time
+import types
 from types import SimpleNamespace as NS
 
 import pytest
@@ -107,8 +108,9 @@ def test_one_line_per_turn_has_model_timing_and_tool_hops(monkeypatch):
     m.printed = []
     m._print = m.printed.append
     monkeypatch.setattr(config, "MODEL", "models/gemini-3.1-flash-live-preview")
-    m._asked_at = time.monotonic() - 2.0
-    m._note_latency(time.monotonic() - 1.2)                     # the first output (the tool call) 0.8 s after the ask
+    monkeypatch.setattr(session, "time", types.SimpleNamespace(monotonic=lambda: 1000.0, time=time.time))
+    m._asked_at = 998.0
+    m._note_latency(998.8)                     # the first output (the tool call) 0.8 s after the ask
     m._turn_hops = [("weather", 0.9)]
     m._turn_mark("audio")
     m._turn_line("It is 21 degrees.")

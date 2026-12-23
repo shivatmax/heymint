@@ -18,7 +18,7 @@ def _load_dotenv() -> None:
     path = Path(__file__).resolve().parents[2] / ".env"
     if not path.exists():
         return
-    for raw in path.read_text().splitlines():
+    for raw in path.read_text(errors="surrogateescape").splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue

@@ -1042,6 +1042,7 @@ def _request() -> str:
 
 
 _pending: dict = {}
+YES_WITHIN = 300.0          # a yes counts this long after Mint asked: an old one never sets off an old action
 COMMENT = ("comment", "reply", "note", "say", "tell", "add")
 
 
@@ -1053,7 +1054,8 @@ def allowed(t: dict, args: dict, request: str | None = None) -> str:
     from mint.tools.harness import _asked
     request = _request() if request is None else request
     key = (t["full"], json.dumps(args, sort_keys=True, default=str))
-    if _pending.get("key") == key and request and request != _pending.get("asked") and _YES.match(request):
+    if (_pending.get("key") == key and time.time() - _pending.get("at", 0) < YES_WITHIN and request
+            and request != _pending.get("asked") and _YES.match(request)):
         _pending.clear()
         return ""
 
@@ -1075,7 +1077,7 @@ def allowed(t: dict, args: dict, request: str | None = None) -> str:
         ok = bool(request) and any(says(w) for w in verbs)
     if ok:
         return ""
-    _pending.update(key=key, asked=request)
+    _pending.update(key=key, asked=request, at=time.time())
     what = " and ".join(t["risk"]) or "changes things"
     return (f"NOT DONE: {t['full']} {what} in {t['app']}, and the user's request didn't ask for that. Say what it "
             "would do, ask, and run it again only after their yes.")
@@ -1101,6 +1103,9 @@ def call(full: str, args: dict | None = None) -> str:
             return f"FAILED: {s.name}: {error}."
         return f"FAILED: the {s.name} sign-in expired. Ask the user to say 'connect {s.name}' (it opens the browser)."
     except mcp_client.McpError as error:
+        if isinstance(error, mcp_client.NoAnswer) and not t["read"]:
+            return (f"UNVERIFIED: {s.name} · {t['name']}: no answer came back, so it may or may not have been done. "
+                    "Do NOT run it again: look it up first, and tell the user.")
         if "not found" in str(error).lower() or "unknown tool" in str(error).lower():
             test(s.id)                          # the app changed its tools: read them again
         return f"FAILED: {s.name} · {t['name']}: {_server_words(s, error)}"

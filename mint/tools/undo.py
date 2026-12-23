@@ -40,7 +40,7 @@ DAY = 24 * 3600
 _lock = threading.RLock()
 _local = threading.local()          # per thread: records being caught (a batch, or an undo running)
 _INVERSES: dict = {}
-_FAILED = ("FAILED", "REFUSED", "NOT DONE", "CAN'T", "Can't")
+_FAILED = ("FAILED", "REFUSED", "NOT ", "NEEDS PERMISSION", "PARTIAL", "CAN'T", "Can't")
 
 
 def inverse(kind: str):
@@ -123,6 +123,15 @@ def record(kind: str, summary: str, inverse: dict | None = None, why: str = "", 
         log.info("undo: recorded %s: %s", kind, summary)
     except Exception as error:
         log.info("undo: could not record %s: %s", kind, error)
+
+
+def drop(once: str) -> None:
+    """Take back the entry recorded under that name: nothing came of it."""
+    try:
+        with _lock:
+            _save([r for r in _load() if r.get("once") != once])
+    except Exception as error:
+        log.info("undo: could not drop %s: %s", once, error)
 
 
 @contextmanager
@@ -521,10 +530,12 @@ def _file_move(spec: dict):
     now, was = Path(spec["from"]), Path(spec["to"])
     if not now.exists():
         return f"FAILED: {_short(str(now))} isn't there any more."
-    if was.exists():
+    recased = now.parent == was.parent and now.name.casefold() == was.name.casefold() and was.exists() \
+        and os.path.samefile(now, was)          # only the capitals differ: "there" is the file itself
+    if was.exists() and not recased:
         return f"FAILED: something new is at {_short(str(was))} now, and Mint won't overwrite it."
     was.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(now), str(was))
+    os.rename(now, was) if recased else shutil.move(str(now), str(was))
     return f"{_short(str(now))} is back at {_short(str(was))}.", {"kind": "file_move", "from": str(was), "to": str(now)}
 
 
@@ -597,8 +608,9 @@ def _folder_remove(spec: dict) -> str:
     path = Path(spec["path"])
     if not path.is_dir():
         return f"FAILED: {_short(str(path))} is already gone."
-    if any(path.iterdir()):
+    if any(p.name != ".DS_Store" for p in path.iterdir()):
         return f"FAILED: {path.name} has things in it now, so Mint left it."
+    (path / ".DS_Store").unlink(missing_ok=True)          # Finder leaves one as soon as it shows the folder
     path.rmdir()
     return f"removed the empty folder {path.name}."
 
@@ -636,7 +648,9 @@ def watch_settings() -> None:
         from mint.core import prefs
         if _seen:
             return
-        _seen.update({key: prefs.get(key) for key in SETTINGS.values()})
+        from mint.core import own_settings
+        keys = [*SETTINGS.values(), *(s.key for s in own_settings.SWITCHES if s.level != own_settings.SAFER)]
+        _seen.update({key: prefs.get(key) for key in keys})
         prefs.on_change(_on_setting)
     except Exception as error:
         log.info("undo: can't watch settings: %s", error)
@@ -649,7 +663,9 @@ def after_preference(args: dict, result: str) -> None:
     if setting == "activity_timeline" and value in {"clear", "delete", "forget", "erase"}:
         record("setting", "deleting the activity timeline", None, "the timeline was deleted, not set aside.")
         return
-    key = SETTINGS.get(setting)
+    from mint.core import own_settings
+    found = own_settings.find(setting)
+    key = SETTINGS.get(setting) or (found.key if found and found.level != own_settings.SAFER else None)
     change = _changes.pop(key, None) if key else None
     if not change or time.time() - change[2] > 30:
         return

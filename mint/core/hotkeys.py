@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import time
 
 from mint.tools.fastinput import KEYS
 
@@ -195,14 +196,72 @@ def chord_mask(shortcut: str) -> int:
     return mask
 
 
+RECHECK_HELD = 0.7         # s between looks at the real keys while a hold is on
+
+
+_KEY_CODES = {1 << 23: (63,), 1 << 18: (59, 62), 1 << 19: (58, 61), 1 << 17: (56, 60), 1 << 20: (55, 54)}
+
+
+def real_flags() -> int | None:
+    """The modifiers that are down right now, whatever events reached us (None: can't tell). Asked key by key: the
+    flags state is that of the last event, so the ⌘V Mint pastes with would read as "all let go"."""
+    try:
+        import Quartz
+        state = Quartz.kCGEventSourceStateHIDSystemState
+        return sum(flag for flag, codes in _KEY_CODES.items()
+                   if any(Quartz.CGEventSourceKeyState(state, code) for code in codes))
+    except Exception:
+        return None
+
+
+def _from_mint(event) -> bool:
+    """A key Mint itself sent (fastinput marks them): pasting one dictation must not end the next."""
+    try:
+        import Quartz
+
+        from mint.tools import fastinput
+        return Quartz.CGEventGetIntegerValueField(event.CGEvent(), Quartz.kCGEventSourceUserData) == fastinput.MINE
+    except Exception:
+        return False
+
+
+def _watch_release(owner, stamp: float, mask: int, later) -> None:
+    """A release can be lost (secure input, sleep, a busy app): while a hold is on, look at the keys themselves and
+    end it when they are up, seen twice. Only when they read as down now: a state that never shows them is not
+    believed."""
+    def down() -> bool | None:
+        held = real_flags()
+        return None if held is None else held & mask == mask
+
+    def look(up_before=False):
+        if owner.down_at != stamp or not owner.holding:
+            return
+        up = down() is False
+        if up and up_before:
+            owner.released()
+            return
+        later(0.2 if up else RECHECK_HELD, lambda: look(up))
+    if down():
+        later(RECHECK_HELD, look)
+
+
+# Held this long and it is speech, not a shortcut: another modifier no longer ends or drops it.
+KEEP_AFTER = 3.0
+
+
 class ModifierChord:
     """Modifiers held together and nothing else (fn+⌃): on_hold once they are all down for a moment, on_release
     as soon as one is let go. A key typed before the hold counts as a shortcut (⌃fn-arrow...), not ours."""
 
     HOLD = 0.15
 
-    def __init__(self, shortcut: str, on_hold, on_release, on_down=None, on_drop=None) -> None:
+    def __init__(self, shortcut: str, on_hold, on_release, on_down=None, on_drop=None, speech: str = "") -> None:
         self.mask = chord_mask(shortcut)
+        # `speech`: the dictation key, when it is one of these (fn of fn+⌃). Well into a dictation, ⌃ brushed against
+        # it does not start talking: the words would go to Mint and be lost to the dictation (its own or Lite's).
+        code, flag = MODIFIER_KEYS.get(speech, (0, 0))
+        self.speech_code, self.speech_flag = code, flag & self.mask
+        self.speech_since = 0.0            # that key, pressed alone and still down
         self.on_hold, self.on_release = on_hold, on_release
         self.on_down, self.on_drop = on_down, on_drop      # the chord formed / broke before the hold (see ModifierHold)
         self.down_at = 0.0
@@ -235,6 +294,10 @@ class ModifierChord:
         return event
 
     def key(self, event) -> None:
+        if _from_mint(event):
+            return
+        if self.speech_since and time.monotonic() - self.speech_since < KEEP_AFTER:
+            self.speech_since = 0.0           # typed with (fn+arrows): no dictation to protect
         if self.down_at and not self.holding:
             if not self.spoiled:
                 ModifierHold._call(self.on_drop)
@@ -245,7 +308,14 @@ class ModifierChord:
         import time as _time
         held = int(event.modifierFlags()) & _ALL_MODS
         now = _time.monotonic()
+        if self.speech_flag:
+            if not held & self.speech_flag:
+                self.speech_since = 0.0
+            elif held == self.speech_flag and int(event.keyCode()) == self.speech_code:
+                self.speech_since = now
         if held == self.mask:
+            if not self.down_at and self.speech_since and now - self.speech_since >= KEEP_AFTER:
+                return
             if not self.down_at:
                 self.down_at, self.spoiled = now, False
                 stamp = now
@@ -255,18 +325,24 @@ class ModifierChord:
                     if self.down_at == stamp and not self.spoiled and not self.holding:
                         self.holding = True
                         ModifierHold._call(self.on_hold)
+                        _watch_release(self, stamp, self.mask, later)
                 if later is None:
                     from PyObjCTools import AppHelper
                     later = AppHelper.callLater
                 later(self.HOLD, check)
             return
+        if self.holding and held & self.mask == self.mask and now - self.down_at >= KEEP_AFTER:
+            return                              # another key brushed mid-sentence: not the end of it
         if self.down_at:
-            self.down_at = 0.0
-            if self.holding:
-                self.holding = False
-                ModifierHold._call(self.on_release)
-            elif not self.spoiled:
-                ModifierHold._call(self.on_drop)
+            self.released()
+
+    def released(self) -> None:
+        self.down_at = 0.0
+        if self.holding:
+            self.holding = False
+            ModifierHold._call(self.on_release)
+        elif not self.spoiled:
+            ModifierHold._call(self.on_drop)
 
 
 class ModifierHold:
@@ -324,6 +400,8 @@ class ModifierHold:
         return event
 
     def _key(self, event) -> None:
+        if _from_mint(event):
+            return
         if self.down_at:
             if not self.spoiled and not self.holding:
                 self._call(self.on_drop)
@@ -337,6 +415,8 @@ class ModifierHold:
 
         from PyObjCTools import AppHelper
         if int(event.keyCode()) != self.code:
+            if self.holding and self.started and _time.monotonic() - self.down_at >= KEEP_AFTER:
+                return                       # brushed well into the speech: the words are not thrown away
             if self.down_at:
                 if not self.spoiled and not self.holding:
                     self._call(self.on_drop)
@@ -365,6 +445,7 @@ class ModifierHold:
             def check():
                 if self.down_at == stamp and not self.spoiled:
                     self.holding = True
+                    _watch_release(self, stamp, self.flag, AppHelper.callLater)
                     if self.wait:
                         # fn of fn+⌃: a hand reaching for ⌃ a moment later showed the dictation bar, then took it
                         # away (4 Dec). It is a hold already (the recording runs since key-down); it shows a little
@@ -374,14 +455,10 @@ class ModifierHold:
                         begin()
             AppHelper.callLater(self.HOLD, check)
         elif not down and self.down_at:
-            held, self.down_at = now - self.down_at, 0.0
             if self.holding:
-                self.holding = False
-                if not self.started:
-                    self.started = True
-                    self._call(self.on_hold)     # let go inside the wait: still a (short) dictation
-                self._call(self.on_release)
+                self.released()
                 return
+            held, self.down_at = now - self.down_at, 0.0
             if not self.spoiled:
                 self._call(self.on_drop)     # a tap: whatever on_down started is not wanted (a double tap restarts)
             if not self.spoiled and held < self.HOLD:
@@ -399,6 +476,14 @@ class ModifierHold:
                     self._call(self.on_double_tap)
                 else:
                     self.last_tap = now
+
+    def released(self) -> None:
+        """The key of a hold came up."""
+        self.down_at, self.holding = 0.0, False
+        if not self.started:
+            self.started = True
+            self._call(self.on_hold)     # let go inside the wait: still a (short) dictation
+        self._call(self.on_release)
 
     @staticmethod
     def _call(fn) -> None:

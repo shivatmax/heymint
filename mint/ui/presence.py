@@ -272,6 +272,7 @@ class Presence:
             from mint.voice import dictation
             # Recording starts as the keys go down, before the hold is sure: no first word lost.
             self._talk_chord = hotkeys.ModifierChord(key, press, release, on_down=dictation.talk.begin,
+                                                     speech=str(keys.get("dictate") or ""),
                                                      on_drop=dictation.talk.end)
             self._talk_chord.start()
         elif not (key and self._hotkeys.register(key, press, on_release=release)):

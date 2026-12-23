@@ -35,6 +35,7 @@ CONFIRMED = "confirmed"
 UNVERIFIABLE = "unverifiable"
 NO_CHANGE = "no_change"
 REFUSED = "refused"
+DRAG_STOPPED = "the user said stop on the way, so nothing was dropped there"
 UNSEEN = "unseen"                # sent from behind, nothing visible changed (yet)
 
 
@@ -119,6 +120,7 @@ class Front:
         self.ok = True
         self.away = False
         self.typing = False
+        self.stopped = False
 
     def __enter__(self) -> "Front":
         if not self.pid:
@@ -126,6 +128,7 @@ class Front:
         if front_pid() == self.pid:
             return self
         from mint.screen import operator
+        from mint.tools import fastinput
         if not operator.on_current_space(self.pid):
             # Its window is on another Space (behind a full-screen app, another desktop): bringing it forward would
             # switch the user's whole screen. Not without asking them.
@@ -135,13 +138,16 @@ class Front:
             self.keep = True                            # they said yes: it stays, not back and forth between desktops
         if _hands_idle() < BUSY_IDLE:                   # the user is busy elsewhere: wait for a pause first
             until = self.clock() + PAUSE_WAIT
-            while _hands_idle() < BUSY_IDLE * 0.6 and self.clock() < until:
+            while _hands_idle() < BUSY_IDLE * 0.6 and self.clock() < until and not fastinput.stop_asked():
                 self.sleep(0.2)
             if _hands_idle() < BUSY_IDLE * 0.6:          # still typing: their keys would land in Mint's app
                 self.ok, self.typing = False, True
                 return self
             self.borrowed = True
             self.previous = front_pid()
+        if fastinput.stop_asked():                      # said meanwhile: nothing comes forward
+            self.ok, self.stopped = False, True
+            return self
         self.ok = _forward(self.pid)
         if self.ok:                                # said on the notch: why the app came forward, and how to stop
             app = app_of(self.pid)
@@ -162,6 +168,8 @@ class Front:
                     log.debug("give the front back", exc_info=True)
 
     def why(self, what: str) -> str:
+        if self.stopped:
+            return "stopped by the user"
         if self.typing:
             return (f"this needs the app in front {what}, but the user is typing in another app right now - their "
                     "keys would land in it. Try again in a moment, or ask them.")
@@ -405,13 +413,15 @@ def drag(x0: float, y0: float, x1: float, y1: float, *, pid: int | None = None, 
 def _drag(x0: float, y0: float, x1: float, y1: float, *, pid: int | None = None, seconds: float = 0.7,
           label: str = "", real_drag=None) -> Result:
     """Press at (x0, y0), travel, release at (x1, y1). `real_drag(x0, y0, x1, y1)`: the fallback with the user's
-    pointer (the operator's, which can be stopped half way)."""
+    pointer (the operator's, which can be stopped half way: it then answers False)."""
     from mint.app import control
     from mint.screen import bg_pointer, effect
     if control.stopped():
         return Result("", REFUSED, "stopped by the user")
     _spark("drag", x0, y0, x1, y1, label=label, pid=pid)
     mine = bg_pointer.drag(x0, y0, x1, y1, seconds, pid=pid)
+    if mine.cancelled:
+        return Result(BACKGROUND, REFUSED, DRAG_STOPPED)
     if mine.landed:
         return Result(BACKGROUND, CONFIRMED if mine.checked else UNVERIFIABLE)
     if mine.sent:
@@ -423,10 +433,12 @@ def _drag(x0: float, y0: float, x1: float, y1: float, *, pid: int | None = None,
         was = effect.pointer_at()
         if real_drag is None:
             from mint.screen import ground
-            ground.mouse_drag(x0, y0, x1, y1, seconds)
+            stopped = ground.mouse_drag(x0, y0, x1, y1, seconds) == bg_pointer.CANCELLED
         else:
-            real_drag(x0, y0, x1, y1)
+            stopped = real_drag(x0, y0, x1, y1) is False
         effect.give_pointer_back(was, (x1, y1))
+    if stopped:
+        return Result(REAL, REFUSED, DRAG_STOPPED)
     return Result(REAL, UNVERIFIABLE, front.note())
 
 
@@ -574,9 +586,11 @@ def type_text(text: str, *, pid: int | None = None, enter: bool = False, clear: 
         focused = axkit.focused_element(pid)
     except Exception:
         log.debug("focused element", exc_info=True)
+    total = len(text.replace("\r\n", "\n"))
     if text and focused is not None and str(axkit.attr(focused, "AXRole") or "") in effect.TEXT_INPUT:
+        was = _read_value(focused)
         try:
-            progress, _n, _note = effect.ax_insert(focused, text, at="all" if clear else "end" if at_end else "caret")
+            progress, n, _note = effect.ax_insert(focused, text, at="all" if clear else "end" if at_end else "caret")
         except Exception:
             log.debug("ax insert", exc_info=True)
             progress = "rejected"
@@ -588,11 +602,22 @@ def type_text(text: str, *, pid: int | None = None, enter: bool = False, clear: 
                         ACCESSIBILITY, REFUSED, f"typed, but Return was not pressed (don't type it again): {pressed.detail}")
             return Result(ACCESSIBILITY, CONFIRMED)
         # partial / unverifiable / skipped (web content) / rejected: the keyboard way below. A partial write
-        # left text behind: select all first so the keys replace it rather than add to it.
+        # left text behind: select all first so the keys replace it rather than add to it - but only when the
+        # field held nothing else, or all of it was to be replaced anyway.
         if progress == "partial":
+            if was and not clear:
+                return Result(ACCESSIBILITY, REFUSED, f"only {n} of {total} characters were typed, then the field "
+                                                      "took no more - look before typing anything else; what was "
+                                                      "there before is still there")
             clear = True
+        # The field changed but doesn't read back as written (a line break turned into something else, say):
+        # keys now would put it in a second time. The same when it took the text and can't be read at all.
+        elif progress == "unverifiable" and not clear and ((now := _read_value(focused)) is None or now != was):
+            if enter:
+                return Result(ACCESSIBILITY, REFUSED, "typed, but Return was not pressed: the field doesn't read "
+                                                      "back as written - look first")
+            return Result(ACCESSIBILITY, UNVERIFIABLE)
     before = _read_value(focused) if focused is not None else None
-    total = len(text.replace("\r\n", "\n"))
     with Front(pid) as front:
         if not front.ok:
             return Result(KEYS, REFUSED, front.why("to type there"))
@@ -605,6 +630,8 @@ def type_text(text: str, *, pid: int | None = None, enter: bool = False, clear: 
         elif at_end:
             fastinput.press_key("down", ["command"], pid=pid)       # the end of the text
         sent = fastinput.type_unicode(text, pid=pid, watch=watch) if text else 0
+        if sent < total and fastinput.stop_asked():
+            return Result(KEYS, REFUSED, fastinput.stopped_words(sent, total, "the user said stop"))
         if watch.reason or (enter and watch.moved()):
             return Result(KEYS, REFUSED, fastinput.stopped_words(sent, total, watch.reason)
                           if sent < total else f"typed, but Return was not pressed: {watch.reason}")

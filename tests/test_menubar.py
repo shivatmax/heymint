@@ -174,6 +174,13 @@ def test_a_bad_face_request_is_refused(scratch):
         helper.cleanup()
 
 
+def _faces_sent():
+    """The threads that tell Lite have finished (however long this Mac took to run them)."""
+    for thread in [t for t in threading.enumerate() if t.name == "menubar-face"]:
+        thread.join(30)
+        assert not thread.is_alive()
+
+
 def presence_with(bar, monkeypatch, owned):
     monkeypatch.setattr(ui, "_status_bar", lambda: bar)
     p = ui.Presence(show_hud=False)
@@ -214,12 +221,10 @@ def test_the_full_mint_tells_lite_its_state_instead_of_drawing_it(scratch, monke
     p = presence_with(Bar(), monkeypatch, ["menubar"])
     p._state = "thinking"
     p._apply_face()
-    deadline = time.time() + 3
-    while not sent and time.time() < deadline:
-        time.sleep(0.02)
+    _faces_sent()
     assert sent == [("face", {"state": "thinking", "pid": os.getpid()})]
     p._apply_face()                                                    # unchanged: nothing more is sent
-    time.sleep(0.1)
+    _faces_sent()
     assert len(sent) == 1
 
 

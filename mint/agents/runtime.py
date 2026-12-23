@@ -451,6 +451,9 @@ class Hub:
     def steer(self, ref: str, message: str, thinking: str | None = None) -> str:
         run = self.find(ref)
         if run is not None and not run.active and run.thread_id and registry.is_coder(run.agent):
+            from mint.tools import automations
+            if automations.refused():
+                return automations.refused()
             # A change to a finished build: continue the same Claude Code / Codex session.
             if thinking in providers.EFFORTS:
                 run.effort = thinking
@@ -579,6 +582,15 @@ class Hub:
         await self._end(run, status, result)
 
     async def _run(self, run: Run, follow_up: bool = False) -> None:
+        try:
+            return await self._work(run, follow_up)
+        except Exception:                      # (before the loop's own handling: a folder that can't be made)
+            log.exception("agent run %s could not start", run.id)
+            if run.active:
+                return await self._end(run, "failed", "Something went wrong on my side, so this job stopped. "
+                                                      "Ask me to try it again.")
+
+    async def _work(self, run: Run, follow_up: bool = False) -> None:
         if registry.is_coder(run.agent):
             return await self._run_codex(run, follow_up)
         agent = run.agent

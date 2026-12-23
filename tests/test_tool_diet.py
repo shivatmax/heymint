@@ -405,6 +405,17 @@ def test_outage_countdown_shows_the_time_left(monkeypatch):
     assert lines[0] == "The voice service is down on Google's side - trying again in 2 seconds."
     assert any(line.endswith("in 1 second.") for line in lines[1:]) and lines[-1] == "Reconnecting…"
 
+    now = [100.0]
+
+    async def sleep(seconds):
+        now[0] += seconds
+    monkeypatch.setattr(session, "time", pytypes.SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(session.asyncio, "sleep", sleep)
+    lines.clear()
+    asyncio.run(session.Mint._count_down(Fake(), 16.0, "No connection"))
+    left = [int(line.split(" in ")[1].split()[0]) for line in lines[:-1]]
+    assert left == [16, 15, *range(10, 0, -1)]                 # never more than there is, not redrawn each second
+
 
 # --- big results ---------------------------------------------------------------------------------------
 

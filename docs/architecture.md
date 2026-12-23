@@ -52,6 +52,11 @@ process tap (the call's audio; the "System Audio Recording Only" permission) and
 to two 16 kHz WAV files on one clock. `mint.tools.meetings` starts it when you click Record
 meeting, stops it, and transcribes both tracks in parallel. On-Mac speech detection sets the
 times, and Gemini writes the notes.
+The microphone track comes from one device, opened with the Ear's `PlainMic` (never `AVAudioEngine`): `MicChoice.swift` takes
+earbuds' own mic only when the call has it open already, else the one chosen in Settings, else the Mac's. Every 2 s it is
+checked again, and so is the output device the system-audio tap keeps time with: what goes away mid-call is replaced.
+The new microphone runs before the old one is let go, and one that won't open or gives nothing is left alone for 30 s,
+then longer each time, while the next best records.
 
 **A call's end and a recorder that dies** (`meetings._watch_call`, `_same_call`, `_restart_recorder`,
 `meeting_parts`). `MintRecorder meeting-status` also says which processes of the call app hold the mic (`call_pids`)
@@ -72,6 +77,10 @@ interrupted (a `READY` marker) and is also run for a recording left over after M
 (`meeting_live.Tail`, the Copilot) follows the newest part; "notes so far" joins all parts into a scratch folder. A part whose `part.json`
 is missing or unusable is placed right after the one before it and is never deleted. Only "Words to spell exactly"
 rewrite the transcript text; titles, companies and the other terms are hints to the model only.
+
+**Notes that failed** (`meetings.resume_pending`: at start, and in Lite every 6 h and on wake) are picked up again,
+`AUTO_RETRIES` times at most and only within a week (`auto_retries` in `meta.json`). When not one piece of the audio
+could be transcribed, the meeting is "failed": no notes are written and an earlier transcript stays.
 
 **Names in the prompts** (`meeting_words`). Up to 100 names and terms - "Words to spell exactly" (Settings ▸
 Dictation), the invited people, their companies (from work addresses), the calendar title, then `voice.vocab` - go into
@@ -552,6 +561,11 @@ The installed app runs from `~/Library/Application Support/Mint`: keys (`.env`, 
 the conversation history, `tasks.json`, `automations.json` and, when they are on, `timeline.jsonl` and
 `screen-memory/`. Logs go to `~/Library/Logs/Mint/mint.log`. None of this is in
 the repository.
+
+A damaged `memory/bank.json` is kept as `bank.json.broken-<time>` and the newest backup takes its place; a damaged
+`memory/history.db` or `screen-memory/memory.db` is replaced when it is next opened. Once a day Mint removes its own
+leftovers (`mint/core/housekeeping.py`): compiled files in `~/Library/Caches/Hey Mint/pycache` that no source or
+Python uses any more, and `profile-*.txt` older than 14 days.
 
 ## Tool calls and the Live server
 

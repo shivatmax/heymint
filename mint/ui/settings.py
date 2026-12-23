@@ -60,6 +60,7 @@ import os
 import subprocess
 import sys
 import threading
+import weakref
 import time
 import traceback
 
@@ -85,6 +86,7 @@ PAD = 28                      # the page's side margins
 ROW = 44
 MIN_TEXT_W = 220              # a row's words never get narrower than this: wider controls go on a line of their own
 LOAD_WAIT = 0.05              # no facts cached yet: the main thread waits this long, then shows a skeleton
+PERM_FIRST_WAIT = 0.5         # the permissions read waits this long for a slow check before showing the others
 TYPING_PAUSE = 5.0            # a field typed in within this long counts as being typed in (no rebuild under it)
 LOAD_SLOW = 8.0               # still not there: say so, offer Try again, log where the read is stuck
 # Pop-up options: (value, title[, icon[, subtitle]]) - icon: an SF Symbol name, (symbol, rgb), an NSImage or a
@@ -271,6 +273,17 @@ SEARCH = [
 ADVANCED_PAGES = {"general", "voice", "speaking", "looks", "shortcuts", "files", "accounts", "connectors", "models",
                   "meetings", "help", "storage", "speech"}
 # Pages that show permissions: read again every PERM_EVERY seconds while one is on screen.
+_WINDOWS: "weakref.WeakSet" = weakref.WeakSet()     # windows and sheets to redraw on a change (none kept alive)
+
+
+def _pref_changed(key: str, value) -> None:
+    """Any thread."""
+    for window in list(_WINDOWS):
+        if key in window._drawn:
+            AppHelper.callAfter(window._redraw_if_stale)
+
+
+PARTS_ONLY = {"storage"}        # drawn at once; each part of it reads its own facts (_part)
 PERM_PAGES = {"general": "important", "storage": "all"}
 PERM_EVERY = 3.0
 USAGE_EVERY = 5.0                 # Settings ▸ Usage redraws at most this often while counts come in
@@ -856,6 +869,7 @@ class SettingsWindow:
         self._perm_busy = False                             # a permissions read is under way
         self._perm_fast_until = 0.0                         # after an Allow… click: look every second for a while
         self._perm_gen = 0                                  # one watch loop per window
+        self._drawn: dict = {}                              # pref key -> the value its control shows
 
     # --- building blocks -------------------------------------------------------------
 
@@ -916,14 +930,19 @@ class SettingsWindow:
         """A pop-up for pref `key`, drawn in the window's style (settings_art.popup). options: (value, title),
         (value, title, icon) or (value, title, icon, subtitle) - icon: an SF Symbol name, (symbol, rgb), an
         NSImage or a callable returning one; subtitle: a grey second line in the menu."""
+        current = prefs.get(key)
+        values = [o[0] for o in options]
+        if current is not None and current not in values:      # set by voice or by hand: show what is in effect
+            options, values = [*options, (current, str(current))], [*values, current]
         popup = _menu(settings_art.popup(AppKit.NSMakeRect(x, y, w, 26)), options)
         settings_art.fit(popup, w)                   # every closed title fits whole (grows leftwards)
-        values = [o[0] for o in options]
-        current = prefs.get(key)
         if current in values:
             popup.selectItemAtIndex_(values.index(current))
 
+        self._drawn[key] = current
+
         def chosen(control):
+            self._drawn[key] = values[control.indexOfSelectedItem()]
             prefs.set(key, values[control.indexOfSelectedItem()])
             if on_change:
                 on_change()
@@ -960,7 +979,12 @@ class SettingsWindow:
 
     def _row_switch(self, page, key, title, hint=""):
         card, top, x, h = page.row(title, hint, control_w=38)
-        return self._switch(card, x, top + (h - 22) / 2, bool(prefs.get(key)), lambda on: prefs.set(key, on))
+        self._drawn[key] = prefs.get(key)
+
+        def flipped(on: bool) -> None:
+            self._drawn[key] = on
+            prefs.set(key, on)
+        return self._switch(card, x, top + (h - 22) / 2, bool(prefs.get(key)), flipped)
 
     @staticmethod
     def _copilot_switched(on: bool) -> None:
@@ -1074,6 +1098,9 @@ class SettingsWindow:
         if alert.runModal() != AppKit.NSAlertFirstButtonReturn:
             return
         catalog.write_key(env, "")
+        if env == "TYPESAFE_API_KEY":
+            from mint.core import jev
+            jev._key = None
         if gemini:
             gemini_keys.compact(catalog.write_key)
         if env == config.API_KEY_ENV or gemini:
@@ -1289,14 +1316,16 @@ class SettingsWindow:
         """Is the window open on `key`'s page (old keys count for the page they are part of now)?"""
         return self.window is not None and self.page_key == page_for(key)
 
-    def _part(self, page, key: str, build, title: str = "", skeleton: bool = True) -> None:
+    def _part(self, page, key: str, build, title: str = "", skeleton: bool = True, waiting=None) -> None:
         """Part of a page that reads its own facts (`_facts_<key>`, off the main thread), so the rest of the page
         does not wait for it: a skeleton in its place until they arrive (nothing with skeleton=False - a part that is
         usually empty), then the page is built again."""
         self._shown_parts.add(key)
         facts = self._facts(key)
         if facts is None:
-            if skeleton:
+            if waiting is not None:                  # its own rows, drawn before the facts are in
+                waiting(page)
+            elif skeleton:
                 self._skeleton(page, key, title)
             return
         ok, value = facts
@@ -1350,17 +1379,22 @@ class SettingsWindow:
         page.end()
 
     def _permissions_section(self, page, statuses: dict) -> None:
-        """Permissions & Privacy: every permission, Allowed or Not allowed, with Allow… for the missing ones."""
+        """Permissions & Privacy: every permission, Allowed or Not allowed, with Allow… for the missing ones.
+        Checking… for the ones macOS hasn't answered for yet (all of them before the first read is in)."""
         from mint.core import permissions
-        self._perm_seen = ("all", dict(statuses))
+        self._perm_seen = ("all", dict(statuses)) if statuses else None
+        statuses = {kind: statuses.get(kind, permissions.CHECKING) for kind, *_ in permissions.ALL}
+        if permissions.CHECKING in statuses.values():
+            self._perm_fast_until = max(self._perm_fast_until, time.monotonic() + 30)
         name = prefs.name()
         allowed = sum(1 for kind, *_ in permissions.ALL if statuses.get(kind) == "allowed")
         self._anchor(page, "permissions")
         page.section("Permissions")
         total = len(permissions.ALL)
-        self._chips_row(page, f"{allowed} of {total} allowed",
-                        [(("All allowed ✓" if allowed == total else f"{total - allowed} to allow"),
-                          "ok" if allowed == total else "warn")],
+        unknown = sum(1 for value in statuses.values() if value == permissions.CHECKING)
+        self._chips_row(page, "Checking…" if unknown == total else f"{allowed} of {total} allowed",
+                        [(("Checking…", "info") if unknown else ("All allowed ✓", "ok") if allowed == total else
+                          (f"{total - allowed} to allow", "warn"))],
                         hint=f"What macOS lets {name} do. Allow… asks macOS, or opens the place in System Settings "
                              f"where you switch {name} on.", icon=_symbol_icon("hand.raised.fill", PAGE_TINTS["storage"]))
         for kind, *_ in permissions.ALL:            # the missing ones, each with its button on the same line
@@ -1378,17 +1412,20 @@ class SettingsWindow:
         """One permission: its tile, what it is for (or what stops working), a badge, and Allow… / Open
         Settings… while it is missing."""
         from mint.core import permissions
-        words, tone = (("Allowed ✓", "ok") if status == "allowed" else
+        checking = status == permissions.CHECKING
+        words, tone = (("Allowed ✓", "ok") if status == "allowed" else ("Checking…", "info") if checking else
                        ("Not allowed", "bad" if kind == "microphone" else "warn"))
+        badge = badge or checking
+        missing = status not in ("allowed", permissions.CHECKING)
         badge_w = (_text_width(words, 11, bold=True) + 20) if badge else 0.0   # as wide as its words: one line
         title = "Allow…" if status == "ask" else "Open Settings…"
-        button_w = settings_art.button_width(title, 92 if status == "ask" else 132) if status != "allowed" else 0.0
+        button_w = settings_art.button_width(title, 92 if status == "ask" else 132) if missing else 0.0
         gap = 10 if badge and button_w else 0
         card, top, x, h = page.row(permissions.title(kind), hint, control_w=badge_w + gap + button_w,
                                    icon=f"perm:{kind}")
         if badge:
             _badge(card, words, x + badge_w, top + h / 2, tone, max_w=badge_w)
-        if status != "allowed":
+        if missing:
             self._button(card, title, x + badge_w + gap, top + (h - 28) / 2, button_w,
                          lambda: self._allow_permission(kind), primary=True)
 
@@ -1449,7 +1486,8 @@ class SettingsWindow:
 
     def _facts_perms_all(self) -> dict:
         from mint.core import permissions
-        return {"perms": permissions.snapshot(set(self._perm_asked))}
+        # A short wait: the rows that are slow show Checking… and the watch fills them in.
+        return {"perms": permissions.snapshot(set(self._perm_asked), timeout=PERM_FIRST_WAIT)}
 
     def _page_general(self, page, facts: dict) -> None:
         name = prefs.name()
@@ -3281,11 +3319,11 @@ class SettingsWindow:
         value = str(field.stringValue()).strip()
         if env == config.API_KEY_ENV and not value:
             return                                                    # the Gemini key is required
-        _write_env(env, value)
-        if value:
-            os.environ[env] = value
-        else:
-            os.environ.pop(env, None)
+        from mint.agents import catalog
+        try:
+            catalog.write_key(env, value)
+        except ValueError:                                            # a line break in what was pasted
+            return
         if env == config.API_KEY_ENV:
             llm._client_cache = None
         if env == "TELEGRAM_BOT_TOKEN":
@@ -3381,10 +3419,9 @@ class SettingsWindow:
     def _page_storage(self, page, facts: dict) -> None:
         """Every macOS permission (a summary chip, then the list), where Mint keeps what it makes, and what it
         records. The clipboard and screenshot details are behind More…."""
-        self._part(page, "perms_all", lambda p, f: self._permissions_section(p, f["perms"]), "Permissions")
-        page.section("Mint folder")
-        self._folder_rows(page, facts)
-        page.end("Files already saved stay where they are.")
+        self._part(page, "perms_all", lambda p, f: self._permissions_section(p, f["perms"]), "Permissions",
+                   waiting=lambda p: self._permissions_section(p, {}))
+        self._part(page, "storage", self._folder_section, "Mint folder")
 
         page.section("Clipboard and privacy")
         self._row_switch(page, "timeline", "Activity timeline",
@@ -3405,6 +3442,11 @@ class SettingsWindow:
         self._rare(page, "Clipboard, screenshots and history", SettingsWindow._privacy_rows,
                    hint="Where screenshots go, clearing the clipboard history, deleting the timeline or screen memory.")
         page.end()
+
+    def _folder_section(self, page, facts: dict) -> None:
+        page.section("Mint folder")
+        self._folder_rows(page, facts)
+        page.end("Files already saved stay where they are.")
 
     def _folder_rows(self, page, facts: dict) -> None:
         """Permissions & Privacy ▸ Mint folder: where it is, and the buttons to change it."""
@@ -3636,9 +3678,15 @@ class SettingsWindow:
 
         def go() -> None:
             text = str(field.stringValue()).strip()
-            if text:
-                handler(text)
-                self.refresh(keep_scroll=True)
+            if not text:
+                return
+            said = str(handler(text) or "")
+            if said.startswith("FAILED: "):
+                from mint.ui import settings_models
+                said = said.removeprefix("FAILED: ")
+                settings_models._confirm(said[:1].upper() + said[1:], only_ok=True)
+                return
+            self.refresh(keep_scroll=True)
         self._button(card, button, x + 208, top + (h - 28) / 2, 92, go)
 
     def _recording_rows(self, page) -> None:
@@ -4411,10 +4459,11 @@ class SettingsWindow:
         """The page's facts (or a skeleton, or what went wrong), then its views."""
         key = self.page_key
         self._shown_parts = {key}
+        self._drawn = {}
         self._anchors = {}
         self._perm_seen = None                  # set again by a permissions section the page shows
         page = _Page(self, column, width)
-        facts = self._facts(key)
+        facts = (True, {}) if key in PARTS_ONLY else self._facts(key)
         if facts is None:
             self._skeleton(page, key)
             return page
@@ -4424,7 +4473,8 @@ class SettingsWindow:
             return page
         try:
             getattr(self, f"_page_{key}")(page, value)
-            _SHAPES[key] = list(page.shape)
+            if key not in PARTS_ONLY:
+                _SHAPES[key] = list(page.shape)
         except Exception as error:
             log.exception("settings: building the %s page failed", key)
             for view in list(column.subviews()):
@@ -4447,6 +4497,18 @@ class SettingsWindow:
         threading.Thread(target=run, daemon=True, name=f"settings-{label}").start()
 
     # --- window ------------------------------------------------------------------------
+
+    def _watch_prefs(self) -> None:
+        """Redraw when voice, the menu or another process changes a setting this window shows."""
+        _WINDOWS.add(self)
+        if _pref_changed not in prefs._listeners:
+            prefs.on_change(_pref_changed)
+
+    def _redraw_if_stale(self) -> None:
+        if self.window is None or not self.window.isVisible():
+            return
+        if any(prefs.get(key) != shown for key, shown in self._drawn.items()):
+            self._refresh_when_free()
 
     def show(self, page: str | None = None) -> None:
         """Main thread. `page`: a page key, or an old one ("audio", "apple_shortcuts", "connectors")."""
@@ -4473,6 +4535,7 @@ class SettingsWindow:
         window.setDelegate_(self.target)
         window.center()
         self.window = window
+        self._watch_prefs()
         self._fill()
         self._front()
         self._perm_gen += 1                     # watch the permissions while General or Permissions & Privacy shows
@@ -4689,21 +4752,6 @@ def _open(url: str) -> None:
 
 def _open_file(path) -> None:
     AppKit.NSWorkspace.sharedWorkspace().openURL_(AppKit.NSURL.fileURLWithPath_(str(path)))
-
-
-def _write_env(name: str, value: str) -> None:
-    """Set (or, empty, remove) NAME=value in Mint's .env, keeping every other line; mode 600."""
-    from pathlib import Path
-
-    from mint.core import config
-    path = Path(config.__file__).resolve().parent.parent / ".env"
-    lines = path.read_text().splitlines() if path.exists() else []
-    kept = [line for line in lines
-            if line.strip().removeprefix("export ").split("=", 1)[0].strip() != name]
-    if value:
-        kept.append(f"{name}={value}")
-    path.write_text("\n".join(kept) + "\n")
-    os.chmod(path, 0o600)
 
 
 _recorder = [None]

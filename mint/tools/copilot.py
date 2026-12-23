@@ -630,7 +630,7 @@ def card_parts(user_name: str, asker: str, question: str, answer: str) -> dict:
     """The pieces the card shows: heading ("Alex, Sam asked:"), the question, the suggested answer."""
     question = _clean_line(question, QUESTION_MAX)
     if question and not question.endswith("?"):
-        question = question.rstrip(".!") + "?"
+        question = question.rstrip(".!। ") + "?"
     return {"heading": f"{_display_name(user_name)}, {asker_label(asker)} asked:", "question": question,
             "answer": _clean_line(answer, ANSWER_MAX)}
 
@@ -1314,7 +1314,8 @@ class Audio:
 
     @staticmethod
     def _spawn(binary, out: Path, seconds: int):
-        return subprocess.Popen([str(binary), "record", "--out", str(out), "--seconds", str(seconds)],
+        from mint.tools.meetings import _mic_args
+        return subprocess.Popen([str(binary), "record", "--out", str(out), "--seconds", str(seconds), *_mic_args(True)],
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                 start_new_session=True)
 
@@ -1641,18 +1642,19 @@ class _Lock:
             self.fd = None
 
 
-def call_info() -> dict | None:
-    """The call app holding the microphone right now ({"key", "name", "user"}), or None (the same check Mint Lite uses)."""
+def call_info(keep: str = "") -> dict | None:
+    """The call app holding the microphone right now ({"key", "name", "user"}), or None (the same check Mint Lite uses).
+    `keep`: the key of the call being listened to, so a muted browser call is not taken for an ended one."""
     from mint.tools import meetings
     from mint.voice import devices
     users = devices.mic_users()
-    if not users:
+    if not users and ":" not in keep:
         return None
     try:
         outputs = devices.output_bundles()
     except Exception:
         outputs = set()
-    return meetings.meeting_caller(users, outputs=outputs)
+    return meetings.meeting_caller(users, outputs=outputs, keep=keep)
 
 
 def meeting_info(app: str = "") -> dict:
@@ -1734,12 +1736,12 @@ def run_worker() -> int:
                       lookups_on=prefs.get("copilot_lookups") is not False, profile=profile,
                       tips_on=prefs.get("copilot_tips") is not False)
     ui.on_dismiss = copilot.dismiss
-    seen = {"app": ""}
+    seen = {"app": "", "key": ""}
 
     def active() -> bool:
-        info = call_info()
+        info = call_info(seen["key"])
         if info:
-            seen["app"] = str(info.get("name") or "")
+            seen["app"], seen["key"] = str(info.get("name") or ""), str(info.get("key") or "")
         return info is not None
 
     audio = Audio(_root(), meetings.recorder_path, permit=lambda: permit_for(seen["app"]))

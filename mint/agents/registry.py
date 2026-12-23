@@ -485,8 +485,10 @@ def _write(agents: list[dict], removed: list[str] | None = None) -> None:
     data = {"agents": agents}
     if removed:
         data["removed"] = sorted(set(removed))
-    PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    os.chmod(PATH, 0o600)
+    tmp = PATH.with_suffix(".tmp")           # a quit in the middle of a write loses no agent
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    os.chmod(tmp, 0o600)
+    tmp.replace(PATH)
 
 
 def _alias(name: str) -> str:

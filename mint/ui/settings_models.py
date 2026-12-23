@@ -1390,6 +1390,9 @@ def _ask_key(win, env: str, title: str, required: bool = False) -> None:
         from mint.core import gemini_keys, llm
         gemini_keys._bench.clear()
         llm._client_cache = None
+    if env == "TYPESAFE_API_KEY":
+        from mint.core import jev
+        jev._key = None                          # it keeps the one it first saw
     win.refresh()
 
 

@@ -747,8 +747,31 @@ class Notch:
 
     def _moved(self) -> None:
         """Screens changed (a display plugged in, resolution): follow the notch."""
+        old = (self.nw, self.nh)
         self.screen, self.cx, self.top, self.nw, self.nh, self.real = geometry()
         self.panel.setFrame_display_(AppKit.NSMakeRect(self.cx - WIN_W / 2, self.top - WIN_H, WIN_W, WIN_H), True)
+        if (self.nw, self.nh) != old:
+            self._refit()
+
+    def _refit(self) -> None:
+        """The notch is another size now (the lid closed onto an external display, or opened again): move what was
+        placed beside it when the panel was built, and draw the shape again."""
+        ix, iy = self.ind_center
+        self.face_center = (WIN_W / 2 - self.nw / 2 - WING / 2 + 3, WIN_H - self.nh / 2)
+        self.ind_center = (WIN_W / 2 + self.nw / 2 + WING / 2 - 3, WIN_H - self.nh / 2)
+        x, y, scale = self._face_target(self._face_where or "wing")
+        self._face_spot = (x, y, scale)
+        Quartz.CATransaction.begin()
+        Quartz.CATransaction.setDisableActions_(True)
+        self.face_host.setPosition_(Quartz.CGPointMake(x, y))
+        for layer in list(self.bars) + [self.ring, self.glyph]:
+            at = layer.position()
+            layer.setPosition_(Quartz.CGPointMake(at.x + self.ind_center[0] - ix, at.y + self.ind_center[1] - iy))
+        self.rest_dot_layer.setPosition_(Quartz.CGPointMake(WIN_W / 2, WIN_H - self.nh + 8))
+        Quartz.CATransaction.commit()
+        self.size, self._calm_sign = (0, 0), None
+        self._resize(self.nw + 2 * WING, self.nh, animate=False)
+        gfx.kick()
 
     def global_face(self):
         """The little Mint's centre in screen points (the HUD's orb_center while in notch mode)."""
@@ -3047,6 +3070,8 @@ class Notch:
         if not kind.startswith("agent:"):
             return
         a_state = kind.split(":")[1]
+        if a_state in ("working", "thinking", "waiting", "asking") and kinetics.reduce_motion():
+            return                                  # no spinning or bouncing: the mark itself says it
         if a_state in ("working", "thinking"):
             # (numbers only: a keyframe list of raw CATransform3D structs aborts Core Animation's commit)
             turn = Quartz.CABasicAnimation.animationWithKeyPath_("transform.rotation.z")

@@ -559,6 +559,15 @@ def main() -> int:
             logging.getLogger("mint.core.extras").exception("fetching add-ons")
     threading.Thread(target=fetch_addons, name="fetch-addons", daemon=True).start()
 
+    def tidy_old_files() -> None:
+        time.sleep(90)
+        try:
+            from mint.core import housekeeping
+            housekeeping.run()
+        except Exception:
+            logging.getLogger("mint.core.housekeeping").exception("removing old files")
+    threading.Thread(target=tidy_old_files, name="old-files", daemon=True).start()
+
     from mint.tools import fastinput
     if not args.text and not fastinput.has_accessibility():
         print("Note: no Accessibility permission yet, so clicking, typing, scrolling and key presses in\n"

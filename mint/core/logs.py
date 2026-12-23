@@ -20,4 +20,8 @@ def open_capped(path, limit: int = LIMIT):
     except OSError:
         pass
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    try:
+        os.fchmod(fd, 0o600)            # (one that an older version made for everybody to read)
+    except OSError:
+        pass
     return os.fdopen(fd, "ab")

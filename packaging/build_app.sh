@@ -200,7 +200,7 @@ echo "Building the screen-control engine…"
 cp "$(cd launcher/engine && xcrun swift build -c release --show-bin-path)/JevDesktop" "$APP/Contents/MacOS/MintEngine"
 # Meeting notes: the call's audio and the mic as two tracks (launcher/recorder).
 echo "Building the meeting recorder…"
-xcrun swiftc -O -target "arm64-apple-macos$MIN_MACOS" launcher/recorder/*.swift -o "$APP/Contents/MacOS/MintRecorder" \
+xcrun swiftc -O -target "arm64-apple-macos$MIN_MACOS" launcher/recorder/*.swift launcher/ear/PlainMic.swift -o "$APP/Contents/MacOS/MintRecorder" \
   -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker launcher/recorder/Info.plist
 # Screen recordings: ScreenCaptureKit into an .mp4 (launcher/screenrec).
 echo "Building the screen recorder…"

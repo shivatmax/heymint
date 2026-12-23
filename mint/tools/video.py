@@ -45,6 +45,7 @@ import time
 import urllib.request
 import wave
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
 from mint.core import nudge
@@ -510,27 +511,30 @@ def _audio(path: str, folder: Path) -> Path | None:
     return None
 
 
-def _chunks(wav: Path, seconds: int = CHUNK_SECONDS) -> list[tuple[float, bytes, bool]]:
-    """(start, wav bytes, has sound) pieces of the audio."""
-    import numpy as np
-    out = []
+def _chunks(wav: Path, seconds: int = CHUNK_SECONDS) -> list:
+    """The audio in pieces, each read only when called -> (start, wav bytes, has sound). All of them at once were
+    hundreds of MB for a long meeting."""
     with wave.open(str(wav)) as w:
         rate, total = w.getframerate(), w.getnframes()
-        total = min(total, rate * MAX_SECONDS)
-        start = 0
-        while start < total:
-            frames = w.readframes(min(rate * seconds, total - start))
-            samples = np.frombuffer(frames, np.int16)
-            loud = bool(samples.size) and float(np.sqrt(np.mean(samples.astype(np.float32) ** 2))) > 60
-            buf = io.BytesIO()
-            with wave.open(buf, "wb") as piece:
-                piece.setnchannels(1)
-                piece.setsampwidth(2)
-                piece.setframerate(rate)
-                piece.writeframes(frames)
-            out.append((start / rate, buf.getvalue(), loud))
-            start += rate * seconds
-    return out
+    total = min(total, rate * MAX_SECONDS)
+    return [partial(_chunk, wav, start, min(rate * seconds, total - start)) for start in range(0, total, rate * seconds)]
+
+
+def _chunk(wav: Path, start: int, count: int) -> tuple[float, bytes, bool]:
+    import numpy as np
+    with wave.open(str(wav)) as w:
+        rate = w.getframerate()
+        w.setpos(start)
+        frames = w.readframes(count)
+    samples = np.frombuffer(frames, np.int16)
+    loud = bool(samples.size) and float(np.sqrt(np.mean(samples.astype(np.float32) ** 2))) > 60
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as piece:
+        piece.setnchannels(1)
+        piece.setsampwidth(2)
+        piece.setframerate(rate)
+        piece.writeframes(frames)
+    return start / rate, buf.getvalue(), loud
 
 
 _TRANSCRIBE = """Transcribe the speech in this audio exactly as spoken, in its original language.
@@ -552,7 +556,7 @@ def _transcribe_gemini(wav: Path, on_progress=None) -> list[dict]:
     done_count = [0]
 
     def one(piece):
-        start, data, loud = piece
+        start, data, loud = piece()
         if not loud:
             return []
         try:

@@ -198,6 +198,42 @@ def read_window(max_chars: int = 12000, time_limit: float = 4.0, with_links: boo
             + ("\n\n(truncated)" if truncated else ""))
 
 
+def _doc_title() -> str:
+    """The open Google Doc's name, from Chrome's window title ("Plan - Google Docs - Google Chrome – Alex")."""
+    from mint.tools import workspace
+    chrome = workspace._chrome()
+    if chrome is None:
+        return ""
+    import ApplicationServices as AX
+    app = AX.AXUIElementCreateApplication(chrome.processIdentifier())
+    window = _ax(app, "AXFocusedWindow") or _ax(app, "AXMainWindow")
+    title = str(_ax(window, "AXTitle") or "") if window is not None else ""
+    return _title_of(title)
+
+
+def _title_of(window: str) -> str:
+    page = window.rsplit(" - Google Chrome", 1)[0]
+    page = re.sub(r"( - (Audio (playing|muted)|High memory usage - [\d.,]+ \wB|[\w ]+ recording))+$", "", page)
+    found = re.fullmatch(r"(.*) - Google (?:(?! - ).)+", page)    # ("Docs" is another word, or two, elsewhere)
+    return found[1] if found else ""
+
+
+def _is_export(pdf: Path, doc_id: str, title: str) -> bool:
+    """Is this new file the document just asked for, and not something else that landed in Downloads? By its
+    name (the doc's title, less what a file name can't hold), else by the address macOS noted it came from."""
+    def plain(text: str) -> str:
+        return "".join(c for c in text.casefold() if c.isalnum())
+    name, wanted = plain(re.sub(r"( \(\d+\))+$", "", pdf.stem)), plain(title)
+    if wanted and (name == wanted or (len(name) >= 40 and wanted.startswith(name))):
+        return True
+    got = subprocess.run(["xattr", "-px", "com.apple.metadata:kMDItemWhereFroms", str(pdf)], capture_output=True,
+                         text=True, check=False, timeout=10)
+    try:
+        return got.returncode == 0 and doc_id.encode() in bytes.fromhex("".join(got.stdout.split()))
+    except ValueError:
+        return False
+
+
 def export_doc_pdf(open_after: bool = True) -> str:
     """Download the open Google Doc as a PDF - the document itself, as Docs renders it.
 
@@ -218,6 +254,7 @@ def export_doc_pdf(open_after: bool = True) -> str:
     if not match:
         return f"FAILED: the front tab is not a Google Doc ({url[:80]})."
     doc_id = match.group(1)
+    title = _doc_title()
 
     downloads = Path.home() / "Downloads"
     started = time.time()
@@ -227,12 +264,13 @@ def export_doc_pdf(open_after: bool = True) -> str:
     found_file, deadline = None, time.monotonic() + 30
     while time.monotonic() < deadline and found_file is None:
         time.sleep(0.5)
-        fresh = [p for p in downloads.glob("*.pdf") if p.stat().st_mtime >= started - 1]
+        fresh = [p for p in downloads.glob("*.pdf")
+                 if p.stat().st_mtime >= started - 1 and _is_export(p, doc_id, title)]
         if fresh:
             found_file = max(fresh, key=lambda p: p.stat().st_mtime)
     if found_file is None:
-        return ("FAILED: the export started but no PDF arrived in Downloads within 30 seconds. "
-                "Chrome may be asking where to save it.")
+        return ("FAILED: the export started but the document's PDF did not arrive in Downloads within 30 seconds. "
+                "Chrome may be asking where to save it. Any other new file there was left alone.")
     output = _output()
     target = output / found_file.name
     if target.exists():

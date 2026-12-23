@@ -657,7 +657,7 @@ def test_one_slow_permission_kind_does_not_hold_the_others(monkeypatch):
     snap = permissions.snapshot()
     release.set()
     assert time.monotonic() - started < 1.0
-    assert snap["microphone"] == "allowed" and snap["automation"] in ("ask", "allowed", "denied")
+    assert snap["microphone"] == "allowed" and snap["automation"] in ("ask", "allowed", "denied", "checking")
 
 
 def test_raw_files_live_in_the_advanced_sheet_only(fresh_prefs, monkeypatch):
@@ -710,6 +710,7 @@ def test_a_failed_read_in_a_sheet_says_so_and_does_not_poll(fresh_prefs, monkeyp
     monkeypatch.setattr(settings_window.SettingsWindow, "_facts_plans", broken)
     monkeypatch.setattr(settings_window.AppHelper, "callLater", lambda *a: later.append(a))
     monkeypatch.setattr(settings_window.AppHelper, "callAfter", lambda fn, *a: None)
+    monkeypatch.setattr(settings_window, "LOAD_WAIT", 30)     # the read is in before the sheet draws, on a busy Mac too
     win = _window()
     sheet = settings_models.open_plan_sheet(win, "claude", present=False)
     for job in win._jobs.values():
@@ -993,23 +994,41 @@ def test_slow_parts_of_one_page_share_one_wait_not_one_each(fresh_prefs, monkeyp
     for key in ("plans", "coding"):
         monkeypatch.setattr(settings_window.SettingsWindow, f"_facts_{key}", slow)
     monkeypatch.setattr(settings_window, "LOAD_WAIT", 0.2)
+    # Time moves only when the main thread waits, so how long this Mac takes to draw the page does not count.
+    now, waited = [1000.0], []
+
+    class Clock:
+        def monotonic(self):
+            return now[0]
+
+        def __getattr__(self, name):
+            return getattr(time, name)
+    monkeypatch.setattr(settings_window, "time", Clock())
+    start_read = settings_window.SettingsWindow._start_read
+
+    def timed_read(self, key, reader):
+        job = start_read(self, key, reader)
+        if key in ("plans", "coding"):
+            def wait(timeout=None):
+                waited.append(timeout)
+                now[0] += timeout
+                return False
+        else:
+            real = job["done"].wait
+
+            def wait(timeout=None):
+                return real(30)                      # the quick part: there, however busy this Mac is
+        job["done"].wait = wait
+        return job
+    monkeypatch.setattr(settings_window.SettingsWindow, "_start_read", timed_read)
     win = _window()
     win.page_key = "models"
-    started = time.monotonic()
     try:
         win._build_page(_column(), 520)
-        took = time.monotonic() - started
         # outside a build (a sheet opening) a read gets its own full wait again
         assert win._wait_left() == 0.2
     finally:
         release.set()
-    # The page's own drawing time on this machine (a CI runner is several times slower than a Mac): the same
-    # build once the slow parts answer at once.
-    base = _window()
-    base.page_key = "models"
-    started = time.monotonic()
-    base._build_page(_column(), 520)
-    waited = took - (time.monotonic() - started)
-    # one shared wait is 0.2 s, one wait each would be 0.4 s: the line between, with room for a slow runner
-    assert waited < 0.33, f"two slow parts blocked the main thread for {waited:.2f} s (one wait is 0.2 s)"
-    assert took >= 0.15, "the first slow part is still given its wait"
+    assert len(waited) >= 2, "both slow parts were read by this build"
+    # one shared wait is 0.2 s, one wait each would be 0.4 s
+    assert abs(sum(waited) - 0.2) < 1e-6, f"the slow parts blocked the main thread for {waited} s (0.2 s in all)"

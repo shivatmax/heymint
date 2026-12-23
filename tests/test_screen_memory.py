@@ -9,6 +9,7 @@ import time
 import types as pytypes
 
 import pytest
+from cost import cpu_seconds
 
 from mint.core import prefs
 from mint.knowledge import screen_memory as sm
@@ -409,11 +410,35 @@ def service(tmp_path, monkeypatch):
     monkeypatch.setattr(powerstate, "away", lambda: False)
     yield made
     prefs.set(sm.PREF, False)
+    _settings_told()                             # or it arrives in a later test and opens that test's new database
     sm._halt()
     sm._prune_stop.set()
     for thread in [sm._running.get("old")] + [t for t in threading.enumerate() if t.name.startswith("screen-memory")]:
         if thread is not None and thread is not threading.current_thread():
             thread.join(5)                       # no watcher of this test outlives it
+
+
+def _settings_told():
+    """Listeners for a setting changed on the main thread run on a worker: wait until it has run them all."""
+    if prefs._queue is None:
+        return
+    done = threading.Event()
+
+    class Mark:
+        def __bool__(self):
+            return True
+
+        def __iter__(self):
+            done.set()
+            return iter(())
+    prefs._queue.put(Mark())
+    assert done.wait(30)
+
+
+@pytest.fixture(autouse=True)
+def _no_setting_change_left_over():
+    yield
+    _settings_told()
 
 
 def _threads():
@@ -1099,11 +1124,12 @@ def test_named_secrets_and_short_password_words_are_scrubbed(line):
 
 def test_the_scrub_stays_fast_on_hostile_lines():
     hostile = ["A" * 8000, "1 " * 4000, "code " * 1600, "_KEY" * 2000, "a-" * 4000 + "1", "SECRET_" * 1100]
-    started = time.perf_counter()
-    for line in hostile:
-        sm.scrubbed(line)
-        sm.clean_links("https://example.com/" + "a/" * 2000)
-    assert time.perf_counter() - started < 0.5
+
+    def scrub_all():
+        for line in hostile:
+            sm.scrubbed(line)
+            sm.clean_links("https://example.com/" + "a/" * 2000)
+    assert cpu_seconds(scrub_all, 3) < 0.5
 
 
 # --- audit round 6 (Dec 2026): structural checks; each test failed on 7b9717b ---------------------------------------
@@ -1345,9 +1371,7 @@ def test_ordinary_lines_with_code_words_stay(line):
     "password=" + "a." * 3900, "eyJ" * 2600, "code " * 1600, "Bearer " + "a" * 7900,
 ])
 def test_each_hostile_line_is_scrubbed_in_milliseconds(line):
-    started = time.perf_counter()
-    sm.scrubbed(line)
-    assert time.perf_counter() - started < 0.02, line[:20]
+    assert cpu_seconds(lambda: sm.scrubbed(line)) < 0.02, line[:20]
 
 
 # --- audit round 9 (Dec 2026): each test failed on 10219d8 -----------------------------------------------------------

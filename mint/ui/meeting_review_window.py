@@ -553,6 +553,8 @@ class ReviewWindow:
         self._sig = None                         # what the built rows are for (ids + the places on offer)
         self._last_commit = (None, 0.0)          # (tag, value) of the last field edit, to drop a doubled one
         self._last_thread = None
+        self._edit_ok = True                     # did the last typed edit save?
+        self._doing = False                      # "Do" was pressed and waits for that edit to be saved
         self._retries = 0
         self.watcher = spaces.SpaceWatcher(self.reshow)    # registered only while the panel is open
         self._retry_pending = False              # one retry at a time while a field is being edited
@@ -634,9 +636,8 @@ class ReviewWindow:
         if img is not None:
             b.setImage_(img)
             b.setImagePosition_(AppKit.NSImageLeft)
-        if primary:
+        if primary:                                # no Return key: Enter ends an edit, it must not run the items
             b.setBezelColor_(AppKit.NSColor.controlAccentColor())
-            b.setKeyEquivalent_("\r")
         return b
 
     def _subtitle_text(self, rows) -> str:
@@ -961,9 +962,11 @@ class ReviewWindow:
             self.notice_label.setStringValue_(self.model.notice[:110])
 
     def _animate(self, fn, duration=FADE):
+        def changes(ctx) -> None:                    # (a value returned here raised, and fn ran a second time)
+            ctx.setDuration_(duration)
+            fn()
         try:
-            AppKit.NSAnimationContext.runAnimationGroup_completionHandler_(
-                lambda ctx: (ctx.setDuration_(duration), fn()), None)
+            AppKit.NSAnimationContext.runAnimationGroup_completionHandler_(changes, None)
         except Exception:
             fn()
 
@@ -1051,8 +1054,35 @@ class ReviewWindow:
             AppHelper.callAfter(fn)
 
     def do_selected(self):
-        self.model.do_selected(lambda _l: self._to_main(self.render))
-        self.render()
+        def run():
+            self.model.do_selected(lambda _l: self._to_main(self.render))
+        if self._doing:
+            return
+        saving = self._commit_typing()
+        if saving is None:
+            run()
+            self.render()
+            return
+
+        def after_the_edit():                    # a click leaves the field open: its words are saved first
+            try:
+                saving.join(10)
+                if self._edit_ok and not saving.is_alive():
+                    run()
+            finally:
+                self._doing = False
+            self._to_main(self.render)
+        self._doing = True
+        self._last_thread = threading.Thread(target=after_the_edit, daemon=True, name="meeting-review-ui")
+        self._last_thread.start()
+
+    def _commit_typing(self):
+        """End the edit of the field being typed in. -> the thread saving it, else None."""
+        if self._editing_field() is None:
+            return None
+        before = self._last_thread
+        self.panel.makeFirstResponder_(None)
+        return self._last_thread if self._last_thread is not before else None
 
     def skip_selected(self):
         self._bg(self.model.skip_selected)
@@ -1138,6 +1168,7 @@ class ReviewWindow:
 
         def work():
             ok, _msg = self.model.edit(item, **{key: value})
+            self._edit_ok = ok
             if not ok:
                 self._to_main(AppKit.NSBeep)
         self._bg(work)
@@ -1169,8 +1200,7 @@ class ReviewWindow:
         fresh = not self.panel.isVisible()
         if fresh:
             self.panel.setAlphaValue_(0.0)
-        self.panel.orderFrontRegardless()
-        self.panel.makeKeyWindow()
+        self.panel.orderFrontRegardless()          # (not key: it must not take what is being typed in the call)
         if fresh:                                    # a soft fade in, like a native window appearing
             self._animate(lambda: self.panel.animator().setAlphaValue_(1.0), 0.2)
         self.watcher.start()

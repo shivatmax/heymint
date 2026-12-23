@@ -423,7 +423,8 @@ def follow_changes() -> None:
                     break
         except Exception:
             pass
-        return event
+        # Returns nothing: a global monitor's block is void, and a value there makes PyObjC raise for every event
+        # (AppKit swallows it, and the exception keeps the event for good).
     try:
         mask = AppKit.NSEventMaskLeftMouseDown | AppKit.NSEventMaskLeftMouseDragged
         _follow.append(AppKit.NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(mask, pressed))

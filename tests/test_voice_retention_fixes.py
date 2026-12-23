@@ -164,6 +164,9 @@ def test_record_samples_releases_capture_and_stream_on_error(monkeypatch):
 
     fake = types.SimpleNamespace(PyAudio=Audio, paInt16=8, paFloat32=1)
     monkeypatch.setitem(sys.modules, "pyaudio", fake)
+    clock = [0.0]                               # a slow open on a busy Mac must not use up the take before the read
+    monkeypatch.setattr(wake_train, "time", types.SimpleNamespace(
+        monotonic=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s)))
     with pytest.raises(OSError):
         wake_train.record_samples(n=1, seconds=1.0)
     assert not wake_train.capturing()

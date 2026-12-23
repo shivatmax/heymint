@@ -14,6 +14,7 @@ import io
 import logging
 import os
 import re
+from pathlib import Path
 
 # mss and PIL load on the first look at the screen (~11 MB, not needed until then), not at start-up.
 
@@ -140,14 +141,9 @@ def grab_screen(display: int = 0) -> dict[str, str]:
     _check_not_blank(image)
     buffer = io.BytesIO()
     image.save(buffer, format="jpeg", quality=80)
-    # Keep the last one for diagnosis ("what did Mint actually see?"). Without
-    # Screen Recording permission macOS returns only the wallpaper, which this
-    # makes obvious at a glance.
+    # No picture of the screen stays on disk; an earlier version kept the last one here.
     try:
-        from pathlib import Path
-        folder = Path.home() / "Library" / "Logs" / "Mint"
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "last_look.jpg").write_bytes(buffer.getvalue())
+        (Path.home() / "Library" / "Logs" / "Mint" / "last_look.jpg").unlink(missing_ok=True)
     except OSError:
         pass
     return {
@@ -277,6 +273,8 @@ def drag(from_target: str = "", to_target: str = "", from_x=None, from_y=None, t
     if control.stopped():
         return "STOPPED by the user before dragging; nothing was moved."
     route = ground.mouse_drag(start[0], start[1], end[0], end[1], seconds)
+    if route == "cancelled":
+        return f"STOPPED by the user on the way: '{a}' was let go where it was, nothing was dropped on '{b}'."
     how = ("with Mint's own pointer (the user's cursor did not move; the window changed)" if route ==
            "background_pointer" else "with the real pointer (foreground), and put the pointer back")
     return (f"Dragged '{a}' to '{b}' {how}. Not verified: look or read_window to check it landed where it "

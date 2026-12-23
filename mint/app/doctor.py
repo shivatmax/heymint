@@ -90,7 +90,7 @@ def _env_file() -> Path:
 
 def _in_env_file(name: str) -> bool:
     try:
-        text = _env_file().read_text()
+        text = _env_file().read_text(errors="replace")
     except OSError:
         return False
     for raw in text.splitlines():

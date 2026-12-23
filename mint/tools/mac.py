@@ -470,7 +470,11 @@ def wifi(state: str = "on") -> str:
         return out.strip() or "Unknown."
     on = str(state).lower() not in ("off", "disable", "false")
     was = subprocess.run(["networksetup", "-getairportpower", device], capture_output=True, text=True).stdout
-    subprocess.run(["networksetup", "-setairportpower", device, "on" if on else "off"], check=False)
+    set_it = subprocess.run(["networksetup", "-setairportpower", device, "on" if on else "off"],
+                            capture_output=True, text=True, check=False)
+    if set_it.returncode != 0:
+        why = (set_it.stderr or set_it.stdout or "").strip()[:160]
+        return f"FAILED: Wi-Fi could not be turned {'on' if on else 'off'}. {why}".strip()
     if was.strip().endswith(("On", "Off")) and was.strip().endswith("On") != on:
         from mint.tools import undo
         undo.record("wifi", f"Wi-Fi {'on' if on else 'off'}", {"kind": "wifi", "on": not on})
@@ -531,7 +535,7 @@ def declarations():
                      "center, restore, fullscreen, next_display, larger, smaller; split = `app` left and `app2` "
                      "right), music (resume/pause/next/previous in Spotify or Music), night_shift (on/off), wifi "
                      "(on/off/status), show (desktop, mission_control, launchpad, hide_others, minimize), settings "
-                     "(open a System Settings page: displays, sound, wifi, bluetooth, battery, notifications, focus, "
+                     "(open a macOS System Settings page, never for Mint's own settings (set_preference): displays, sound, wifi, bluetooth, battery, notifications, focus, "
                      "privacy, keyboard, trackpad, general, appearance, wallpaper, network, storage...); on/off/status: "
                      "hidden_files (in Finder), file_extensions, dock and menu_bar (on = auto-hide), desktop_icons and "
                      "widgets (off = hidden), stage_manager, true_tone, natural_scroll; screen_saver."),

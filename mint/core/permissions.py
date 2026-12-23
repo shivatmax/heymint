@@ -115,6 +115,7 @@ def status(kind: str, asked=(), wait: float = 2.0) -> str:
 
 _blind_seen = {"at": -1e9, "blind": False}
 BLIND_RECHECK = 30.0        # seconds a "can it really see?" answer is kept (it takes a picture)
+MAIN_WAIT = 0.2             # s: the longest the main thread waits for it
 _blind_lock = threading.Lock()
 _blind_job: dict = {"thread": None, "done": None, "started": -1e9}
 
@@ -125,6 +126,8 @@ def screen_blind(wait: float = 2.0) -> bool:
     thread (one at a time, at most every BLIND_RECHECK s), and this waits at most `wait` seconds for it - else the
     last answer (not blind, before the first) stands. Settings passes wait=0: a permission row never waits on it."""
     import time
+    if threading.current_thread() is threading.main_thread():
+        wait = min(wait, MAIN_WAIT)          # a click or a timer: the last answer, and the probe carries on behind
     now = time.monotonic()
     with _blind_lock:
         if now - _blind_seen["at"] < BLIND_RECHECK:
@@ -155,9 +158,13 @@ def screen_blind(wait: float = 2.0) -> bool:
 KIND_TIMEOUT = 3.0          # snapshot(): one permission that takes longer than this doesn't hold the others
 
 
-def snapshot(asked=(), kinds=None, wait: float = 0.0) -> dict:
+CHECKING = "checking"       # no answer from macOS yet: neither allowed nor refused
+
+
+def snapshot(asked=(), kinds=None, wait: float = 0.0, timeout: float | None = None) -> dict:
     """{kind: status} for every permission (or `kinds`). Off the main thread (Automation asks other apps). The kinds
-    are read side by side, each given KIND_TIMEOUT: a slow one keeps its last answer ("ask" before the first).
+    are read side by side, each given `timeout` (KIND_TIMEOUT): a slow one keeps its last answer (CHECKING before
+    the first).
     `wait`: see status() - 0 by default, so the screen probe never holds a page."""
     import time
     kinds = list(kinds or [k for k, *_ in ALL])
@@ -178,10 +185,10 @@ def snapshot(asked=(), kinds=None, wait: float = 0.0) -> dict:
             threads.append(thread)
     for thread in threads:
         thread.start()
-    deadline = time.monotonic() + KIND_TIMEOUT
+    deadline = time.monotonic() + (KIND_TIMEOUT if timeout is None else timeout)
     for thread in threads:
         thread.join(max(0.0, deadline - time.monotonic()))
-    return {kind: out.get(kind, _last_status.get(kind, "denied" if kind in asked else "ask")) for kind in kinds}
+    return {kind: out.get(kind, _last_status.get(kind, "denied" if kind in asked else CHECKING)) for kind in kinds}
 
 
 _last_status: dict = {}
@@ -190,7 +197,7 @@ _inflight_lock = threading.Lock()
 
 
 def missing_important(statuses: dict) -> list[str]:
-    return [kind for kind in IMPORTANT if statuses.get(kind, "allowed") != "allowed"]
+    return [kind for kind in IMPORTANT if statuses.get(kind, "allowed") not in ("allowed", CHECKING)]
 
 
 def _full_disk() -> str:
@@ -249,7 +256,7 @@ def ask(kind: str, asked: set, done=None) -> None:
         asked.add(kind)
         threading.Thread(target=_ask_automation, args=(first,), daemon=True, name="permissions-automation").start()
         return
-    current = status(kind, asked)
+    current = status(kind, asked, wait=0.0)          # a click: never wait for the screen probe
     if current == "allowed":
         return
     first = kind not in asked

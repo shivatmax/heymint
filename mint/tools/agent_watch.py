@@ -735,14 +735,15 @@ class Watcher:
                 return
             message = d.get("message") or {}
             if kind == "assistant":
-                self._claude_assistant(s, message, when or time.time())
+                self._claude_assistant(s, message, when or time.time(), api_error=bool(d.get("isApiErrorMessage")))
             elif kind == "user":
                 self._claude_user(s, d, message, when or time.time())
-            elif kind == "system" and "error" in str(d.get("subtype") or d.get("level") or "").lower():
+            elif kind == "system" and d.get("subtype") != "api_error" and \
+                    "error" in str(d.get("subtype") or d.get("level") or "").lower():    # (api_error: it retries)
                 s.summary = _clip(str(d.get("content") or "Something went wrong."), 300)
                 self._set_state(s, "failed", when or time.time())
 
-    def _claude_assistant(self, s: Session, message: dict, when: float) -> None:
+    def _claude_assistant(self, s: Session, message: dict, when: float, api_error: bool = False) -> None:
         content = message.get("content") or []
         if isinstance(content, str):
             content = [{"type": "text", "text": content}]
@@ -767,7 +768,7 @@ class Watcher:
                 st.status = "ok"
             s.question = None
             s.approval = None
-            self._set_state(s, "done", when)
+            self._set_state(s, "failed" if api_error else "done", when)     # (out of retries, or signed out)
         elif tools or stop == "tool_use":
             if s.state not in ("waiting", "asking"):
                 self._set_state(s, "working", when)

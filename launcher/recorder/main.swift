@@ -2,9 +2,9 @@
 // Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
 // MintRecorder - bot-free meeting recording for Mint.
 //
-//   MintRecorder record --out <folder> [--seconds N] [--no-mic] [--no-system]
+//   MintRecorder record --out <folder> [--seconds N] [--no-mic] [--no-system] [--mic UID] [--bluetooth-mic]
 //       others.wav = everything the Mac plays (all processes but this one: the call's other people)
-//       you.wav    = the default microphone
+//       you.wav    = the microphone (MicChoice.swift; --mic and --bluetooth-mic carry what Mint's Settings say)
 //       16 kHz mono 16-bit PCM, streamed to disk. One JSON line per event on stdout:
 //       {"event":"started",...} {"event":"level","others":0.1,"you":0.2,"seconds":12}
 //       {"event":"warning","message":...} {"event":"error","message":...} {"event":"stopped","seconds":N}
@@ -15,7 +15,7 @@
 //                                (this process and its parent are never counted as mic users)
 //                                call_pids: the call app's processes on the mic; call_windows: its window titles
 //
-// Build: xcrun swiftc -O launcher/recorder/*.swift -o build/MintRecorder \
+// Build: xcrun swiftc -O launcher/recorder/*.swift launcher/ear/PlainMic.swift -o build/MintRecorder \
 //          -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker launcher/recorder/Info.plist
 
 import AppKit
@@ -254,13 +254,12 @@ final class Session {
             }
             if permission == "denied" || permission == "restricted" {
                 warnings.append("no microphone: permission is \(permission)")
-            } else if defaultDevice(input: true) == nil {
-                warnings.append("no microphone: no input device")
             } else {
                 do {
                     let track = try Track(name: "you", url: folder.appendingPathComponent("you.wav"), started: started)
-                    let capture = MicCapture()
-                    try capture.start(into: track)
+                    let capture = MicCapture(track: track, options: MicOptions(
+                        chosenUID: option("--mic") ?? "", bluetoothAllowed: args.contains("--bluetooth-mic")))
+                    try capture.start()
                     you = track
                     mic = capture
                 } catch {
@@ -275,13 +274,16 @@ final class Session {
         }
         var info: [String: Any] = ["event": "started", "folder": folder.path, "rate": Int(outRate),
                                    "system_audio": others != nil, "mic": you != nil]
-        if let input = defaultDevice(input: true), you != nil { info["input_device"] = deviceName(input) }
+        if let name = mic?.deviceNamed { info["input_device"] = name }
         emit(info)
         for warning in warnings { emit(["event": "warning", "message": warning]) }
 
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + 2, repeating: 2)
-        timer.setEventHandler { [weak self] in self?.report() }
+        timer.setEventHandler { [weak self] in
+            self?.report()
+            self?.check()
+        }
         timer.resume()
         self.timer = timer
     }
@@ -291,6 +293,13 @@ final class Session {
     func report() {
         emit(["event": "level", "others": round3(others?.takeLevel() ?? 0), "you": round3(you?.takeLevel() ?? 0),
               "seconds": Int(seconds.rounded())])
+    }
+
+    /// Devices come and go during a call.
+    func check() {
+        guard !stopping else { return }
+        mic?.check()
+        if #available(macOS 14.2, *), let others { (tap as? SystemTap)?.check(into: others) }
     }
 
     func stop(_ why: String) {
@@ -366,7 +375,7 @@ case "meeting-status":
     emit(meetingStatus())
 default:
     FileHandle.standardError.write("""
-    usage: MintRecorder record --out <folder> [--seconds N] [--no-mic] [--no-system]
+    usage: MintRecorder record --out <folder> [--seconds N] [--no-mic] [--no-system] [--mic UID] [--bluetooth-mic]
            MintRecorder check
            MintRecorder meeting-status [--ignore pid,...]
 

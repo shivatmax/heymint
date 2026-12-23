@@ -2,6 +2,83 @@
 
 ## Unreleased
 
+A release of repairs: every part of Mint was gone through for bugs, and the repairs come with tests.
+
+**Talking to Mint**
+
+- **A held key is heard.** After a rest, Mint's audio engine could stop while you held the key, and what you said was lost
+  as "nothing heard". It keeps recording now, no longer mixes in old sound, and says so when the microphone never started.
+- **A short network drop keeps the conversation.** A request with no answer is sent again instead of being dropped, and
+  speaking again ends the wait to reconnect. After sleep, Mint starts a new connection and timers ring on time.
+- **Long dictation survives a brushed key.** Touching Shift or Command well into a dictation no longer throws it away.
+- **Dictate again at once.** A second dictation, started while the first was still being written, did nothing. Both are kept
+  now and written in order. If you move to another app meanwhile, the first is put on the clipboard, never into the wrong app.
+  No words are lost when Mint's own microphone starts in the middle of one.
+- **Quicker on music, connected apps and drawing cards:** Mint can go straight to the right tool, without searching for it
+  first.
+- **Mint's own settings by voice.** "Turn off your clipboard history" changes Mint's setting, by the name on the screen,
+  not something in System Settings. Asking whether something is on never switches it.
+- **Recording your wake word** ends by itself in a quiet room.
+
+**Meetings**
+
+- **Your earbuds keep their full sound while a meeting is recorded:** Mint records with the Mac's own microphone when your
+  earbuds are the default one. A microphone or speaker that goes away in the middle of a meeting is replaced.
+- **Notes that failed are tried again**, up to three times. A silent recording gets no made-up notes. Two calls in a
+  row are two meetings, each with its own name. A full disk is told, and a long meeting takes less memory.
+- **The review panel never takes your keyboard**, and Return in another app can't run its items. An edit you were typing is
+  saved before "Do selected". Copilot stays on when you mute yourself in a browser call.
+
+**Before Mint changes something**
+
+- **Only a clear yes counts.** "Okay, don't" was taken as a yes. It isn't any more, nor is a new request that begins with
+  "ok". A spoken yes waits a moment in case you go on, Hindi answers are understood, and an old yes expires.
+- **A stopped drag or paste is reported as stopped**, not as done.
+- **A yes is for the one thing it was asked about,** not for the Delete button of the next row. Overwriting a file asks also
+  when you gave only its name.
+- **Two notes with the same title** are a question, not a guess, before Mint changes or deletes one.
+- **"No answer" is not "failed".** When an app or a page answers too late, Mint says it may have been done and looks first,
+  so a note, message or draft isn't made twice.
+
+**Your files and clipboard**
+
+- **Pasting gives your clipboard back whole,** pictures and files too.
+- **Long keys are kept whole.** A password or key longer than 128 characters, saved with "save this key", was cut short in
+  the Keychain. If you saved one like that, save it again.
+- **More careful with files:** exporting a Google Doc no longer picks up another PDF that was downloaded meanwhile, a second
+  video with the same title is really downloaded, a tidy-up that was cut short can be undone, and "2,5" in a sheet no
+  longer turns into 25.
+- **Merging folders keeps documents that are really folders in one piece** (some Keynote files, an Xcode project), and
+  nothing takes a name that is in use. A spreadsheet is saved in one step, so a crash can't leave half of one. Undo says so
+  when only part of it worked.
+- **Settings and memory survive a damaged file.** The damaged one is kept beside and the last good copy is used. "Forget
+  everything" removes the copies too.
+
+**Mint on the screen**
+
+- **Stop really stops:** dragging, typing and scrolling end at once, and the mouse button is never left held down.
+  Slow text fields don't get the text twice.
+- **Recording an area works on a second display.** The last picture Mint looked at is no longer left on the disk.
+- **Settings:** permission rows show at once with "Checking…" ([#15](https://github.com/shivatmax/heymint/issues/15)), the
+  menus show what is in effect, and an open window follows changes made by voice. A Telegram bot token pasted there is
+  still there after a restart (paste it once more if Telegram went quiet), and a Wi-Fi sign-in page no longer leaves the
+  key check hanging.
+- Answer windows open over a full-screen app, long titles and chat rows are no longer cut, and the little Mint moves along
+  when you change displays.
+
+**Lighter over days**
+
+- Every click and drag leaked a little memory, thousands of times an hour. That is fixed at its root, and closed cards let
+  their pictures and timers go. Mint also clears its own old compiled files, and its records of what was done have a size limit
+  and can be read only by you.
+
+**Agents and automations**
+
+- A Claude Code request that is only trying again isn't shown as failed. Automations "before an event" notice
+  meetings added later. A stopped command leaves nothing running, and Mint never types into a terminal whose agent has quit.
+- A "before a meeting" automation runs once per meeting, also when Mint is restarted in between.
+- "Pause everything" also holds a change to a finished build, and a job that cannot start ends instead of hanging.
+
 ## 1.5.2 (2026-12-22)
 
 - **Your earbuds keep their full sound.** With Bluetooth earbuds connected, everything you played sounded thin and quiet for

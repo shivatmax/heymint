@@ -264,6 +264,7 @@ def _media(name: str, ext: str):
 def _verify_key(key: str) -> tuple[str, str]:
     """("ok" | "bad" | "offline", words for the user): Google's own answer to listing models with this key. The key
     goes in a header, never the URL."""
+    import http.client
     import json
     import urllib.error
     import urllib.request
@@ -287,12 +288,14 @@ def _verify_key(key: str) -> tuple[str, str]:
         if error.code == 429:
             return "ok", ""                     # valid, just busy
         return "bad", f"Google answered {error.code}: {str(detail.get('message') or '')[:120]}"
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException):
+        # no network, a Wi-Fi sign-in page instead of an answer, or the reply cut off
         return "offline", "Couldn't reach Google to check it - saved anyway. I'll connect when you're online."
 
 
 def _verify_jev_key(key: str) -> tuple[str, str]:
     """("ok" | "bad" | "offline", words): one tiny Jev question with this key (in a header, never the URL)."""
+    import http.client
     import json
     import urllib.error
     import urllib.request
@@ -312,7 +315,8 @@ def _verify_jev_key(key: str) -> tuple[str, str]:
         if error.code == 429:
             return "ok", ""                     # valid, just busy
         return "bad", f"TypeSafe answered {error.code}. Try the key again, or skip - Jev is optional."
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException):
+        # no network, a Wi-Fi sign-in page instead of an answer, or the reply cut off
         return "offline", "Couldn't reach TypeSafe to check it - saved anyway."
 
 
@@ -1784,7 +1788,7 @@ class Onboarding:
     def _status(self, kind: str) -> str:
         """'allowed', 'denied' (only System Settings can change it) or 'ask' (permissions.status)."""
         from mint.core import permissions
-        return permissions.status(kind, self.asked)
+        return permissions.status(kind, self.asked, wait=0.0)      # main thread, every second
 
     def _allow(self, kind: str) -> None:
         from mint.core import permissions

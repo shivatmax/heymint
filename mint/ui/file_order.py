@@ -29,7 +29,7 @@ import AppKit
 import objc
 
 from mint.tools import file_ops
-from mint.ui import file_style, look
+from mint.ui import file_style, look, spaces
 
 log = logging.getLogger("mint.ui.file_order")
 
@@ -81,7 +81,7 @@ def labels(paths: list) -> tuple[str, str]:
     only_images = bool(paths) and all(file_ops.kind(p) == "image" for p in paths)
     n = len(paths)
     if only_images:
-        return f"Make one PDF from {n} pictures", "Make PDF"
+        return f"One PDF from {n} pictures", "Make PDF"
     noun = "PDFs" if all(file_ops.kind(p) == "pdf" for p in paths) else "files"
     return f"Merge {n} {noun}", "Merge"
 
@@ -403,6 +403,7 @@ class OrderSheet:
         window.setTitlebarAppearsTransparent_(True)
         window.setReleasedWhenClosed_(False)
         window.setLevel_(AppKit.NSFloatingWindowLevel)
+        spaces.dialog(window)
         window.setDelegate_(self.buttons)
         window.setMovableByWindowBackground_(False)   # moved by its title bar only: a drag on a chip or a wedge is that item's, not the window's
         glass = look.glass(frame, 14, AppKit.NSVisualEffectMaterialPopover)

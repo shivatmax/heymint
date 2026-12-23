@@ -192,7 +192,7 @@ else
 fi
 # Meeting notes: records the call's audio (a Core Audio tap) and the mic as two tracks (launcher/recorder).
 echo "Building the meeting recorder…"
-if ! recorder_log=$(xcrun swiftc -O launcher/recorder/*.swift -o "$BUILD/Contents/MacOS/MintRecorder" \
+if ! recorder_log=$(xcrun swiftc -O launcher/recorder/*.swift launcher/ear/PlainMic.swift -o "$BUILD/Contents/MacOS/MintRecorder" \
     -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker launcher/recorder/Info.plist 2>&1); then
   printf '%s\n' "$recorder_log" | tail -15 >&2
   echo "Warning: the meeting recorder did not build; Mint works without meeting notes." >&2

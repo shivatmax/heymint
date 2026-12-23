@@ -4,6 +4,7 @@
 real system (apps, processes, sound, settings): see system_guard.py."""
 import atexit
 import os
+import sys
 
 
 SECRET_NAME = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
@@ -226,6 +227,16 @@ def _forgetting_stays_in_tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(conversation.Memory, "clear", clear)
     from mint.screen import repeat
     monkeypatch.setattr(repeat, "_file", lambda: tmp_path / "forgotten" / "operator-repeats.json")
+
+
+@pytest.fixture(autouse=True)
+def _no_review_left_behind():
+    """What a test says to the history leaves the learner a 25 s timer (or a job review waiting for quiet): it then
+    called llm.think in the middle of a later test (23 Dec: the meeting notes test counted that call as its own)."""
+    yield
+    learner = sys.modules.get("mint.knowledge.learner")
+    if learner is not None:
+        type(learner.learner).forget(learner.learner)
 
 
 @pytest.fixture(autouse=True)

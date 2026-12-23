@@ -1433,9 +1433,9 @@ def real_click(x: float, y: float, button: str = "left", count: int = 1, label: 
         time.sleep(0.07)
 
 
-def real_drag(x0: float, y0: float, x1: float, y1: float, seconds: float = 0.7, should_stop=None) -> None:
+def real_drag(x0: float, y0: float, x1: float, y1: float, seconds: float = 0.7, should_stop=None) -> bool:
     """Press, travel, hold over the target, release (Peekaboo's playDragPath + a dwell: Finder and lists show the
-    drop target only after a moment over it). The button always comes up, even if stopped half way."""
+    drop target only after a moment over it). The button always comes up, even if stopped half way (-> False)."""
     import Quartz
 
     from mint.app import control
@@ -1446,7 +1446,7 @@ def real_drag(x0: float, y0: float, x1: float, y1: float, seconds: float = 0.7, 
     def stop() -> bool:
         return control.stopped() or bool(should_stop and should_stop())
     if stop():                               # stopped before it began: nothing is pressed at all
-        return
+        return False
     ground._post(Quartz.kCGEventMouseMoved, start)
     time.sleep(0.12)
     ground._post(Quartz.kCGEventLeftMouseDown, start)
@@ -1480,13 +1480,14 @@ def real_drag(x0: float, y0: float, x1: float, y1: float, seconds: float = 0.7, 
         _own_escape_at[0] = time.monotonic() if stopped else _own_escape_at[0]
         if stopped:                          # Escape first: Finder and most apps then cancel the drag, not drop
             try:
-                fastinput.press_key("escape")
+                fastinput.press_key("escape", even_if_stopped=True)
             except Exception:
-                pass
+                log.debug("escape", exc_info=True)
         # Up even after a stop - never leave the button held - where the pointer really got to.
         event = Quartz.CGEventCreateMouseEvent(None, Quartz.kCGEventLeftMouseUp, at, Quartz.kCGMouseButtonLeft)
         Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
         time.sleep(0.15)
+    return not stopped
 
 
 def _still_there(shot: Shot, x: float, y: float, element: dict | None, label: str = "") -> tuple[float, float]:
@@ -2813,7 +2814,33 @@ def _step_key(a: dict, shot: Shot) -> str:
             where = "@?"
     if str(a.get("action") or "").lower() == "steps":       # a batch is exactly the steps it holds
         return "steps|" + " || ".join(_step_key(sub, shot) for sub in a.get("steps") or [] if isinstance(sub, dict))
-    return f"{str(a.get('action') or '').lower()}|{shot.app}|{said}{where}"
+    return f"{str(a.get('action') or '').lower()}|{shot.app}|{said}{where}{_which_alike(a, shot)}"
+
+
+def _which_alike(a: dict, shot: Shot) -> str:
+    """Several controls read alike (a Delete on every row): which one the user's yes was for, by its row - by its
+    place in the list when the rows say nothing of their own. '' when there is only one."""
+    if str(a.get("action") or "").lower() not in ("click", "drag"):
+        return ""
+    from mint.screen import numbers
+    said = ""
+    for prefix in ("", "to_") if str(a.get("action")).lower() == "drag" else ("",):
+        try:
+            sx, sy, _ = _point(shot, a, prefix)
+        except (ValueError, KeyError):
+            continue
+        element = _element_of(shot, a, prefix, sx=sx, sy=sy)
+        if not element or not element.get("label"):
+            continue
+        everything = (shot.inv or {}).get("elements") or [row[4] for row in shot.elements]
+        alike = [e for e in everything
+                 if (e.get("role"), e.get("label")) == (element.get("role"), element.get("label"))]
+        if len(alike) > 1:
+            row = numbers.context(element, everything)
+            own = numbers.told_apart(element, everything)
+            place = next((n for n, e in enumerate(alike) if e is element or e.get("box") == element.get("box")), -1)
+            said += f"|{element.get('within') or ''}|{'/'.join(row)}" + ("" if own else f"|#{place}")
+    return said
 
 
 def _stopped(run: Run, generation: int) -> bool:
@@ -3913,11 +3940,13 @@ def _launch(run: Run, brain=None) -> None:
         _escape_stops(True, run)
         if brain is None and run.on_end is None:
             _cue("start")
+        from mint.tools import fastinput
         try:
-            if brain is None:
-                _loop(run)
-            else:
-                _loop(run, brain)
+            with fastinput.stop_also(run.stop_flag.is_set):
+                if brain is None:
+                    _loop(run)
+                else:
+                    _loop(run, brain)
         finally:
             try:
                 if run.turn == turn:         # (else: answered already, and going on in a thread of its own)

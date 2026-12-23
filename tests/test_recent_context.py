@@ -57,9 +57,12 @@ def test_followups_decide_without_a_model_and_stay_on_files(text):
     _listed()
     recent.is_followup("recommend from my local movies")      # the step before: bare ranking asks continue it
     router.by_words("warm the guide texts")      # the first call reads them from disk
-    started = time.monotonic()
-    found = router.route(text)                       # a model call would raise
-    assert time.monotonic() - started < 0.3
+    took = []
+    for _ in range(5):                           # the quickest of five: a wait in the router is in every one of them
+        started = time.monotonic()
+        found = router.route(text)                   # a model call would raise
+        took.append(time.monotonic() - started)
+    assert min(took) < 0.3
     assert _label(found)[0] == "files"
     for banned in ("sub-agents", "web, browser and websites", "chat apps"):
         assert banned not in _label(found)

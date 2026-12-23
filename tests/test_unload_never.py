@@ -81,4 +81,4 @@ def test_settings_are_replaced_atomically(tmp_path, monkeypatch):
     prefs.set("mic", False)
     assert seen and seen[-1][1] == str(path) and seen[-1][0] != str(path)
     assert json.loads(path.read_text())["mic"] is False
-    assert [p.name for p in tmp_path.iterdir()] == ["settings.json"]         # no temp file left
+    assert {p.name for p in tmp_path.iterdir()} <= {"settings.json", "settings.json.lock"}      # no temp file left

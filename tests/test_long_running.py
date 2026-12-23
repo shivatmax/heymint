@@ -439,7 +439,7 @@ def test_no_question_about_a_note_that_does_not_exist(monkeypatch, sync):
     asked = []
     monkeypatch.setattr(guard, "wanted", lambda danger: danger is not None)
     monkeypatch.setattr(guard, "_ask_showing", lambda *a: asked.append(a) or True)
-    monkeypatch.setattr(apple_apps, "_find_note", lambda note, folder="": (
+    monkeypatch.setattr(apple_apps, "_find_note", lambda note, folder="", change=False: (
         ({"id": "1", "name": note}, "") if note == "Groceries" else (None, f"No note called '{note}'.")))
 
     def check(note):
