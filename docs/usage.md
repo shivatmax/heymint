@@ -1382,6 +1382,9 @@ and if anything hangs Mint exits anyway after 15 seconds.
   writes secrets into files, skills or memories.
 - Never sends an email (drafts only). A message, post or form is sent or submitted
   only when you asked, and never twice within two minutes.
+- A button, menu command or script that buys, sends, posts, deletes or closes runs only when your request asks for
+  that action. The word alone is not enough: "sort my files in alphabetical order" never presses "Place order", and
+  "reply, but don't send it" never presses Send. When Mint isn't sure, it asks (`mint/tools/wanted.py`).
 - Never quits or closes your apps unless you asked; never deletes files (Trash
   only, and only when asked); never overwrites a file without a backup.
 - Private folders (keys, keychains, browser profiles, Mail, Messages) are off
