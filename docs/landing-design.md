@@ -100,3 +100,10 @@ No single site gave more than a small part, and no code, copy or picture was tak
 | A character with moods, used sparingly | Duolingo, [PostHog](https://posthog.com/) |
 | Plain comparison with sources, install line next to the download | [Freefall](https://freefall.run/) |
 | The idea, the shape, the travelling orb, the page that obeys | Mint itself |
+
+## The search pages
+
+`guide/src/pages/*.html` use the same shape, colours and type (`landing.css`, plus the little in `pages.css`), but not
+`landing.js`: everything on them reads without a script. Each has one hero colour, one headline, a comparison or a list, an
+honest "pick the other one if", and questions people really type. Write a page only when it says something the others don't.
+On phones, a comparison shows one block per row instead of columns.

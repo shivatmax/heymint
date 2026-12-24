@@ -13,6 +13,9 @@
 - **Nothing is cut off any more.** The tiles in Settings (Connectors, Shortcuts, Skills & Memory) show their whole description and grow
   with it, the voice menu fits its names, and buttons and menu rows no longer end in "…", which looked like missing words. The dots
   stay only where something is going on ("Checking…").
+- **The website answers more searches.** New pages put Mint next to Skydive, Wispr Flow, Granola and other notch apps, with prices,
+  limits and when each was checked, and one page shows every Mint app. The comparison on the front page now says that
+  Skydive answers in text on screen.
 
 ## 1.8.0 (2026-12-25)
 
