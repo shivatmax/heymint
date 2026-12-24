@@ -27,7 +27,7 @@ nothing is sent anywhere. The page asks before it opens another site or starts a
 | `--field-mint`, `--field-pale` | `#5FE0CF`, `#BFF3EA` | hero, price; what Mint itself does ("Do it", "Yes") |
 | `--field-sun` | `#FFD166` | **Download, always**, and the stage behind a notch |
 | `--field-rose` | `#FF9DC0` | meeting notes, music; small doses |
-| `--field-deep` | `#0B4B46` | the crew, the call to your Mac |
+| `--field-deep` | `#0B4B46` | the crew, making an add-on, the call to your Mac |
 
 - Download is yellow in the bar, the hero and the welcome window. Never set it in mint: it disappears into the hero.
 - Whole sections change colour; nothing fades into anything. No gradients (the orb is the exception), no shadows on
@@ -49,6 +49,7 @@ labels above headings, no numbering, no emoji.
 | `#hands` | Hears, finds, asks, checks | Drag Mint along the track; press Send or No |
 | `#more` | Everything else, one small working scene each | Play the film, open the docs at that feature |
 | `#crew` | Long jobs run beside you | Poke them; put on a show |
+| `#add-ons` | Small apps you add, or make. **Only ones people can install today**, each with a picture drawn in HTML (`ad-` classes) | Open the guide for making one |
 | `#compare` | What Mint does beside Skydive, Freefall and Boring Notch | On a phone, pick one to compare |
 | `#price`, `#safety`, `#faq` | Free, careful, honest about limits | Answer the approval card |
 | `#get` | Installing is short | Tell it your name; copy the line |

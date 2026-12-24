@@ -250,6 +250,7 @@
   const WORDS = {one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10};
   const KNOWS = [
     [/^(stop|cancel|never ?mind|quiet|shut up)\b/, async () => { run++; answer?.(false); clearNumbers(); window.MintCrew?.stop(); say('Stopped.'); }],
+    [/\badd.?ons?\b|^plug.?ins?$|\bmint (peek|windows|switches|apps)\b|^(more )?apps$|^peek$|\bapps can i (add|get|install)|\bmake (my|your) own( add.?on| app)?$|\bmake an? (mint )?app$/, at_('.ad-make h3', 'Add the ones you like. Or make one yourself.')],
     [/(show|put|give).*(numbers?|labels?)\b|^numbers?$/, async () => { closeLip(); const n = showNumbers(); say(`${n} things you can press. Say “click” and a number.`); }],
     [/^(?:(?:click|press|tap|open|choose|number)\s+(?:on\s+)?(?:number\s+)?)?(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)[.!]?$/, async m => {
       if (!numbers.length) { const n = showNumbers(); say(`${n} things have a number now. Which one?`); return; }
@@ -294,7 +295,7 @@
   ];
   const ANYTIME = /^(stop|cancel)/;
   async function understand(raw) {
-    const text = raw.toLowerCase().replace(/^\s*(hey|ok|okay)?[\s,]*mint[\s,!.]*/, '').replace(/[?!.]+$/, '').trim();
+    const text = raw.toLowerCase().replace(/^\s*(hey|ok|okay)?[\s,]*mint(?! (?:peek|windows|switches|apps)\b)[\s,!.]*/, '').replace(/[?!.]+$/, '').trim();
     if (!text) { say('Hey! Ask me to find something on this page.'); emote('wave'); return; }
     if (answer && /^(yes|yeah|yep|yup|sure|ok|okay|go|go ahead|do it|please do|yes please)$/.test(text)) { answer(true); return; }
     if (answer && /^(no|nope|nah|not yet|no thanks|don'?t)$/.test(text)) { answer(false); return; }

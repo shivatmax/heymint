@@ -7,6 +7,8 @@ import json
 import re
 from pathlib import Path
 
+from mint.core.parts import OPTIONAL
+
 GUIDE = Path(__file__).resolve().parent.parent / "guide"
 PAGE = (GUIDE / "index.html").read_text()
 SOURCE = (GUIDE / "src/index.html").read_text()
@@ -142,3 +144,12 @@ def test_the_safety_tiles_name_what_leaves_without_connecting_anything():
     for word in ("web searches", "weather", "headlines", "update checks", "codex"):
         assert word in tile, word
     assert "email control" in SOURCE.split("Email stays a draft.")[1].split("</p>")[0].lower()
+
+
+def test_only_add_ons_people_can_install_are_shown():
+    """The front page and the README name add-ons: the ones in mint-apps, and the two that come with the download."""
+    real = {json.loads(p.read_text())["name"] for p in (GUIDE.parent / "mint-apps").glob("*/app.json")} | set(OPTIONAL.values())
+    page = {text(n).strip() for n in re.findall(r'<article class="ad(?! ad-make)[^"]*".*?<h3>(.*?)</h3>', PAGE, re.S)}
+    table = (GUIDE.parent / "README.md").read_text().split("## Add-ons", 1)[1].split("\n## ", 1)[0]
+    readme = set(re.findall(r"^\| \*\*(.+?)\*\*", table, re.M))
+    assert page == readme and page and page <= real

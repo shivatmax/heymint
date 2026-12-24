@@ -253,7 +253,7 @@ if(t)d.dataset.theme=t;addEventListener('load',function(){{window.PageMint||d.cl
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="bezel"><div class="bezel-in"><a class="brand" href="./">Hey Mint</a>
-<nav aria-label="Site"><a href="#notch">Notch</a><a href="#hands">Hands</a><a href="#crew">Crew</a><a href="#compare">Compare</a><a href="docs">Docs</a></nav>
+<nav aria-label="Site"><a href="#notch">Notch</a><a href="#hands">Hands</a><a href="#crew">Crew</a><a href="#add-ons">Add-ons</a><a href="#compare">Compare</a><a href="docs">Docs</a></nav>
 <span class="gap"></span>
 <a class="b-star" href="{repo}" data-star><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l3 6.300 6.900.9-5.100 4.800 1.300 6.800L12 17.700 5.900 21l1.300-6.800L2.100 9.400l6.900-.9z"/></svg><span>Star on GitHub</span></a>
 <a class="b-get" href="{download}" data-download><span>Download<i> for Mac</i></span></a></div></header>
