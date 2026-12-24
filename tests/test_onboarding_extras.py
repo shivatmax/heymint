@@ -203,6 +203,8 @@ def test_a_missing_permission_and_a_mint_that_is_too_old(page, store):
     assert f"Still needs {permissions.title('screen')}" in _words(show(page).view)
     page.allowed.add("screen")
     assert "Still needs" not in _words(show(page).view)
+    store.here = {"tally": app("tally", needs=("accessibility", "calendar"))}      # only a part of it uses the calendar, and asks then
+    assert "✓ Added" in _words(show(page).view) and "Still needs" not in _words(page.view)
     store.here, store.why = {}, "Update Mint first"
     assert "Update Mint first" in _words(show(page).view) and "app:tally" not in page.extra_buttons
 

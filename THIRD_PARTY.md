@@ -30,6 +30,10 @@ forward and hears of the Dock and of ⌘Tab's row the way [DockDoor](https://git
 Ethan Bills, GPL-3.0, the same licence as Hey Mint), which itself follows [AltTab](https://github.com/lwouis/alt-tab-macos)
 (GPL-3.0); rewritten, much smaller, in Swift.
 
+**Ideas:** Mint Widgets (`mint-apps/widgets`, added too) has code and drawings of its own. Its soft shapes and waving progress lines are
+in the manner of Google's Material 3 Expressive. The weather comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), what
+happened on a day from Wikipedia (CC BY-SA 4.0).
+
 **Adapted:** the way "ask my meetings" (`mint/tools/meeting_ask.py`) fuses word and meaning search by reciprocal rank
 and tidies the answer's `[n]` citations (unknown numbers dropped, runs merged, a pile over many meetings dropped), and its
 prompt rules, are re-implemented from `app/src/main/library/retrieve.ts`, `agentPrompt.ts` and `app/src/shared/citations.ts`

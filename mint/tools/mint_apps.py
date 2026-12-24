@@ -39,7 +39,9 @@ log = logging.getLogger("mint.tools.mint_apps")
 API = 1                                      # what Mint and an app say to each other (mint-apps/README.md)
 RELEASE = "https://github.com/shivatmax/heymint/releases/download/mint-apps/"
 SIGNED_AS = "io.github.shivatmax.heymint.app."           # + the app's id
-NEEDS = {"accessibility": "Move, close and bring forward your windows", "screen": "Take pictures of your windows"}
+NEEDS = {"accessibility": "Move, close and bring forward your windows", "screen": "Take pictures of your windows",
+         "calendar": "Show your events and birthdays"}
+ONCE_USED = ("calendar",)                    # only parts of an app need it: asked for when the app says it misses it
 LOOK_AGAIN = 20.0                            # s; after a try that failed
 LOOK_EVERY = 600.0                           # s; the list is asked for again when the page opens, at most this often
 AUTO = "mint_apps_auto_update"               # the setting: new versions go in by themselves
@@ -75,12 +77,13 @@ class NotNow(Refused):
 class Row:
     """One option on the app's page."""
     key: str
-    kind: str                                # switch | choice | shortcut
+    kind: str                                # switch | choice | shortcut | button
     title: str
     default: object
     hint: str = ""
     options: tuple = ()                      # choice: ((value, what it says), ...)
-    command: str = ""                        # shortcut: the command its keys give
+    command: str = ""                        # shortcut: the command its keys give; button: what a click gives
+    label: str = ""                          # button: the word on it
 
 
 @dataclass(frozen=True)
@@ -159,7 +162,11 @@ def _row(data, commands) -> Row:
         if default != "" and (not isinstance(default, str) or not hotkeys.parse(default) or "+" not in default):
             raise ValueError(f"{key}: the default is keys such as option+tab, or nothing")
         return Row(key, kind, title, default, hint, command=data["command"])
-    raise ValueError(f"{key}: type is switch, choice or shortcut")
+    if kind == "button":
+        if data.get("command") not in commands:
+            raise ValueError(f"{key}: a button names one of the app's commands")
+        return Row(key, kind, title, None, hint, command=data["command"], label=_text(data, "label", 16))
+    raise ValueError(f"{key}: type is switch, choice, shortcut or button")
 
 
 def parse(data, folder: Path | None = None) -> App:
@@ -260,6 +267,18 @@ def _index_file() -> Path:
     return folder() / "index.json"
 
 
+def _meant_for_later(item) -> App | None:
+    """An app for a newer Mint may say things this one can't read. It still shows, with "Update Mint first" (why_not)."""
+    from mint import __version__
+    from mint.app.updater import newer
+    if not isinstance(item, dict) or not newer(str(item.get("mint")), __version__):
+        return None
+    try:
+        return parse(item)
+    except ValueError:
+        return parse({**item, "needs": [], "settings": []})
+
+
 def _parse_index(raw: bytes) -> dict[str, App]:
     data = json.loads(raw)
     if not isinstance(data, dict) or not isinstance(data.get("apps"), list):
@@ -267,7 +286,7 @@ def _parse_index(raw: bytes) -> dict[str, App]:
     apps = {}
     for item in data["apps"][:200]:
         try:
-            app = parse(item)
+            app = _meant_for_later(item) or parse(item)
             if not (re.fullmatch(r"[0-9a-f]{64}", app.sha256) and 0 < app.size <= MAX_ZIP
                     and re.fullmatch(r"[A-Za-z0-9._-]+\.zip", app.file)):
                 raise ValueError("no download")
@@ -464,7 +483,7 @@ def set_value(app: App, key: str, new) -> None:
 
 def values(app: App) -> dict:
     """What the app is told: its switches and choices."""
-    return {row.key: value(app, row.key) for row in app.rows if row.kind != "shortcut"}
+    return {row.key: value(app, row.key) for row in app.rows if row.kind not in ("shortcut", "button")}
 
 
 def shortcuts(app: App) -> dict[str, tuple[str, str]]:

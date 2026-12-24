@@ -387,6 +387,14 @@ started), asked before the download and again before the swap. A failure waits 1
 the pointer) and takes window pictures from the window server when a panel opens. A timer runs only while a panel is open, or
 while ⌘ is held until macOS's ⌘Tab row is there.
 
+**Mint Widgets** (`mint-apps/widgets`) puts each widget in a window of its own just over the desktop's icons (`CardWindow`). A card
+(`Card`) draws itself on a `Canvas`, which also collects what can be clicked, for the pointer and for VoiceOver; `Kinds.swift`
+lists them all. `Board` keeps the places and options (`widgets.json` in the app's folder), and has one timer for all cards: it
+fires when the first card that can be seen is due, so covered widgets cost nothing. Cards are drawn into plain bitmaps, not on
+the graphics processor, which kept 40 MB for a few of them. The window with Add widgets and Theme (`Gallery`, `ThemePage`) does the
+same with only the part that is seen (`Page`). A `Theme` is a few chosen parts; it and the card's own choices become the card's
+`Tone`. The options of a kind in `Kinds.swift` make its settings window (`Form`). Its own checks are in `Tests/` (`scripts/mint_apps.py test widgets`).
+
 Mint stays loaded by default (`unload_after_minutes` 0), so a hover on the notch is answered at once. Asleep, with the
 pointer away, nothing repeats on a short timer: every UI ticker (`gfx.pace`: notch, orb, island, agents bar, sharing
 keeper, the notch views) falls from 30 a second to a calm 1 s and then to `gfx.STANDBY` (30 s) once nothing has

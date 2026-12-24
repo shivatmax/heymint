@@ -769,6 +769,31 @@ click it to open the chat.
   window by name; Esc closes. While you use ⌘Tab, the windows of the app you are on show under the row. Windows on other
   desktops show too: you can go to them, but macOS lets no app close them from afar. A window on a desktop you haven't visited
   for long may show its app's icon instead of a picture. Quit DockDoor or AltTab first if you use them, or both will show.
+- **Mint Widgets** (from Get more): 22 widgets that lie on your wallpaper, under your windows. Time: clock, world clock, calendar,
+  countdown, days since, year progress. Your day: up next, to do, note, habit, focus timer, birthdays. Outside: weather, on this
+  day, moon. This Mac: battery, storage, internet use, processor and memory. For fun: calculator, photo, magic ball. The first time
+  three are there and **Add widgets** opens; later it is on the app's page and in every widget's menu.
+  - Drag a widget to move it: it lines up with its neighbours. Rest the pointer on it and click the three dots (or right-click)
+    for its settings, size, colour and Remove. A click on a clock with hands gives it another shape. To write on a note or a list, click in it.
+  - **Theme** (in every widget's menu, on the app's page and next to Add widgets) changes all widgets at once: Wallpaper, Midnight,
+    Paper, Glass, Candy, Ocean, Forest and Ink, or your own mix of colour, highlights, light or dark, colourful or quiet cards,
+    background, corners and letters.
+  - **Settings of one widget** (three dots ▸ *its name* Settings…): what it shows, for example 12 or 24 hours, how far to look ahead,
+    degrees, which calendars, the length of a break; and its own size, colour, light or dark and background, whatever the theme.
+  - With the Wallpaper theme the colours come from your wallpaper (a new one is noticed within a few minutes). If macOS keeps the wallpaper in your Desktop, Documents or Downloads folder, iCloud or another disk, Mint doesn't
+    look at it, so that macOS has nothing to ask you, and uses its own green.
+  - ⌃⌥W brings them over your windows until you click somewhere else. Say "hide the widgets" to put them all away for a while, "show
+    the widgets" to have them back. (For Apple's own widgets say "hide the macOS widgets".)
+  - **Calendar** (large) shows the whole month with dots under each day in the colours of the calendars that have something on it (three at
+    most), and under it the events of today, or of the day you click. **+1 event** opens all of that day. The arrows go through
+    the months, the number between them goes back to today. What two calendars both have shows once; what is over turns pale.
+    Click an event in the full list to open it in the Calendar app. In its settings: which calendars, the first day of the week, today
+    in red, and the dots. A change in the Calendar app shows at once; what others change online, when your Mac fetches it.
+  - Up next, Birthdays and the events in Calendar need the calendar: click **Allow** on the widget. They only read it. Birthdays
+    are those of your contacts, as the Calendar app shows them.
+  - Internet use counts while it is on your desktop: what went over Wi-Fi and cable, with all apps together. After an hour or more
+    in which Mint was off, it starts anew from there.
+  - What you remove last can be put back from Add widgets.
 - **Hidden files:** Finder reads this only when it starts, so Mint asks Finder to quit and opens it again with the same
   folders (about a second). While Finder is copying it refuses to quit; Mint then changes nothing and says so. If
   Mint may not ask Finder which folders are open, it says they weren't opened again.

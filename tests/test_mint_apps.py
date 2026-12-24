@@ -78,6 +78,13 @@ def test_every_app_of_the_repository_is_as_the_guide_says():
     assert {ident: tool.problems(ident) for ident in tool.every() if tool.problems(ident)} == {}
 
 
+@pytest.mark.skipif(not shutil.which("xcrun") or subprocess.run(["xcrun", "--find", "swiftc"], capture_output=True).returncode != 0,
+                    reason="no Swift compiler here")
+def test_the_apps_pass_their_own_checks():
+    done = subprocess.run([sys.executable, "scripts/mint_apps.py", "test"], cwd=ROOT, capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
+
+
 @pytest.mark.parametrize("change,word", [
     ({"id": "windows"}, "id"), ({"id": "../x"}, "id"), ({"id": "Tally"}, "id"), ({"id": 3}, "id"), ({"version": "1"}, "version"),
     ({"version": "1.0-beta"}, "version"), ({"api": True}, "api"), ({"api": "1"}, "api"), ({"tint": "red"}, "tint"),
@@ -89,6 +96,8 @@ def test_every_app_of_the_repository_is_as_the_guide_says():
     ({"settings": [{"title": "A", "rows": [{"key": "a", "type": "shortcut", "title": "A", "command": "none", "default": ""}]}]}, "command"),
     ({"settings": [{"title": "A", "rows": [{"key": "a", "type": "shortcut", "title": "A", "command": "open", "default": "t"}]}]}, "keys"),
     ({"settings": [{"title": "A", "rows": [{"key": "a", "type": "text", "title": "A", "default": ""}]}]}, "type"),
+    ({"settings": [{"title": "A", "rows": [{"key": "a", "type": "button", "title": "A", "label": "Go", "command": "none"}]}]}, "command"),
+    ({"settings": [{"title": "A", "rows": [{"key": "a", "type": "button", "title": "A", "command": "open"}]}]}, "label"),
     ({"settings": [{"title": "A", "rows": [{"key": "a", "type": "switch", "title": "A", "default": True}] * 2}]}, "same key")])
 def test_what_app_json_may_not_say(change, word):
     mint_apps.parse(said())
@@ -909,6 +918,57 @@ def test_settings_has_a_switch_for_the_updates_of_all_and_of_each(monkeypatch, t
     assert not mint_apps.auto() and not switch(*every).state() and switch(*one) is None
     switch(*every).performClick_(None)
     assert mint_apps.auto() and not mint_apps.auto("tally")                      # what was chosen for one is kept
+
+
+def test_an_app_for_a_newer_mint_shows_even_if_it_says_things_this_one_cannot_read():
+    good = {**said(), "file": "tally-1.0.0.zip", "size": 5, "sha256": "a" * 64}
+    odd = {**good, "needs": ["telepathy"], "settings": [{"title": "A", "rows": [{"key": "a", "type": "slider", "title": "A"}]}]}
+    listed = lambda item: mint_apps._parse_index(json.dumps({"apps": [item]}).encode())  # noqa: E731
+    assert listed(odd) == {} and mint_apps.why_not(listed({**odd, "mint": "99.0"})["tally"]) == "Update Mint first"
+    assert listed({**odd, "mint": "99.0", "sha256": "x"}) == {} and listed({**good, "mint": None}) == {}
+
+
+def test_hide_the_widgets_means_mints_own_when_they_are_there(monkeypatch):
+    from mint.tools import mac, switches
+    turned, asked = [], []
+    monkeypatch.setattr(switches, "control", lambda key, value: turned.append((key, value)) or "macOS")
+    monkeypatch.setattr(lite_client, "request", lambda op, *a, **k: asked.append(k.get("do")) or {"ok": True})
+    ask = lambda value, **more: mac.tool({"control": "widgets", "value": value, **more})  # noqa: E731
+    assert ask("off") == "macOS" and turned == [("widgets", "off")]                    # not installed
+    place(json.loads((ROOT / "mint-apps" / "widgets" / "app.json").read_text(encoding="utf-8")) | {"mint": "1.0.0"})
+    assert ask("off") == "macOS"                                                         # installed, but off
+    mint_apps.turn("widgets", True)
+    assert [ask(v).endswith("done.") for v in ("off", "hide", "show", "on", "toggle")] == [True] * 5
+    assert asked == ["hide", "hide", "show", "show", "toggle"]
+    turned.clear()
+    assert ask("off", app="macOS") == ask("status") == ask("sideways") == "macOS" and len(turned) == 3
+
+
+def test_a_button_on_the_page_gives_its_command_and_the_calendar_waits_until_it_is_used(monkeypatch, agy):  # noqa: F811
+    import AppKit
+    monkeypatch.setattr(settings_apps, "_look", lambda owner: None)
+    data = said(needs=["calendar"])
+    data["settings"][0]["rows"].append({"key": "go", "type": "button", "title": "See it now", "label": "Show…", "command": "open"})
+    app = place(data)
+    assert mint_apps.values(app) == {"live": True, "unit": "words"}                  # a button is no setting
+    asked, came = [], threading.Event()
+    monkeypatch.setattr(lite_client, "request", lambda op, *a, **k: (asked.append((op, k)), came.set()) and {"ok": True})
+    facts = {"helper": True, "allowed": {"calendar": "ask"}, "now": {"ready": True, "text": "", "needs": []}}
+    monkeypatch.setattr(settings_apps, "app_facts", lambda key: facts)
+    win = _window()
+
+    def built():
+        settings._FACTS_CACHE.clear()
+        return _built(win, "app:tally")
+    assert "Switch Mint Tally on first." in _words(built())
+    mint_apps.turn("tally", True)
+    page = built()
+    assert "Needs your OK" not in _words(page) and "Switch Mint Tally on first." not in _words(page)
+    asked.clear(), came.clear()
+    next(b for b in _all(page.doc, AppKit.NSButton) if str(b.title()).startswith("Show")).performClick_(None)
+    assert came.wait(3) and asked == [("mint_app", {"id": "tally", "do": "open"})]
+    facts["now"]["needs"] = ["calendar"]
+    assert "Needs your OK" in _words(built()) and "Show your events and birthdays." in _words(built())
 
 
 def test_settings_finds_an_added_app_and_never_opens_one_that_is_gone(monkeypatch, tmp_path):

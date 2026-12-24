@@ -74,6 +74,7 @@ reviewed first, and one that is off uses no memory.
 | **Mint Peek** | Your windows as pictures from the Dock, and <kbd>⌥Tab</kbd> through all of them |
 | **Mint Windows** | Halves, corners, thirds and grids: with shortcuts, by dragging to an edge, or from the notch |
 | **Mint Switches** | Dark mode, keep awake, hidden files and more, one click away in the notch |
+| **Mint Widgets** | 22 soft widgets on your desktop: calendar, clocks, weather, notes, to do, focus timer and more, with themes |
 
 **Anyone can make one.** An add-on is a folder in [`mint-apps`](mint-apps): one small file that describes it, and your Swift
 code. Mint draws its Settings page for you, and `make try-app APP=your-folder` puts it in your own Mint. Open a pull request, and once
@@ -226,7 +227,8 @@ of an app in a grid or side by side. Mint takes over your choices. It has no Tod
 <summary><b>Can I add more small apps, or make one?</b></summary>
 <br>
 Yes. Settings ▸ Mint apps ▸ Get more has apps that are there only when you click Install: Mint Windows,
-Mint Switches, and Mint Peek, your windows as pictures from the Dock and ⌥Tab through all of them. An app is a folder in <a href="mint-apps"><code>mint-apps</code></a>:
+Mint Switches, Mint Peek (your windows as pictures from the Dock, and ⌥Tab through all of them), and Mint Widgets,
+22 soft widgets on your desktop that take their colours from your wallpaper. An app is a folder in <a href="mint-apps"><code>mint-apps</code></a>:
 follow <a href="mint-apps/README.md">its guide</a>, open a pull request, and it can show up for everyone.
 </details>
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Mint Widgets.** A new small app under Settings ▸ Mint apps ▸ Get more: 22 widgets for your desktop, in soft shapes and the colours
+  of your wallpaper. Clocks, calendar, weather, notes, to do, habits, a focus timer, countdowns, birthdays, battery, storage,
+  internet use, a calculator, the moon, a photo and more. Drag them where you like; most come in two or three sizes.
+  Eight themes or your own mix change all of them at once, and each widget has settings of its own.
 - **Mint apps, up front.** Mint apps have their own card at the top of the Settings sidebar: the icons of the ones on your Mac,
   and how many more you can add. On their page, **Get more** goes straight to those, and **Make your own** opens the guide.
 - **Pick your apps while setting up.** The welcome window has a new page with the Mint apps as pictures, each with an Add button.
@@ -11,6 +15,8 @@
   **Update apps automatically** in Settings ▸ Mint apps, or only for one app on its own page.
 - **Less memory in the background.** The part of Mint that is always on takes about 40 MB when it starts and stays under
   50 MB after you dictate or open the clipboard, instead of 60 to 70 MB.
+- **For who makes Mint apps:** `app.json` can have a `button` on the app's page, ask for the calendar, and an app can bring
+  checks of its own.
 
 ## 1.7.0 (2026-12-24)
 
