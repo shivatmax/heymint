@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.7.0 (2026-12-24)
+
 - **Get more Mint apps.** Settings ▸ Mint apps has a new part, **Get more**: small apps that are not on your Mac until you click
   Install. Each has its own page, an on/off switch and Remove, and uses no memory while it is off. They are free, reviewed
   before they show there, and Mint installs only what is signed by its own maker.
