@@ -102,7 +102,8 @@ def test_an_app_for_a_newer_mint_or_macos_waits(monkeypatch):
     assert mint_apps.why_not(mint_apps.parse(said(api=2))) == "Update Mint first"
     assert mint_apps.why_not(mint_apps.parse(said(macos="99.0"))) == "Needs macOS 99.0"
     mint_apps._change("tally", trying=True)                       # its maker tries it before the Mint it needs is out
-    assert mint_apps.why_not(mint_apps.parse(said(mint="99.0"))) == ""
+    assert mint_apps.why_not(place(said(mint="99.0"))) == ""
+    assert mint_apps.why_not(mint_apps.parse(said(mint="99.0"))) == "Update Mint first"      # (the one in the list isn't its maker's)
 
 
 # --- its options --------------------------------------------------------------------------------------------------------------
@@ -223,6 +224,278 @@ def test_install_update_and_remove(monkeypatch, tmp_path):
     assert (mint_apps.data_folder("tally") / "counts").read_text() == "7"
     mint_apps.remove("tally")
     assert mint_apps.installed() == {} and prefs.get("mint_apps") == {} and not (mint_apps.folder() / "tally").exists()
+
+
+@pytest.fixture
+def keep(monkeypatch, tmp_path):
+    """Mint Tally 1.0.0 is here and on, 1.1.0 is in the list, somebody is or isn't at the Mac."""
+    monkeypatch.setattr(mint_apps, "_again_at", {})
+    monkeypatch.setattr(mint_apps, "_swept", [True])
+    offer(monkeypatch, tmp_path)
+    mint_apps.install("tally")
+    offer(monkeypatch, tmp_path, said(version="1.1.0"))
+    return lambda away=True: mint_apps.keep_up(lambda: away)
+
+
+def _version() -> str:
+    return mint_apps.get("tally").version
+
+
+def test_a_new_version_goes_in_by_itself_when_nobody_is_there(monkeypatch, keep):
+    mint_apps.set_value(mint_apps.get("tally"), "unit", "lines")
+    assert keep(away=False) == [] and _version() == "1.0.0"
+    assert keep() == ["tally"] and _version() == "1.1.0" and keep() == []
+    assert mint_apps.is_on("tally") and mint_apps.value(mint_apps.get("tally"), "unit") == "lines"
+    assert prefs.get("mint_apps")["tally"]["version"] == "1.1.0"                  # (this is what makes Mint Lite start the new one)
+
+
+def test_an_app_that_is_off_is_updated_and_stays_off(monkeypatch, keep):
+    mint_apps.turn("tally", False)
+    assert keep() == ["tally"] and _version() == "1.1.0" and not mint_apps.is_on("tally")
+
+
+def test_updates_can_be_switched_off_for_all_or_for_one(monkeypatch, keep):
+    prefs.set(mint_apps.AUTO, False)
+    assert keep() == [] and not mint_apps.auto("tally")
+    prefs.set(mint_apps.AUTO, True)
+    mint_apps.set_auto("tally", False)
+    assert keep() == [] and _version() == "1.0.0" and mint_apps.auto() and not mint_apps.auto("tally")
+    assert mint_apps.install("tally").version == "1.1.0" and not mint_apps.auto("tally")      # by hand it does, and the choice stays
+    mint_apps.set_auto("tally", True)
+    assert mint_apps.auto("tally")
+
+
+def test_a_version_that_wants_more_waits_for_a_click(monkeypatch, tmp_path, keep):
+    offer(monkeypatch, tmp_path, said(version="1.2.0", needs=["accessibility", "screen"]))
+    assert keep() == [] and _version() == "1.0.0"
+    assert mint_apps.install("tally").version == "1.2.0"
+
+
+def test_an_app_at_work_is_left_alone(monkeypatch, keep):
+    worker = subprocess.Popen(["/bin/sh", "-c", "cat; true"], stdin=subprocess.PIPE)      # a program that started one of its own
+    try:
+        deadline = time.monotonic() + 10
+        while subprocess.run(["pgrep", "-P", str(worker.pid)], capture_output=True).returncode and time.monotonic() < deadline:
+            time.sleep(0.05)
+        answer = {"ok": True, "apps": {"tally": {"pid": worker.pid}}}
+        monkeypatch.setattr(lite_client, "request", lambda *a, **k: answer)
+        assert keep() == [] and _version() == "1.0.0"
+        answer["apps"]["tally"]["pid"] = 0
+        monkeypatch.setattr(lite_client, "request", lambda *a, **k: {"ok": False})
+        monkeypatch.setattr(lite_client, "read_owner", lambda *a: {"pid": 1})     # Mint Lite is there and doesn't answer
+        assert keep() == [] and _version() == "1.0.0"
+        monkeypatch.setattr(lite_client, "read_owner", lambda *a: None)
+        assert keep() == ["tally"]
+    finally:
+        worker.stdin.close()
+        worker.wait(10)
+
+
+def test_the_list_is_asked_for_twice_a_day_and_only_with_an_app(monkeypatch, keep):
+    asked = []
+    monkeypatch.setattr(mint_apps, "look", lambda every: asked.append(every))
+    keep(away=False)
+    assert asked == []                                                            # fetched just now
+    old = time.time() - mint_apps.KEEP_UP_EVERY - 5
+    os.utime(mint_apps._index_file(), (old, old))
+    keep(away=False)
+    keep(away=False)
+    assert asked == [0.0]                                                         # offline: not again a minute later
+    mint_apps._again_at.clear()
+    prefs.set(mint_apps.AUTO, False)
+    keep()
+    prefs.set(mint_apps.AUTO, True)
+    mint_apps.remove("tally")
+    keep()
+    assert asked == [0.0]
+
+
+def test_a_download_that_fails_by_itself_is_tried_again_later_and_later(monkeypatch, tmp_path, keep):
+    tries = []
+
+    def update(ident, fresh, still):
+        tries.append(still())
+        raise mint_apps.Refused("the download didn't work")
+    monkeypatch.setattr(mint_apps, "_update", update)
+    now = [1000.0]
+    monkeypatch.setattr(mint_apps.time, "monotonic", lambda: now[0])
+    for hours, so_far in ((0, 1), (0.5, 1), (1.1, 2), (3, 2), (5.2, 3), (16, 3), (17.3, 4), (29, 4), (29.4, 5)):
+        now[0] = 1000.0 + hours * 3600
+        keep()
+        assert len(tries) == so_far, hours
+    offer(monkeypatch, tmp_path, said(version="1.2.0"))                           # another version: at once
+    keep()
+    assert len(tries) == 6 and all(tries)
+
+
+def test_an_app_that_was_removed_meanwhile_does_not_come_back(monkeypatch, keep):
+    fresh = mint_apps.catalogue()["tally"]
+    mint_apps.remove("tally")
+    with pytest.raises(mint_apps.NotNow):
+        mint_apps._update("tally", fresh, lambda: True)
+    assert mint_apps.installed() == {} and not mint_apps.is_on("tally")
+
+
+@pytest.mark.parametrize("change", ["back", "off", "job"])
+def test_what_changes_during_the_download_counts(monkeypatch, keep, change):
+    """The user is back, switched updates off, or the app got something to do: not now, and it isn't a failure."""
+    fetch, away = extras.fetch, [True]
+
+    def slow(item):
+        fetch(item)
+        assert "tally" not in mint_apps.working                                   # no page says "Updating…" for ever
+        if change == "back":
+            away[0] = False
+        elif change == "off":
+            mint_apps.set_auto("tally", False)
+        else:
+            monkeypatch.setattr(mint_apps, "_at_work", lambda ident: True)
+    with monkeypatch.context() as patch:
+        patch.setattr(extras, "fetch", slow)
+        done = mint_apps.keep_up(lambda: away[0])
+    assert done == [] and _version() == "1.0.0"
+    assert mint_apps.errors == mint_apps._again_at == mint_apps.working == {}
+    assert sorted(p.name for p in mint_apps.folder().iterdir()) == ["index.json", "tally"]
+    assert mint_apps.install("tally").version == "1.1.0"                          # the Update button doesn't ask
+
+
+def test_an_update_by_itself_never_switches_an_app_on(monkeypatch, tmp_path, keep):
+    """Left half-removed (Mint ended meanwhile), or the list changed under it."""
+    prefs.set("mint_apps", {"other": {"on": True}})
+    assert keep() == [] and _version() == "1.0.0" and prefs.get("mint_apps") == {"other": {"on": True}}
+    mint_apps.turn("tally", False)
+    for odd in ({"mint": "99.0"}, {"needs": ["accessibility", "screen"]}, {"version": "0.9.0"}):
+        with monkeypatch.context() as patch:
+            offer(patch, tmp_path, said(**{"version": "1.3.0", **odd}))
+            with pytest.raises(mint_apps.NotNow):
+                mint_apps._update("tally", mint_apps.catalogue()["tally"], lambda: True)
+        assert not mint_apps.is_on("tally") and _version() == "1.0.0" and mint_apps.errors == {}
+
+
+def _meanwhile(monkeypatch, act) -> list:
+    """keep_up, with `act` done while the new version downloads (its own downloads work as usual). -> what was updated."""
+    fetch = extras.fetch
+
+    def slow(item):
+        monkeypatch.setattr(extras, "fetch", fetch)
+        act()
+        return fetch(item)
+    monkeypatch.setattr(extras, "fetch", slow)
+    return mint_apps.keep_up(lambda: True)
+
+
+def test_update_pressed_while_it_downloads_by_itself_leaves_it_off(monkeypatch, keep):
+    mint_apps.turn("tally", False)
+    assert _meanwhile(monkeypatch, lambda: mint_apps.install("tally")) == []      # (the click did it)
+    assert _version() == "1.1.0" and not mint_apps.is_on("tally") and mint_apps.errors == {}
+
+
+def test_update_pressed_at_the_moment_it_goes_in_leaves_it_off(monkeypatch, keep):
+    mint_apps.turn("tally", False)
+    put, clicks, versions = mint_apps.put, [], []
+
+    def putting(bundle, app):
+        clicks.append(threading.Thread(target=lambda: versions.append(mint_apps.install("tally").version)))
+        seen = threading.Event()
+        with monkeypatch.context() as patch:
+            get = mint_apps.get
+            patch.setattr(mint_apps, "get", lambda ident: (get(ident), seen.set())[0])
+            clicks[0].start()
+            assert seen.wait(5)                                                   # it saw the old one, and waits for its turn
+        return put(bundle, app)
+    monkeypatch.setattr(mint_apps, "put", putting)
+    assert keep() == ["tally"]
+    clicks[0].join(10)
+    assert versions == ["1.1.0"] and not mint_apps.is_on("tally")
+
+
+def test_remove_and_install_do_not_wait_for_a_download_nobody_asked_for(monkeypatch, keep):
+    def act():
+        mint_apps.remove("tally")
+        assert prefs.get("mint_apps") == {} and not (mint_apps.folder() / "tally").exists()        # at once, and for good
+    assert _meanwhile(monkeypatch, act) == []
+    assert mint_apps.installed() == {} and prefs.get("mint_apps") == {} and mint_apps.errors == {}
+    assert [p.name for p in mint_apps.folder().iterdir()] == ["index.json"]
+    mint_apps.install("tally")
+    assert _version() == "1.1.0" and mint_apps.is_on("tally")
+
+
+def test_a_download_that_fails_after_the_app_was_removed_says_nothing(monkeypatch, keep):
+    def slow(item):
+        mint_apps.remove("tally")
+        raise extras.Unavailable("offline")
+    monkeypatch.setattr(extras, "fetch", slow)
+    assert keep() == [] and mint_apps.errors == {} and mint_apps.installed() == {}
+
+
+def test_what_an_ended_mint_left_behind_goes(monkeypatch, keep):
+    monkeypatch.setattr(mint_apps, "_swept", [False])
+    for left in (".tally-next", ".tally-new"):
+        (mint_apps.folder() / left / "app").mkdir(parents=True)
+    keep(away=False)
+    assert not (mint_apps.folder() / ".tally-next").exists()
+    mint_apps.remove("tally")
+    assert [p.name for p in mint_apps.folder().iterdir()] == ["index.json"]
+
+
+def test_the_new_one_takes_its_place_in_one_step(monkeypatch, keep):
+    """Mint ending at any moment leaves an app that works. (A volume that can't: two steps, as before.)"""
+    renames = []
+    monkeypatch.setattr(mint_apps.os, "rename", lambda *a: renames.append(a))
+    assert keep() == ["tally"] and renames == [] and _version() == "1.1.0"
+    assert sorted(p.name for p in (mint_apps.folder() / "tally").iterdir()) == ["Tally.app"]
+
+
+def test_where_two_folders_cannot_trade_places_it_goes_in_two_steps(monkeypatch, keep):
+    monkeypatch.setattr(updater, "exchange", lambda one, other: 45)
+    assert keep() == ["tally"] and _version() == "1.1.0"
+    assert sorted(p.name for p in (mint_apps.folder() / "tally").iterdir()) == ["Tally.app"]
+
+
+def test_a_list_that_cannot_be_kept_is_not_asked_for_every_minute(monkeypatch, keep):
+    asked = []
+    old = time.time() - mint_apps.KEEP_UP_EVERY - 5
+    os.utime(mint_apps._index_file(), (old, old))
+    monkeypatch.setattr(mint_apps, "look", lambda every: asked.append(every) or (_ for _ in ()).throw(OSError("disk full")))
+    assert keep() == ["tally"] and keep() == [] and asked == [0.0]                # and what is known already goes in
+
+
+def test_somebody_is_at_the_mac_or_something_is_recorded(monkeypatch):
+    monkeypatch.setattr(updater, "_busy", lambda: False)
+    monkeypatch.setattr(updater, "_idle_seconds", lambda: updater.APP_IDLE - 1)
+    assert not updater.away()
+    monkeypatch.setattr(updater, "_idle_seconds", lambda: updater.APP_IDLE)
+    assert updater.away()
+    monkeypatch.setattr(updater, "_busy", lambda: True)
+    assert not updater.away()
+
+
+@pytest.mark.parametrize("own", [True, False])
+def test_the_loop_that_updates_mint_updates_the_apps(monkeypatch, own, tmp_path):
+    """Also in a Mint that can't replace itself, and when looking after Mint's own update goes wrong."""
+    class Over(BaseException):
+        pass
+    rounds, loops = [], []
+    monkeypatch.setattr(updater, "_started", False)
+    monkeypatch.setattr(updater, "_state", {**updater._state, "status": ""})
+    monkeypatch.setattr(updater, "STATE_FILE", tmp_path / "update.json")
+    monkeypatch.setattr(updater, "CACHE", tmp_path / "cache")
+    monkeypatch.setattr(updater, "packaged", lambda app: (own, ""))
+    monkeypatch.setattr(updater, "check", lambda **k: (_ for _ in ()).throw(RuntimeError("no")))
+    monkeypatch.setattr(updater, "_idle_seconds", lambda: updater.APP_IDLE)
+    monkeypatch.setattr(updater, "_busy", lambda: False)
+    monkeypatch.setattr(mint_apps, "keep_up", lambda away: rounds.append(away()) or 1 / 0)
+
+    def nap(seconds):
+        if len(rounds) == 2:
+            raise Over
+    monkeypatch.setattr(updater.time, "sleep", nap)
+    monkeypatch.setattr(updater.threading, "Thread", lambda target, **k: loops.append(target) or type("T", (), {"start": lambda self: None})())
+    updater.start()
+    with pytest.raises(Over):
+        loops[0]()
+    assert rounds == [True, True]
+    assert (updater._state["status"] == "error") is own
 
 
 def test_an_app_that_is_here_is_never_replaced_by_an_older_one(monkeypatch, tmp_path):
@@ -615,6 +888,27 @@ def test_tiles_to_get_more_and_a_page_before_and_after(monkeypatch, tmp_path, ag
                   "Remove it from this Mac", "By Alex."):
         assert words in after, words
     assert settings.page_title("app:tally") == "Mint Tally" and settings.page_tint("app:tally") == app.tint
+
+
+def test_settings_has_a_switch_for_the_updates_of_all_and_of_each(monkeypatch, tmp_path, agy):  # noqa: F811
+    monkeypatch.setattr(settings_apps, "_look", lambda owner: None)
+    monkeypatch.setattr(settings_apps, "app_facts", lambda key: {})
+    offer(monkeypatch, tmp_path)
+    mint_apps.install("tally")
+    win = _window()
+
+    def switch(key, title):
+        found = [v for v in _all(_built(win, key).doc, __import__("AppKit").NSView)
+                 if v.isAccessibilityElement() and str(v.accessibilityLabel()) == title and hasattr(v, "performClick_")]
+        return found[0] if found else None
+    one, every = ("app:tally", "Update automatically"), ("mint_apps", "Update apps automatically")
+    assert switch(*one).state() and switch(*every).state()                       # on unless it was switched off
+    switch(*one).performClick_(None)
+    assert not mint_apps.auto("tally") and mint_apps.auto() and not switch(*one).state()
+    switch(*every).performClick_(None)
+    assert not mint_apps.auto() and not switch(*every).state() and switch(*one) is None
+    switch(*every).performClick_(None)
+    assert mint_apps.auto() and not mint_apps.auto("tally")                      # what was chosen for one is kept
 
 
 def test_settings_finds_an_added_app_and_never_opens_one_that_is_gone(monkeypatch, tmp_path):

@@ -60,6 +60,7 @@ APP_NAME = "Hey Mint.app"
 INTERVAL = 12 * 3600            # between checks
 LAUNCH_GAP = 3600               # Mint reloads often (Mint Ear): at launch, only if not checked this hour
 IDLE = 10 * 60                  # the Mac left alone this long: a downloaded update installs itself
+APP_IDLE = 3 * 60               # and a new version of a Mint app that was added
 DATA = Path.home() / "Library" / "Application Support" / "Hey Mint"
 STATE_FILE = DATA / "update.json"
 CACHE = Path.home() / "Library" / "Caches" / IDENTIFIER / "updates"
@@ -585,6 +586,12 @@ def _trash(path: Path, name: str = "") -> Path:
     return moved
 
 
+def exchange(one: Path, other: Path) -> int:
+    """Two files or folders of one volume trade places in a single step. -> 0, or the errno."""
+    libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
+    return 0 if libc.renamex_np(os.fsencode(one), os.fsencode(other), RENAME_SWAP) == 0 else ctypes.get_errno() or -1
+
+
 def _swap(new: Path, target: Path) -> Path:
     """Put `new` where `target` is in one atomic rename; returns the old app, set aside (hidden)."""
     staging = target.with_name(f".{target.name}.update")
@@ -599,10 +606,9 @@ def _swap(new: Path, target: Path) -> Path:
         if done.returncode:
             shutil.rmtree(staging, ignore_errors=True)
             raise UpdateError(f"couldn't copy the new app next to the old one: {done.stderr.decode()[:200]}")
-    libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
-    if libc.renamex_np(os.fsencode(staging), os.fsencode(target), RENAME_SWAP) == 0:
+    error = exchange(staging, target)
+    if not error:
         return staging                              # now holds the old app
-    error = ctypes.get_errno()
     if error in (1, 13):                            # EPERM, EACCES: macOS said no
         shutil.rmtree(staging, ignore_errors=True)
         raise UpdateError("macOS didn't let Hey Mint replace itself (Privacy & Security ▸ App Management); "
@@ -1019,6 +1025,11 @@ def idle_enough() -> bool:
     return _idle_seconds() >= IDLE and not _busy()
 
 
+def away() -> bool:
+    """The moment for a new version of a Mint app: only that app starts anew, in a second."""
+    return _idle_seconds() >= APP_IDLE and not _busy()
+
+
 def _welcome_back() -> None:
     """After an update: "Updated to vX" on the island, once."""
     done = _load().get("updated")
@@ -1138,13 +1149,12 @@ def start(can_install=None) -> None:
         except Exception as error:
             log.info("update request: %s", error)
         time.sleep(52)
-        if not packaged(running_app())[0]:
-            return
+        own = packaged(running_app())[0]             # (a Mint that is run from its source has only its apps to update)
         last = float(_load().get("checked") or 0)
         first = True
         while True:
             try:
-                if auto():
+                if own and auto():
                     due = time.time() - last >= (LAUNCH_GAP if first else INTERVAL)
                     if due:
                         check(now=True)
@@ -1158,6 +1168,11 @@ def start(can_install=None) -> None:
                 _set("error", f"Update: {error}")
                 with _lock:
                     _staged = None                         # checked again (or fetched again) next time
+            try:
+                from mint.tools import mint_apps
+                mint_apps.keep_up(away)
+            except Exception:
+                log.warning("updating the Mint apps", exc_info=True)
             time.sleep(60)
 
     threading.Thread(target=loop, name="mint-updates", daemon=True).start()

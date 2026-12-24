@@ -288,6 +288,16 @@ def _no_real_teams_note(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_keyboard(monkeypatch):
+    """Which modifier keys are down: none, whatever is held on this Mac (25 Dec: fn, for a dictation, while the tests ran:
+    two hold-to-talk tests failed). A test sets hotkeys.real_flags itself; one about that function gets it from here."""
+    from mint.core import hotkeys
+    real = hotkeys.real_flags
+    monkeypatch.setattr(hotkeys, "real_flags", lambda: 0)
+    yield real
+
+
+@pytest.fixture(autouse=True)
 def _no_real_accessibility(monkeypatch):
     """Whether Mint may read other apps' windows: never asked of this Mac in a test (it would import
     ApplicationServices and call AXIsProcessTrusted). A test that needs "allowed" sets it itself."""

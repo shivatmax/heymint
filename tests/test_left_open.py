@@ -250,8 +250,8 @@ def test_mints_own_paste_does_not_drop_the_next_dictation(monkeypatch):
     assert calls == ["hold", "drop"]
 
 
-def test_the_key_check_asks_each_key_and_not_the_last_events_flags(monkeypatch):
+def test_the_key_check_asks_each_key_and_not_the_last_events_flags(monkeypatch, _no_real_keyboard):
     Quartz = pytest.importorskip("Quartz")
     monkeypatch.setattr(Quartz, "CGEventSourceFlagsState", lambda state: 0)
     monkeypatch.setattr(Quartz, "CGEventSourceKeyState", lambda state, code: code in (63, 62))
-    assert hotkeys.real_flags() == FN | CONTROL
+    assert _no_real_keyboard() == FN | CONTROL

@@ -83,7 +83,8 @@ Mint.run { Hello() }
 make try-app APP=hello
 ```
 
-Change the code, run it again. Settings ▸ Mint apps has its page, with Remove at the bottom.
+Change the code, run it again. Settings ▸ Mint apps has its page, with Remove at the bottom. When a newer version than the one you
+try is published, it takes its place: raise `version` while you work on it, or switch off "Update automatically" on its page.
 
 **5. Open a pull request.** `python scripts/mint_apps.py check` tells you first if something is missing.
 
@@ -95,7 +96,7 @@ Change the code, run it again. Settings ▸ Mint apps has its page, with Remove 
 | `name`, `about` | Its name (24 characters at most) and one line for the tile (48) |
 | `text`, `features`, `privacy` | For its page: a few sentences, a list of what it does (each fits one line: about 60 characters), and what happens to what it sees |
 | `words` | Words people may look for it by, in Settings' search and by voice |
-| `version` | `1.0.0`. **A change reaches people only when this goes up** |
+| `version` | `1.0.0`. **A change reaches people only when this goes up.** Then it goes in by itself while they are away |
 | `api` | `1` |
 | `mint`, `macos` | The oldest Mint and macOS it works with |
 | `symbol`, `tint` | An [SF Symbol](https://developer.apple.com/sf-symbols/) and a colour |
@@ -115,7 +116,10 @@ that, `run` for a command.
   (never what the user has on the screen).
 - `Look`, `GlassPanel`, `label`: Mint's look for a floating panel that doesn't take the place of the app in front.
 
-An app runs as part of Mint: it has the permissions Mint was given, and none of its own. It ends when Mint ends.
+An app runs as part of Mint: it has the permissions Mint was given, and none of its own. It ends when Mint ends, and when a new
+version of it goes in: that waits until nobody has touched the Mac for three minutes and until every program your app started has
+ended. So do long work in a program of its own, and keep what must last in `mint.data`. A version that `needs` more than the last
+one waits for the person to press Update.
 
 ## What we look at before merging
 

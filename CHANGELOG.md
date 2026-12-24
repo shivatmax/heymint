@@ -6,6 +6,9 @@
   and how many more you can add. On their page, **Get more** goes straight to those, and **Make your own** opens the guide.
 - **Pick your apps while setting up.** The welcome window has a new page with the Mint apps as pictures, each with an Add button.
   Skip it if you like: they are in Settings any time.
+- **Mint apps update themselves.** Like Mint itself: it looks twice a day, and a new version goes in while you're away from the
+  Mac, and waits while the app has a job running. An update that wants a new permission waits for you to press Update. Don't want it? Turn off
+  **Update apps automatically** in Settings ▸ Mint apps, or only for one app on its own page.
 - **Less memory in the background.** The part of Mint that is always on takes about 40 MB when it starts and stays under
   50 MB after you dictate or open the clipboard, instead of 60 to 70 MB.
 
