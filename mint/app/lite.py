@@ -9,7 +9,7 @@ the speech model on this Mac, pasting and the dictation history - all of it dict
 Mint's echo-cancelled stream the capture uses the plain microphone path (it mixes the channels and levels speech).
 
 The clipboard (L1b): the watcher and the history (clip_tools), the window and its shortcut (clipboard_window, Control-Option-V by
-default); File actions: the wheel (Control-Option-F, file_ops.hotkey) and the full card (Control-Option-Shift-F, file_ops.hotkey_all); the full Mint reads the same history file and asks Lite over the socket to open the window.
+default); window layouts: their shortcuts and the drag to a screen edge (lite_windows); File actions: the wheel (Control-Option-F, file_ops.hotkey) and the full card (Control-Option-Shift-F, file_ops.hotkey_all); the full Mint reads the same history file and asks Lite over the socket to open the window.
 
 Only what these need is imported (AppKit/Quartz, hotkeys, prefs, dictation, dictation_live, local_speech's client, clip_tools,
 clipboard_window, safe_paths).
@@ -42,7 +42,7 @@ log = logging.getLogger("mint.app.lite")
 EXIT_ALREADY_RUNNING = 78          # another Lite holds the key: the Ear tries again later (with its backoff)
 MAX_LINE = 64 * 1024
 PING_WAIT = 5.0                    # the ping is answered by the main thread: a wedged main loop fails it
-JOBS = ("dictation", "clipboard", "clipboard_key", "files", "meetings", "menubar")   # what Lite owns (lite.pid): the full Mint does these only when Lite is gone
+JOBS = ("dictation", "clipboard", "clipboard_key", "files", "meetings", "menubar", "windows")   # what Lite owns (lite.pid): the full Mint does these only when Lite is gone
 KEY_RETRY = (3.0, 10.0, 30.0)  # the full Mint's fallback may still hold the shortcut for a moment after Lite is back
 
 
@@ -278,6 +278,7 @@ class Lite:
         self.heartbeat_mode = ""
         self.closed = False
         self.meetings = None
+        self.windows = None                        # lite_windows.Service: window layouts, their shortcuts, the drag to an edge
         self.handlers = {"ping": self._ping, "status": self._status, "open_clipboard": self._open_clipboard,
                          "close_clipboard": self._close_clipboard, "face": self._face}
         self.pid_file = lite_client.pid_path()
@@ -308,7 +309,8 @@ class Lite:
         that key (or is still trying to: the full Mint's fallback lets go of it when it sees the claim)."""
         return [j for j in JOBS if not (j == "clipboard_key" and not self.clip_claim)
                 and not (j == "files" and not self.files_claim)
-                and not (j == "menubar" and self.menubar is None)]
+                and not (j == "menubar" and self.menubar is None)
+                and not (j == "windows" and self.windows is None)]
 
     def publish_owns(self) -> None:
         """Write lite.pid again (a new file: Mint looks at once) when what Lite owns changed."""
@@ -554,8 +556,12 @@ class Lite:
             dictation_live,
             local_speech,  # noqa: F401 - imported now: first use is not slower
         )
+        from mint.app import lite_windows
         if self.hotkeys_on:
             self.hot = hotkeys.HotKeys()
+        self.windows = lite_windows.Service(self.hot, say)
+        self.handlers.update(self.windows.handlers())
+        if self.hotkeys_on:
             self.register()
         prefs.on_change(self._prefs_changed)
         self.sync_menubar()
@@ -585,6 +591,7 @@ class Lite:
         self.start_heartbeat()
         threading.Thread(target=dictation.expire_audio, daemon=True, name="lite-expire").start()
         self.offer_fn_fix()
+        self._on_main(self.windows.start)          # (the window shortcuts, unless Rectangle has them)
         self._trimmed = time.monotonic() - self.TRIM_EVERY + 45   # the first hand-back after the start-up burst
 
     def register(self) -> None:
@@ -619,6 +626,8 @@ class Lite:
                     self.files_pending.append((keys[name], callback))
             self.files_pending = [(k, c) for k, c in self.files_pending if not self._register_files_key(k, c)]
             self.files_key_ok = not self.files_pending
+        if self.windows is not None:
+            self.windows.register()                # after Mint's own: those win
         self.clip_key = key or ""
         self.cancel_retry()
         if not (self.clip_key_ok and self.files_key_ok):
@@ -690,6 +699,8 @@ class Lite:
                 "result": safe(lambda: file_ops._post_open("result")),
                 "clipboard": safe(clipboard_window.show),
                 "files": safe(file_ops.hotkey),
+                "window": safe(lambda key: self.windows.press(key)),
+                "window_settings": safe(lambda: file_ops.open_settings("windows")),
                 "notes": safe(self.open_notes),
                 "record": safe(self.toggle_recording),
                 "chat": safe(lambda: file_ops._post_open("console")),
@@ -915,6 +926,9 @@ class Lite:
         if key in ("shortcuts", "file_actions_on"):
             from PyObjCTools import AppHelper
             AppHelper.callAfter(safe(self.register, on_error=self.publish_owns))
+        elif key.startswith("window_") and self.windows is not None:
+            from PyObjCTools import AppHelper
+            AppHelper.callAfter(safe(lambda: self.windows.prefs_changed(key)))
 
     # --- requests -----------------------------------------------------------------------------------------------------------
 
@@ -981,6 +995,8 @@ class Lite:
                 self.hold.stop()
             except Exception:
                 pass
+        if self.windows is not None:
+            self.windows.stop()
         if self.meetings is not None:
             self.meetings.stop()                   # a recording in progress ends properly; its notes follow
         try:

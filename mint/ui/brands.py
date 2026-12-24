@@ -262,7 +262,7 @@ APPS = {"openai": ("com.openai.chat", "com.openai.codex"), "anthropic": ("com.an
         "gemini": ("com.google.GeminiMacOS",), "telegram": ("ru.keepcoder.Telegram", "org.telegram.desktop"),
         "ollama": ("com.electron.ollama",), "shortcuts": ("com.apple.shortcuts",),
         "calendar_app": ("com.apple.iCal",), "mail": ("com.apple.mail",),
-        # call apps (Settings ▸ Meetings): their own icon when installed, else the symbol tile
+        # call apps (Settings ▸ Mint apps ▸ Meetings): their own icon when installed, else the symbol tile
         "slack": ("com.tinyspeck.slackmacgap",), "teams": ("com.microsoft.teams2", "com.microsoft.teams"),
         "zoom": ("us.zoom.xos",), "whatsapp": ("net.whatsapp.WhatsApp", "desktop.WhatsApp"),
         "facetime": ("com.apple.FaceTime",), "discord": ("com.hnc.Discord",)}

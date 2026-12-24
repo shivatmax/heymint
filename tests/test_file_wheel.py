@@ -419,7 +419,7 @@ def test_the_settings_page_builds_and_is_found_by_its_aliases(tmp_path):
     except ImportError:
         from mint import settings_window as sw
     assert sw.page_for("files") == "files" and sw.page_for("wheel") == "files" and sw.page_for("file actions") == "files"
-    assert ("files", "File actions", "doc.badge.gearshape") in sw.PAGES
+    assert ("files", "Mint Files", "doc.badge.gearshape") in sw.PAGES
     win = sw.SettingsWindow({"audio_status": lambda: "ok"})
     win.target = sw._SettingsTarget.alloc().initWithOwner_(win)
     column = sw._SettingsFlipped.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, 600, 10))

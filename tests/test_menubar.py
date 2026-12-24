@@ -117,7 +117,7 @@ def test_lite_shows_the_item_when_the_full_mint_is_absent(scratch):
         item = bar.items[0]
         assert titles(item)[0] == "Mint is resting - say 'Hey Mint'"
         assert titles(item)[1:] == ["Talk to Mint", "Meeting notes…", "Record meeting", "Clipboard history…",
-                                    "File actions…", "Pause everything", "Settings…", "More", "Quit Hey Mint"]
+                                    "File actions…", "Windows", "Pause everything", "Settings…", "More", "Quit Hey Mint"]
         assert "menubar" in helper.owned()
         assert "menubar" in lite_client.read_owner()["owns"]          # the full Mint reads this and draws none
         assert item.button().image() is not None                        # the face, not a bare glyph

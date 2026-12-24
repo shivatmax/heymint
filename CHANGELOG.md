@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Windows, the way Rectangle does it.** Mint now lays out windows itself: halves, corners, thirds, quarters, sixths,
+  full height, larger, smaller, centred, the next display, and back to where it was. The open notch has a **Windows** tab
+  with the usual ones as pictures, the menu bar icon has a Windows menu with all of them, and you can still just say it.
+- **All windows of an app at once.** Put every Chrome window in a grid, side by side, one above the other, one big and the
+  rest beside it, or in a stack. Or do it with every app's windows.
+- **Shortcuts and dragging to an edge** (Settings ▸ Mint apps ▸ Windows): ⌃⌥← and the others, each one changeable, and a
+  preview when you drag a window to a screen edge or corner. Press the same shortcut again for two thirds, then a third,
+  or to go on to the next display.
+- **Coming from Rectangle?** Mint takes over your choices from it. While Rectangle runs, Mint leaves the shortcuts and the
+  dragging to it, so nothing moves twice. Quit Rectangle (there is a button in Settings ▸ Mint apps ▸ Windows)
+  and Mint's work at once.
+- **Mint apps: a tidier Settings.** The small apps inside Mint now share one page: Mint Windows, Mint Switches, Mint Files,
+  Mint Dictation, Mint Clipboard and Mint Meetings. Each is a tile that shows what it does and opens its own options, and the
+  sidebar is shorter. The clipboard has a page of its own now: open it, change its shortcut, choose where screenshots go,
+  clear the history (it asks first). Search and "open the dictation settings" still take you straight there, "open
+  settings" opens Settings, and "open my Mac's settings" means macOS's own.
+
 ## 1.5.4 (2026-12-24)
 
 - **A word in passing is not a yes.** "Sort my files in alphabetical order" counted as asking for a "Place order" button,

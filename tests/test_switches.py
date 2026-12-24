@@ -453,8 +453,9 @@ def pane(monkeypatch):
     monkeypatch.setattr(switches, "states", lambda keys: {})
     monkeypatch.setattr(notch_switches.AppHelper, "callAfter", lambda fn, *a: fn(*a))
     monkeypatch.setattr(notch_switches.AppHelper, "callLater", lambda *a: None)
-    monkeypatch.setattr(notch_switches.threading, "Thread",
-                        lambda target, **k: types.SimpleNamespace(start=target))
+    # (only for the tab: with every Thread run on the spot, the settings' own worker would never return)
+    monkeypatch.setattr(notch_switches, "threading", types.SimpleNamespace(
+        Thread=lambda target, **k: types.SimpleNamespace(start=target)))
     monkeypatch.setattr(notch_switches, "on_settings", None)
     monkeypatch.setattr(notch_switches, "on_fold", None)
     monkeypatch.setattr(notch_switches, "_pane", None)
@@ -541,9 +542,9 @@ def test_the_header_tabs_stop_short_of_the_little_mint(notch_w):
     from mint.ui import notch
     left = notch.WIN_W / 2 - notch.HOME_W / 2 + 16
     face_left = notch.WIN_W / 2 - notch_w / 2 - notch.WING / 2 + 3 - notch.FACE / 2
-    for count in range(1, 7):
+    for count in range(1, 8):
         step = notch.tab_step(count, face_left - 4 - left)
-        assert left + step * (count - 1) + min(32.0, step - 2) <= face_left - 4 + 0.01 and step >= 27
+        assert left + step * (count - 1) + min(32.0, step - 2) <= face_left - 4 + 0.01 and step >= 24
     assert notch.tab_step(3, face_left - 4 - left) == 36                        # a few keep their usual places
 
 

@@ -51,8 +51,9 @@ SWITCHES: list[Setting] = [
                     "notch_words:Words in the notch|notch_controls:Controls on hover|"
                     "notch_idle_face:Little Mint when idle|notch_playful:Playful motion|notch_music:Music in the notch|"
                     "notch_shelf:File shelf|notch_calendar:Calendar|notch_battery:Battery|"
-                    "notch_search:Search in the notch|notch_switches:Mac switches|notch_composer:Type in the notch|"
+                    "notch_search:Search in the notch|notch_switches:Mac switches|notch_windows:Windows|notch_composer:Type in the notch|"
                     "sounds_notch:Notch opening and closing|sounds_tasks:Tasks|sounds_play:Play"),
+    *_page("windows", "window_keys_on:Keyboard shortcuts"),
     *_page("models", "notch_agents_bar:Agents bar under the notch|agent_checks:Check their work|"
                      "agent_open_on_done:Pop up when one finishes"),
     *_page("models", "agent_approvals:Pop up when one asks you something", SAFER),
@@ -81,7 +82,7 @@ CHOICES = (
     ("theme", "Theme", "looks", "THEMES", "theme"),
     ("position", "Orb position", "looks", "POSITIONS", "position"),
     ("motion", "How much it moves", "looks", "MOTION", ""),
-    ("screenshot_to", "Screenshots go to", "storage", "SCREENSHOTS", "screenshot_to"),
+    ("screenshot_to", "Screenshots go to", "clipboard", "SCREENSHOTS", "screenshot_to"),
 )
 _IDS = {"mic": "microphone", "instant_commands": "instant_commands", "storage_folder": "storage_folder"}
 _ALL = (SWITCHES + [Setting(key, title, page, FIXED, old) for key, title, page, _, old in CHOICES]

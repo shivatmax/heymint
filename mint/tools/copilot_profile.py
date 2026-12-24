@@ -3,7 +3,7 @@
 """The Copilot profile: who "you" are on a call, so Copilot knows who is being asked and what to expect.
 
 Asked once, in a small setup window (`mint.ui.copilot_setup`), the first time Copilot is turned on (the call pill, the
-voice tool or the Settings switch), and editable any time from Settings > Meetings > Copilot profile. Saved in the
+voice tool or the Settings switch), and editable any time from Settings > Mint apps > Meetings > Copilot profile. Saved in the
 `copilot_profile` pref. Everything here is pure (no window, no clock, no network) so it is tested directly:
 
 * `normalize` / `load` / `save`  - the stored shape

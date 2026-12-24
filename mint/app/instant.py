@@ -194,6 +194,19 @@ def match(said: str) -> tuple[str, dict, str] | None:
         if full(rf"(?:snap|move|put) (?:this|the|it)?(?: window)? ?(?:to |on )?(?:the )?{words}"
                 rf"|(?:this|the) window (?:to |on )?(?:the )?{words}"):
             return "mac", {"control": "window", "value": layout}, note
+    if m := full(r"(?:snap|move|put) (?:this|the|it)?(?: window)? ?(?:to |on |in |into )?(?:the )?"
+                 r"(top|bottom|(?:top|bottom)[ -](?:left|right))(?: (half|corner|quarter))?"):
+        spot, corner = re.sub(r"[ -]", "_", m.group(1)), re.search(r"[ -]", m.group(1))
+        if bool(corner) != (m.group(2) == "half"):       # ("the top half", "the top left corner"; not "top corner")
+            layout = spot if corner else f"{spot}_half"
+            return "mac", {"control": "window", "value": layout}, layout.replace("_", " ").capitalize()
+    if full(r"cent(?:re|er) (?:this|the) window"):          # ("centre this" may be about a text)
+        return "mac", {"control": "window", "value": "center"}, "Centred"
+    if full(r"(?:put|arrange|tile|lay out) (?:all )?(?:of )?(?:my |the |these )?windows (?:side by side|in columns)"):
+        return "mac", {"control": "window", "value": "all_columns"}, "Side by side"
+    if full(r"(?:arrange|tile|lay out) (?:all )?(?:of )?(?:my |the |these )?windows|"
+            r"(?:put|arrange|tile|lay out) (?:all )?(?:of )?(?:my |the |these )?windows in a grid"):
+        return "mac", {"control": "window", "value": "all_grid"}, "Arranging the windows"
     if full(r"maximi[sz]e(?: (?:this|the|it))?(?: window)?"):
         return "mac", {"control": "window", "value": "maximize"}, "Maximised"
     if full(r"(?:make (?:this|it) |go )?full ?screen(?: (?:this|it|the window))?|enter full ?screen"):

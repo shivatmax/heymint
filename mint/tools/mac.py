@@ -6,7 +6,8 @@
     keep_awake      "keep the Mac awake for 2 hours", "stay awake", "you can sleep now"
     focus           "turn on Do Not Disturb", "focus off"
     window          "put this window on the left half", "Chrome left, Slack right", "maximise",
-                    "full screen", "centre it", "move it to the other display"
+                    "full screen", "centre it", "move it to the other display",
+                    "put all my Chrome windows side by side", "tidy up all the windows"
     music           "play the last music", "resume my music"
     night_shift     "night shift on"
     wifi            "turn Wi-Fi off"
@@ -15,8 +16,7 @@
     and the quick switches of mint.tools.switches: "show hidden files", "hide the Dock", "hide the desktop icons"...
 
 Brightness uses DisplayServices (the built-in display); keep-awake is `caffeinate`;
-windows go through Rectangle when it is installed (its URL actions) and otherwise are
-placed by Mint itself through Accessibility. Do Not Disturb runs two shortcuts, "Mint
+windows are placed by mint.tools.windows (through Accessibility). Do Not Disturb runs two shortcuts, "Mint
 Focus On" and "Mint Focus Off" (one 'Set Focus' action each): macOS has no command for
 Focus, so the first time Mint builds and signs them and the user adds each with one click.
 """
@@ -32,19 +32,6 @@ import time
 log = logging.getLogger("mint.tools.mac")
 
 _caffeinate: dict = {"proc": None, "until": 0.0}
-LAYOUTS = {
-    # name -> Rectangle action, and (x, y, w, h) as fractions of the screen's visible area
-    "left_half": ("left-half", (0, 0, .5, 1)), "right_half": ("right-half", (.5, 0, .5, 1)),
-    "top_half": ("top-half", (0, 0, 1, .5)), "bottom_half": ("bottom-half", (0, .5, 1, .5)),
-    "top_left": ("top-left", (0, 0, .5, .5)), "top_right": ("top-right", (.5, 0, .5, .5)),
-    "bottom_left": ("bottom-left", (0, .5, .5, .5)), "bottom_right": ("bottom-right", (.5, .5, .5, .5)),
-    "left_third": ("first-third", (0, 0, 1 / 3, 1)), "center_third": ("center-third", (1 / 3, 0, 1 / 3, 1)),
-    "right_third": ("last-third", (2 / 3, 0, 1 / 3, 1)), "left_two_thirds": ("first-two-thirds", (0, 0, 2 / 3, 1)),
-    "right_two_thirds": ("last-two-thirds", (1 / 3, 0, 2 / 3, 1)),
-    "maximize": ("maximize", (0, 0, 1, 1)), "almost_maximize": ("almost-maximize", (.05, .05, .9, .9)),
-    "center": ("center", None), "restore": ("restore", None), "next_display": ("next-display", None),
-    "previous_display": ("previous-display", None), "larger": ("larger", None), "smaller": ("smaller", None),
-}
 SETTINGS = {
     "displays": "com.apple.Displays-Settings.extension", "sound": "com.apple.Sound-Settings.extension",
     "wifi": "com.apple.wifi-settings-extension", "bluetooth": "com.apple.BluetoothSettings",
@@ -248,10 +235,6 @@ def focus(state: str = "on") -> str:
 
 # --- Windows -------------------------------------------------------------------------------
 
-def _rectangle() -> bool:
-    return os.path.isdir("/Applications/Rectangle.app")
-
-
 def _activate(app: str) -> str:
     """Bring `app` to the front. -> its real name, or '' if not running."""
     import AppKit
@@ -266,27 +249,6 @@ def _activate(app: str) -> str:
             time.sleep(0.35)
             return title
     return ""
-
-
-def _place_ax(fractions) -> bool:
-    """Place the front window without Rectangle: Accessibility position and size."""
-    import AppKit
-    import ApplicationServices as AX
-    import Quartz
-    front = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
-    element = AX.AXUIElementCreateApplication(front.processIdentifier())
-    err, window = AX.AXUIElementCopyAttributeValue(element, "AXFocusedWindow", None)
-    if err != 0 or window is None:
-        return False
-    screen = AppKit.NSScreen.mainScreen()
-    full, visible = screen.frame(), screen.visibleFrame()
-    top = full.size.height - (visible.origin.y + visible.size.height)      # flip to top-left origin
-    fx, fy, fw, fh = fractions
-    x, y = visible.origin.x + fx * visible.size.width, top + fy * visible.size.height
-    w, h = fw * visible.size.width, fh * visible.size.height
-    AX.AXUIElementSetAttributeValue(window, "AXPosition", AX.AXValueCreate(AX.kAXValueCGPointType, Quartz.CGPoint(x, y)))
-    AX.AXUIElementSetAttributeValue(window, "AXSize", AX.AXValueCreate(AX.kAXValueCGSizeType, Quartz.CGSize(w, h)))
-    return True
 
 
 def _fullscreen() -> str:
@@ -306,10 +268,12 @@ def _fullscreen() -> str:
 
 
 def window(layout: str, app: str = "", app2: str = "") -> str:
+    """A layout of mint.tools.windows for the front window (or `app`'s, or all of them), full screen, or two apps side by side."""
+    from mint.tools import windows
     layout = str(layout or "").strip().lower().replace(" ", "_").replace("-", "_")
-    layout = {"left": "left_half", "right": "right_half", "top": "top_half", "bottom": "bottom_half",
-              "max": "maximize", "maximise": "maximize", "full": "maximize", "centre": "center",
-              "side_by_side": "split", "split_screen": "split", "other_display": "next_display"}.get(layout, layout)
+    layout = {"side_by_side": "split", "split_screen": "split"}.get(layout, layout)
+    if layout == "split" and app and not app2:
+        layout = "app_columns"                       # "my Chrome windows side by side"
     if app2 or layout == "split":
         if not (app and app2):
             return "FAILED: side by side needs two apps (app and app2)."
@@ -317,35 +281,25 @@ def window(layout: str, app: str = "", app2: str = "") -> str:
         with undo.together("window", f"{app} left and {app2} right"):
             first = window("left_half", app)
             second = window("right_half", app2)
+        if first.startswith("FAILED") != second.startswith("FAILED"):       # what went wrong comes first
+            return " ".join(sorted((first, second), key=lambda said: not said.startswith("FAILED")))
         return f"{first} {second}"
     if layout in ("fullscreen", "full_screen", "native_fullscreen"):
         if app and not _activate(app):
             return f"FAILED: {app} is not running."
         return _fullscreen()
-    if layout not in LAYOUTS:
-        return f"FAILED: unknown layout '{layout}'. Layouts: {', '.join(LAYOUTS)}, fullscreen, split."
+    key = windows.named(layout)
+    if not key:
+        return f"FAILED: unknown layout '{layout}'. Layouts: {', '.join(windows.BY_KEY)}, fullscreen, split."
     name = ""
-    if app:
+    if app and not key.startswith("all_"):
         name = _activate(app)
         if not name:
             return f"FAILED: {app} is not running (open_app it first)."
-    action, fractions = LAYOUTS[layout]
-    before = window_place()
-    if _rectangle():
-        subprocess.run(["open", "-g", f"rectangle://execute-action?name={action}"], check=False)
-        time.sleep(0.3)
-        how = "Rectangle"
-    elif fractions is not None and _place_ax(fractions):
-        how = "Accessibility"
-    else:
-        return f"FAILED: '{layout}' needs Rectangle (not installed)."
-    import AppKit
-    front = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
-    __import__("mint.ui.window_glow", fromlist=["glow"]).glow(seconds=2.5)   # the window just placed glows
-    if before:
-        from mint.tools import undo
-        undo.record("window", f"{before['app']} window → {layout.replace('_', ' ')}", before)
-    return f"{name or (front.localizedName() if front else 'The window')} → {layout.replace('_', ' ')} ({how})."
+    said = windows.do(key, name, cycle=False)            # (said by name: that place, however often)
+    if not said.startswith("FAILED") and not windows.many(key):
+        __import__("mint.ui.window_glow", fromlist=["glow"]).glow(seconds=2.5)   # the window just placed glows
+    return said
 
 
 def _ax_window(app_name: str = "", title: str = ""):
@@ -393,6 +347,17 @@ def put_window(spec: dict):
     """Move a window back to a saved place (undo); -> (what happened, the place it left, for redo)."""
     import ApplicationServices as AX
     import Quartz
+
+    from mint.tools import windows
+    if spec.get("wid"):                          # which window, not only what it was called (two can share a name)
+        found = windows._mac.by_id(int(spec.get("pid") or 0), int(spec["wid"]))
+        if found is None:
+            return f"FAILED: that {spec.get('app') or ''} window isn't open here any more.".replace("  ", " ")
+        now = windows._step(found, found.frame)
+        target = (spec["x"], spec["y"], spec["w"], spec["h"])
+        if windows.near(windows._mac.put(found, target), found.frame, 1) and not windows.near(target, found.frame):
+            return f"FAILED: {spec.get('app') or 'the app'} didn't let Mint move its window."
+        return f"{spec.get('app')} window back where it was.", now
     app, window = _ax_window(spec.get("app", ""), spec.get("title", ""))
     if window is None:
         return f"FAILED: {spec.get('app') or 'that'} window isn't open any more."
@@ -531,9 +496,10 @@ def declarations():
         description=("The Mac's own switches: brightness (up/down/0-100), keep_awake (on with minutes, off, status), "
                      "focus (Do Not Disturb on/off), window (layout of the front window or of `app`: left_half, "
                      "right_half, top_half, bottom_half, top_left/top_right/bottom_left/bottom_right, left_third, "
-                     "center_third, right_third, left_two_thirds, right_two_thirds, maximize, almost_maximize, "
-                     "center, restore, fullscreen, next_display, larger, smaller; split = `app` left and `app2` "
-                     "right), music (resume/pause/next/previous in Spotify or Music), night_shift (on/off), wifi "
+                     "center_third, right_third, left_two_thirds, right_two_thirds, first_fourth...last_fourth, "
+                     "maximize, almost_maximize, center, restore, fullscreen, next_display, larger, smaller; split = "
+                     "`app` left and `app2` right; ALL windows of `app`: app_grid, app_columns (side by side), app_rows, "
+                     "app_main (a big one and the rest), app_stack; every app's: all_grid, all_columns, all_stack), music (resume/pause/next/previous in Spotify or Music), night_shift (on/off), wifi "
                      "(on/off/status), show (desktop, mission_control, launchpad, hide_others, minimize), settings "
                      "(open a macOS System Settings page, never for Mint's own settings (set_preference): displays, sound, wifi, bluetooth, battery, notifications, focus, "
                      "privacy, keyboard, trackpad, general, appearance, wallpaper, network, storage...); on/off/status: "

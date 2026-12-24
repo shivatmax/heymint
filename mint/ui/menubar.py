@@ -174,7 +174,7 @@ LABELS = {                                   # what the full Mint is doing (the 
 STOP = "Stop what I'm doing"
 ANSWER = "Answer the question…"
 RUNNING = ("working", "speaking", "thinking")   # states with something to stop, whatever the work file says
-HOOKS = ("stop", "answer", "result", "talk", "notes", "record", "clipboard", "files", "pause", "settings", "chat", "sleep", "restart", "log", "report",
+HOOKS = ("stop", "answer", "result", "talk", "notes", "record", "clipboard", "files", "window", "window_settings", "pause", "settings", "chat", "sleep", "restart", "log", "report",
          "more_settings", "mic_on", "quit")
 
 
@@ -225,6 +225,19 @@ class _MenuBarTarget(AppKit.NSObject):
         self.owner.fill(menu)
 
 
+class _WindowsMenuTarget(AppKit.NSObject):
+    """The delegate of the Windows submenu: its rows and pictures are made when it opens, not with the menu."""
+
+    def menuNeedsUpdate_(self, menu):
+        self.fill(menu)
+
+
+KEY_CHARS = {"left": "\uf702", "right": "\uf703", "up": "\uf700", "down": "\uf701", "return": "\r", "enter": "\r", "delete": "\x08", "backspace": "\x08",
+             "space": " ", "tab": "\t", "equal": "=", "minus": "-", "comma": ",", "period": ".", "slash": "/", "grave": "`"}
+KEY_MASKS = {"ctrl": 1 << 18, "control": 1 << 18, "option": 1 << 19, "opt": 1 << 19, "alt": 1 << 19, "shift": 1 << 17,
+             "cmd": 1 << 20, "command": 1 << 20}
+
+
 def recent_menu(menu, row, rows: list, loaded: bool) -> None:
     """The last few things done, newest first; the newest can be shown again as a card."""
     sub = AppKit.NSMenu.alloc().initWithTitle_("Recent")
@@ -237,6 +250,43 @@ def recent_menu(menu, row, rows: list, loaded: bool) -> None:
     parent = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Recent", None, "")
     parent.setSubmenu_(sub)
     menu.addItem_(parent)
+
+
+def windows_menu(menu, row) -> None:
+    """Every window layout with its picture and shortcut; the ones for several windows, and the rarer ones, one step deeper."""
+    from mint.core import prefs as settings
+    from mint.tools import windows
+    from mint.ui import window_art
+    menu.removeAllItems()
+    keyed = bool(settings.get("window_keys_on"))
+
+    def add(into, layout) -> None:
+        item = row(into, layout.title, f"window:{layout.key}")
+        item.setImage_(window_art.image(layout.key, 18))
+        *mods, key = [p for p in windows.shortcut(layout.key).split("+") if p] or [""]
+        char = KEY_CHARS.get(key, key if len(key) == 1 else "")
+        if keyed and char:
+            item.setKeyEquivalent_(char)
+            item.setKeyEquivalentModifierMask_(sum(KEY_MASKS.get(m, 0) for m in mods))
+    deeper = {}
+    for group in windows.GROUPS:
+        into = menu
+        if group in ("Quarters", "Sixths") or group.endswith("windows") or group.startswith("All windows"):
+            into = AppKit.NSMenu.alloc().initWithTitle_(group)
+            into.setAutoenablesItems_(False)
+            deeper[group] = into
+        elif menu.numberOfItems():
+            menu.addItem_(AppKit.NSMenuItem.separatorItem())
+        for layout in windows.LAYOUTS:
+            if layout.group == group:
+                add(into, layout)
+    menu.addItem_(AppKit.NSMenuItem.separatorItem())
+    for group, sub in deeper.items():
+        parent = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(group, None, "")
+        parent.setSubmenu_(sub)
+        menu.addItem_(parent)
+    menu.addItem_(AppKit.NSMenuItem.separatorItem())
+    row(menu, "Shortcuts and dragging…", "window_settings")
 
 
 class MenuBarItem:
@@ -257,6 +307,8 @@ class MenuBarItem:
         self.item = None
         self.view = None
         self.target = _MenuBarTarget.alloc().initWithOwner_(self)
+        self.windows_target = _WindowsMenuTarget.alloc().init()
+        self.windows_target.fill = lambda menu: windows_menu(menu, self._row)
         self.loaded = False                # the full Mint is up
         self.state = "sleeping"
         self.keys: dict = {}
@@ -337,6 +389,12 @@ class MenuBarItem:
             self._row(menu, f"● Stop recording ({int(seconds) // 60}:{int(seconds) % 60:02d})", "record")
         self._row(menu, "Clipboard history…", "clipboard")
         self._row(menu, "File actions…", "files")
+        layouts = AppKit.NSMenu.alloc().initWithTitle_("Windows")
+        layouts.setAutoenablesItems_(False)
+        layouts.setDelegate_(self.windows_target)
+        parent = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Windows", None, "")
+        parent.setSubmenu_(layouts)
+        menu.addItem_(parent)
         if work.get("recent"):
             recent_menu(menu, self._row, work["recent"], self.loaded)
         menu.addItem_(sep())
@@ -368,8 +426,10 @@ class MenuBarItem:
             item.setTarget_(self.target)
             item.setRepresentedObject_(hook)
         menu.addItem_(item)
+        return item
 
     def perform(self, hook: str) -> None:
-        call = self.hooks.get(hook)
+        name, _, what = hook.partition(":")          # "window:left_half"
+        call = self.hooks.get(name)
         if call is not None:
-            call()
+            call(what) if what else call()

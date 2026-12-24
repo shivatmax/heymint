@@ -65,6 +65,8 @@ _MODIFIERS = {
 }
 _SYMBOLS = {"cmd": "⌘", "command": "⌘", "shift": "⇧", "option": "⌥", "opt": "⌥", "alt": "⌥",
             "ctrl": "⌃", "control": "⌃"}
+_KEY_SYMBOLS = {"left": "←", "right": "→", "up": "↑", "down": "↓", "return": "↩", "enter": "↩", "delete": "⌫",
+                "backspace": "⌫", "equal": "=", "minus": "-", "comma": ",", "period": ".", "slash": "/"}
 
 
 def parse(shortcut: str) -> tuple[int, int] | None:
@@ -94,7 +96,7 @@ def display(shortcut: str) -> str:
     *mods, key = parts
     order = {"⌃": 0, "⌥": 1, "⇧": 2, "⌘": 3}
     symbols = sorted({_SYMBOLS.get(m, m) for m in mods}, key=lambda s: order.get(s, 9))
-    return "".join(symbols) + (key.upper() if len(key) == 1 else key.capitalize())
+    return "".join(symbols) + _KEY_SYMBOLS.get(key, key.upper() if len(key) == 1 else key.capitalize())
 
 
 class HotKeys:
@@ -102,6 +104,7 @@ class HotKeys:
         self._callbacks: dict[int, callable] = {}
         self._releases: dict[int, callable] = {}
         self._refs: dict[int, ctypes.c_void_p] = {}
+        self._groups: dict[int, str] = {}
         self._next = 1
         self._handler = None
 
@@ -132,9 +135,9 @@ class HotKeys:
         if status != 0:
             raise OSError(f"InstallEventHandler failed ({status})")
 
-    def register(self, shortcut: str, callback, on_release=None) -> bool:
+    def register(self, shortcut: str, callback, on_release=None, group: str = "") -> bool:
         """Register a shortcut (`on_release` too, for hold-to-talk). False if it cannot be parsed or is
-        taken."""
+        taken. `group`: a name to let go of several together (clear)."""
         parsed = parse(shortcut or "")
         if parsed is None:
             if shortcut:
@@ -156,14 +159,16 @@ class HotKeys:
         if on_release is not None:
             self._releases[ident] = on_release
         self._refs[ident] = ref
+        self._groups[ident] = group
         return True
 
-    def clear(self) -> None:
-        for ref in self._refs.values():
-            _carbon.UnregisterEventHotKey(ref)
-        self._refs.clear()
-        self._callbacks.clear()
-        self._releases.clear()
+    def clear(self, group: str | None = None) -> None:
+        """Let go of every shortcut, or only of those registered with `group`."""
+        for ident in [i for i in self._refs if group is None or self._groups.get(i) == group]:
+            _carbon.UnregisterEventHotKey(self._refs.pop(ident))
+            self._callbacks.pop(ident, None)
+            self._releases.pop(ident, None)
+            self._groups.pop(ident, None)
 
 
 # --- a modifier key on its own -------------------------------------------------------------

@@ -296,7 +296,7 @@ def _live_tool() -> str:
         if not name:
             return "NOT DONE: no call is being recorded right now."
         if prefs.get("meeting_live") is False:
-            return ("NOT DONE: live text is switched off (Settings > Meetings > live suggestions); "
+            return ("NOT DONE: live text is switched off (Settings > Mint apps > Meetings > live suggestions); "
                     "the transcript comes after the call.")
         shown = win.open_notes(None, None, key=name)
     except Exception as error:

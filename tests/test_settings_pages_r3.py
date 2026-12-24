@@ -145,11 +145,11 @@ def test_shortcuts_are_a_compact_list_with_tiles_for_the_related_pages(monkeypat
     assert {"Open or close the chat", "Hold to talk to Mint", "Dictate at the cursor (hold)", "More shortcuts"} <= set(words)
     assert "Open the clipboard" not in words
     tiles = {t.item["title"]: t for t in _tiles(page.doc)}
-    assert {"File actions", "Dictation"} <= set(tiles)
+    assert {"Mint Files", "Mint Dictation"} <= set(tiles)
     shown = []
     win.show = lambda key: shown.append(key)
-    tiles["File actions"].on_click(tiles["File actions"])
-    tiles["Dictation"].on_click(tiles["Dictation"])
+    tiles["Mint Files"].on_click(tiles["Mint Files"])
+    tiles["Mint Dictation"].on_click(tiles["Mint Dictation"])
     assert shown == ["files", "speech"]
     assert "shortcuts" in win._anchors
 
