@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.6.0 (2026-12-24)
+
 - **Windows, the way Rectangle does it.** Mint now lays out windows itself: halves, corners, thirds, quarters, sixths,
   full height, larger, smaller, centred, the next display, and back to where it was. The open notch has a **Windows** tab
   with the usual ones as pictures, the menu bar icon has a Windows menu with all of them, and you can still just say it.
