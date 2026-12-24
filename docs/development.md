@@ -310,6 +310,10 @@ summary page.
 - A window or panel you build once is released after it has been hidden for a while (see `clipboard_window.release`
   and `dictation_live._View._release`); the next use builds it again.
 - A file a child process appends to is opened with `mint.core.logs.open_capped`.
+- No numpy: a dictation's loudness and formats go through `mint.voice.loud` (Accelerate, by ctypes). With ctypes, hand C a
+  `bytes` or a `bytearray`, not a `c_float * n`: ctypes makes a class for every new `n`, which cost 4 MB.
+- Lite replaces itself once as it starts (`lite.spare_memory`), to run with `MallocSpaceEfficient=1`: macOS's allocator then gives
+  freed pages back. It reads that only before `main()`. To see a memory problem without it, start Lite with `MINT_LITE_AGAIN=1`.
 
 
 ## Setup and settings that need a reconnect

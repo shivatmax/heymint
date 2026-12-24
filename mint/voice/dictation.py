@@ -203,12 +203,11 @@ class Capture:
 
     def describe(self, pcm: bytes) -> str:
         """For the log: where the sound came from and how loud it was (a silent capture is otherwise a mystery)."""
-        import numpy as np
-        samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768 if pcm else np.zeros(1, np.float32)
+        from mint.voice import loud
         source = (f"plain mic {self.device}".rstrip() if getattr(self, "used_plain", False)
                   else ("Mint's engine" if self.real_at else "none"))
-        return (f"source {source}, peak {float(np.abs(samples).max()):.3f}, "
-                f"rms {float(np.sqrt(np.mean(samples * samples))):.4f}{getattr(self, 'mic_error', '')}")
+        return (f"source {source}, peak {loud.peak(pcm):.3f}, "
+                f"rms {loud.level(pcm):.4f}{getattr(self, 'mic_error', '')}")
 
     def seconds(self) -> float:
         with self.lock:
@@ -294,12 +293,11 @@ class Capture:
             time.sleep(0.15)
 
     def _tell_level(self, pcm: bytes) -> None:
-        import numpy as np
-        samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
-        if samples.size:
+        from mint.voice import loud
+        if pcm:
             try:
                 # The raw mic is ~6x quieter than Mint's processed stream (level_up): the bars move as they do there.
-                self.on_level(min(1.0, float(np.sqrt(np.mean(samples * samples))) * 6))
+                self.on_level(min(1.0, loud.level(pcm) * 6))
             except Exception:
                 pass
 
@@ -340,7 +338,7 @@ def _open_plain(audio, pyaudio):
     MacBook's built-in mic is three raw capsules at 48 kHz; opened as 1 channel at 16 kHz it gave one capsule, so
     quiet that real speech counted as "nothing heard" (4 Dec: four tries in a row).
     -> (stream, read() -> 0.05 s of PCM, the device's name)."""
-    import numpy as np
+    from mint.voice import loud
     info = _plain_input(audio)
     name = str(info.get("name") or "")
     try:
@@ -354,14 +352,7 @@ def _open_plain(audio, pyaudio):
         return stream, lambda: stream.read(800, exception_on_overflow=False), name
 
     def read() -> bytes:
-        block = np.frombuffer(stream.read(rate // 20, exception_on_overflow=False), dtype=np.float32)
-        mono = block[: block.size - block.size % channels].reshape(-1, channels).mean(axis=1)
-        if rate % RATE == 0:
-            step = rate // RATE
-            mono = mono[: mono.size - mono.size % step].reshape(-1, step).mean(axis=1)
-        else:
-            mono = np.interp(np.arange(0, mono.size, rate / RATE), np.arange(mono.size), mono)
-        return (np.clip(mono, -1, 1) * 32767).astype(np.int16).tobytes()
+        return loud.mono(stream.read(rate // 20, exception_on_overflow=False), channels, rate, RATE)
     return stream, read, name
 
 
@@ -376,20 +367,8 @@ def level_up(pcm: bytes, most: float = 0.0) -> bytes:
     """A clip from the raw microphone at a normal speaking level: its speech (the loudest tenths of a second) is
     brought to TARGET_LEVEL, never more than MAX_GAIN, and never clipped. Silence stays silence (the relative
     check in _spoken still tells the room from words)."""
-    import numpy as np
-    samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
-    if samples.size < 1600:
-        return pcm
-    frames = samples[: samples.size // 1600 * 1600].reshape(-1, 1600)
-    loud = np.sqrt(np.mean(frames * frames, axis=1))
-    speech = float(np.percentile(loud, 90))
-    peak = float(np.abs(samples).max())
-    if speech <= 1e-5 or peak <= 1e-5:
-        return pcm
-    gain = min(most or MAX_GAIN, TARGET_LEVEL / speech, 0.95 / peak)
-    if gain <= 1.0:
-        return pcm
-    return (np.clip(samples * gain, -1, 1) * 32767).astype(np.int16).tobytes()
+    from mint.voice import loud
+    return loud.brought_up(pcm, TARGET_LEVEL, most or MAX_GAIN)
 
 
 def tighten(pcm: bytes, longest: float = 0.6) -> bytes:
@@ -445,15 +424,15 @@ LEVEL_HOOK = None                       # Mint Lite: called with each frame's le
 
 
 def _level(pcm: bytes) -> None:
-    import numpy as np
+    from mint.voice import loud
     if LEVEL_HOOK is not None:
         try:
             LEVEL_HOOK()
         except Exception:
             pass
-    samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
+    now = loud.level(pcm)
     with _lock:
-        _levels.append(float(np.sqrt(np.mean(samples * samples))) if samples.size else 0.0)
+        _levels.append(now)
         del _levels[:-120]
 
 
@@ -842,15 +821,12 @@ def _preview_gemini(pcm: bytes) -> str | None:
 def _new_speech(pcm: bytes, seconds: float) -> bool:
     """Is there speech in the last `seconds` of `pcm` (what came since the previous preview)? Loudness against the
     room heard in the whole window, so a quiet hold - or silence after the words - is not worth a model run."""
-    import numpy as np
-    samples = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768
-    frames = samples[: samples.size // 1600 * 1600].reshape(-1, 1600)
-    if not frames.size:
+    from mint.voice import loud
+    levels = loud.levels(pcm, 1600)
+    if not levels:
         return False
-    loud = np.sqrt(np.mean(frames * frames, axis=1))
-    floor = float(np.percentile(loud, 10))
-    newest = loud[-max(1, int(seconds * 10)):]
-    return int((newest > max(0.015, min(floor * 3, 0.04))).sum()) >= 2
+    need = max(0.015, min(loud.percentile(levels, 10) * 3, 0.04))
+    return sum(one > need for one in levels[-max(1, int(seconds * 10)):]) >= 2
 
 
 def _live_loop(gen: int, mode: str = "local", view_gen=None) -> None:
@@ -933,14 +909,12 @@ def _wav(pcm: bytes) -> bytes:
 
 def _spoken(pcm: bytes) -> bool:
     """Was anything said? (A near-silent tap must not become made-up text.)"""
-    import numpy as np
-    samples = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
-    if samples.size < RATE * 0.35:
+    from mint.voice import loud
+    if len(pcm) // 2 < RATE * 0.35:
         return False
-    frames = samples[: samples.size // 1600 * 1600].reshape(-1, 1600)
-    loud = np.sqrt(np.mean(frames * frames, axis=1))
-    floor = float(np.percentile(loud, 10))            # the room, between words
-    return int((loud > max(0.015, floor * 3)).sum()) >= 3
+    levels = loud.levels(pcm, 1600)
+    need = max(0.015, loud.percentile(levels, 10) * 3)     # over the room, between words
+    return sum(one > need for one in levels) >= 3
 
 
 _TIDY = """Rewrite this dictated text the way the speaker meant to write it, as {style}.
