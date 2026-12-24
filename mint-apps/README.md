@@ -12,6 +12,7 @@ You can make one. When your pull request is merged, GitHub builds it, signs it, 
 | [`quit`](quit) | Mint Quit: close an app's last window and the app quits |
 | [`compress`](compress) | Mint Compress: files into a small zip or 7z, and archives back into files |
 | [`drops`](drops) | Mint Drops: what was copied in the last two minutes, one click away |
+| [`face`](face) | Mint Face ID: unlocks the Mac when it sees you |
 | [`kit`](kit) | Not an app: the code every app shares |
 
 ## Make one in five minutes
@@ -93,6 +94,9 @@ try is published, it takes its place: raise `version` while you work on it, or s
 **Checks of its own**, if it has something that can go wrong quietly: Swift files in `Tests/` (with a `main.swift` that ends
 with 0 or 1), run by `python scripts/mint_apps.py test hello` and by Mint's tests.
 
+**Networks**, if it needs some: Core ML packages in `Models/`, with a `README.md` that says where they are from and how they
+were made, and a `LICENSES.txt` (free ones only). They are compiled into the app: `Bundle.main.resourceURL` has `<name>.mlmodelc`.
+
 **5. Open a pull request.** `python scripts/mint_apps.py check` tells you first if something is missing.
 
 ## What `app.json` can say
@@ -108,10 +112,14 @@ with 0 or 1), run by `python scripts/mint_apps.py test hello` and by Mint's test
 | `mint`, `macos` | The oldest Mint and macOS it works with |
 | `symbol`, `tint` | An [SF Symbol](https://developer.apple.com/sf-symbols/) and a colour |
 | `author`, `credits` | You; and whose work you built on |
-| `needs` | `"accessibility"` (move, close, read windows), `"screen"` (pictures of the screen), `"calendar"` (events; Mint asks for it only once your app says it `needs` it), or nothing. Ask for as little as you can |
+| `needs` | `"accessibility"` (move, close, read windows), `"screen"` (pictures of the screen), `"calendar"` (events; Mint asks for it only once your app says it `needs` it), `"camera"` (see below), or nothing. Ask for as little as you can |
 | `run` | The program's name |
 | `commands` | What it can be asked to do: by a shortcut, or by voice ("Mint, *say hello* with Mint Hello") |
 | `settings` | Sections with rows: `switch` (true or false), `choice` (`options`: `[value, words]` pairs), `shortcut` (gives a `command`), `button` (a `label`, gives a `command`), `apps` (a list of apps the user picks: bundle identifiers; from Mint 1.8.0, so say `"mint": "1.8.0"`) |
+
+**The camera** is never Mint's: macOS has to ask for it in your app's name. A program Mint starts counts as part of Mint, so the one that uses
+the camera has to be started once more by your app, as responsible for itself: `Gaze` in [`face/Sources/Eye.swift`](face/Sources/Eye.swift) does it.
+Tell Mint with `status(…, needs: ["camera"])` when it was refused, and its page shows the way to System Settings.
 
 Mint keeps the settings, records the shortcuts and holds them. Your app is told: `mint.settings` at the start, `changed` after
 that, `run` for a command.

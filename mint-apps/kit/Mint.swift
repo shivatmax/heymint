@@ -61,7 +61,7 @@ final class Mint {
 
     // --- to Mint
 
-    /// Words for the app's page ("Watching the Dock"), and the permissions it misses now ("accessibility", "screen", "calendar").
+    /// Words for the app's page ("Watching the Dock"), and the permissions it misses now ("accessibility", "screen", "calendar", "camera").
     func status(_ text: String, needs: [String] = []) { say(["type": "status", "text": text, "needs": needs]) }
     /// Open the app's page in Mint's Settings.
     func openSettings() { say(["type": "settings"]) }

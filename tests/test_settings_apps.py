@@ -282,6 +282,38 @@ def test_the_scenes_move_and_go_back_and_stay_still_when_asked(monkeypatch):
         assert now() == rest, key
 
 
+def test_the_padlock_of_face_id_is_closed_and_then_open(monkeypatch):
+    import Quartz
+
+    from mint.ui import kinetics
+    monkeypatch.setattr(kinetics, "reduce_motion", lambda: False)
+    scene = settings_apps.Scene(Quartz.CALayer.layer())
+    settings_apps._face(scene, (0.2, 0.7, 0.55))
+    bow = next(line for line, rest, _there, _after in scene.lines if rest[0] is not None and line.lineWidth() == 4)
+
+    def legs() -> tuple:
+        """How far down its left leg and its right leg go. (The body begins at 33.)"""
+        spots = []
+        Quartz.CGPathApply(bow.path(), None, lambda _info, step: spots.append(step.points[1 if step.type == 2 else 0]))
+        return spots[0].y, spots[-1].y
+    assert min(legs()) > 33 and len(scene.blinks) == 2
+    scene.play(True)
+    assert legs()[0] < 30 and legs()[1] > 33                 # the left one is out, the right one stays in
+    assert all(eye.animationForKey_("blink") for eye in scene.blinks)
+    started = bow.animationForKey_("path").beginTime()
+    assert started > Quartz.CACurrentMediaTime()             # first the blink, then the lock
+    scene.play(False)
+    assert min(legs()) > 33 and not any(eye.animationForKey_("blink") for eye in scene.blinks)       # gone before it blinked
+    scene.play(True)                                         # back before it had closed: no waiting half open
+    assert bow.animationForKey_("path").beginTime() < Quartz.CACurrentMediaTime()
+    page = settings_apps.Scene(Quartz.CALayer.layer())       # the picture on its page: open, and nothing moves
+    settings_apps._face(page, (0.2, 0.7, 0.55))
+    page.play(True, still=True)
+    assert not any(line.animationKeys() for line, *_ in page.lines) and not any(eye.animationForKey_("blink") for eye in page.blinks)
+    bow = next(line for line, *_ in page.lines if line.lineWidth() == 4)
+    assert legs()[0] < 30
+
+
 def test_old_names_and_search_still_find_them():
     for old, new in {"dictation": "speech", "file actions": "files", "mac switches": "switches", "rectangle": "windows",
                      "recording": "meetings", "mint apps": "mint_apps"}.items():

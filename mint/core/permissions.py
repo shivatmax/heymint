@@ -39,9 +39,11 @@ EXTRA = (
      "To work inside Notes, Mail, Music and other apps. macOS asks once for each app.", False),
 )
 ALL = PERMISSIONS + EXTRA
+# Never Mint's own: an added app has it in its own name (tools/mint_apps.ITS_OWN). Only its title, symbol and pane are here.
+OF_APPS = (("camera", "camera.fill", (0.3, 0.78, 0.6), "Camera", "", False),)
 PANES = {"microphone": "Privacy_Microphone", "accessibility": "Privacy_Accessibility", "screen": "Privacy_ScreenCapture",
          "input": "Privacy_ListenEvent", "calendar": "Privacy_Calendars", "reminders": "Privacy_Reminders",
-         "files": "Privacy_AllFiles", "automation": "Privacy_Automation"}
+         "files": "Privacy_AllFiles", "automation": "Privacy_Automation", "camera": "Privacy_Camera"}
 # Missing one of these breaks something people use every day: Settings ▸ General asks for them at the top.
 IMPORTANT = ("microphone", "accessibility", "screen", "calendar")
 # What stops working without it ({name}: the assistant's name), in plain words.
@@ -74,7 +76,7 @@ _store = [None]          # the EventKit store a calendar/reminders request runs 
 
 
 def title(kind: str) -> str:
-    return next((t for k, _, _, t, _, _ in ALL if k == kind), kind)
+    return next((t for k, _, _, t, _, _ in ALL + OF_APPS if k == kind), kind)
 
 
 def status(kind: str, asked=(), wait: float = 2.0) -> str:
@@ -255,6 +257,9 @@ def ask(kind: str, asked: set, done=None) -> None:
         first = kind not in asked
         asked.add(kind)
         threading.Thread(target=_ask_automation, args=(first,), daemon=True, name="permissions-automation").start()
+        return
+    if any(kind == k for k, *_ in OF_APPS):
+        open_pane(kind)
         return
     current = status(kind, asked, wait=0.0)          # a click: never wait for the screen probe
     if current == "allowed":

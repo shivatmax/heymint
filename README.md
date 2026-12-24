@@ -78,6 +78,7 @@ reviewed first, and one that is off uses no memory.
 | **Mint Widgets** | 22 soft widgets on your desktop: calendar, clocks, weather, notes, to do, focus timer and more, with themes |
 | **Mint Compress** | Files into a small zip or 7z with <kbd>⌃⌥Z</kbd>, and archives back into files |
 | **Mint Drops** | What you copied in the last two minutes, one click away, to paste one thing or several |
+| **Mint Face ID** | Look at your locked Mac and blink, and it unlocks. The camera is off while you work |
 
 **Anyone can make one.** An add-on is a folder in [`mint-apps`](mint-apps): one small file that describes it, and your Swift
 code. Mint draws its Settings page for you, and `make try-app APP=your-folder` puts it in your own Mint. Open a pull request, and once
@@ -232,8 +233,8 @@ of an app in a grid or side by side. Mint takes over your choices. It has no Tod
 Yes. Settings ▸ Mint apps ▸ Get more has apps that are there only when you click Install: Mint Windows,
 Mint Switches, Mint Peek (your windows as pictures from the Dock, and ⌥Tab through all of them), Mint Widgets (22 soft
 widgets on your desktop, in the colours of your wallpaper), Mint Quit (close an app's last window and the app quits),
-Mint Compress (files into a small zip or 7z, and back)
-and Mint Drops (what you just copied, one click away). An app is a folder in <a href="mint-apps"><code>mint-apps</code></a>:
+Mint Compress (files into a small zip or 7z, and back), Mint Drops (what you just copied, one click away)
+and Mint Face ID, which unlocks your Mac when it sees you. An app is a folder in <a href="mint-apps"><code>mint-apps</code></a>:
 follow <a href="mint-apps/README.md">its guide</a>, open a pull request, and it can show up for everyone.
 </details>
 

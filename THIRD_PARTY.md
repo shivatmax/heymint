@@ -45,6 +45,13 @@ window the user closed, look twice, keep it when anything is unclear) follow [Cl
 **An idea, no code:** in Mint Drops (`mint-apps/drops`, an app that is added), recent copies hang from the top of the screen, as in
 [Tendedero](https://github.com/alejandrobujan/tendedero) (© 2026 Alejandro Buján).
 
+**Adapted:** Mint Face ID (`mint-apps/face`, added too) follows [Glance](https://github.com/jonnyoo/glance) (Copyright (c) 2026 Jonathan
+Zhou, MIT) in how a face is put in place for the network, how the password is typed into the lock screen alone, and how a window
+shows above it, which is from [SkyLightWindow](https://github.com/Lakr233/SkyLightWindow) (Copyright (c) 2025 Lakr Aream, MIT).
+Its networks are [GhostFaceNets](https://github.com/HamadYA/GhostFaceNets) (Copyright (c) 2022 HamadYA, MIT;
+trained by its authors on MS1MV3, a research collection) and [Silent-Face-Anti-Spoofing](https://github.com/minivision-ai/Silent-Face-Anti-Spoofing)
+(Copyright 2020 Minivision, Apache-2.0), converted to Core ML with 8-bit weights: `mint-apps/face/Models/README.md`.
+
 **Adapted:** the way "ask my meetings" (`mint/tools/meeting_ask.py`) fuses word and meaning search by reciprocal rank
 and tidies the answer's `[n]` citations (unknown numbers dropped, runs merged, a pile over many meetings dropped), and its
 prompt rules, are re-implemented from `app/src/main/library/retrieve.ts`, `agentPrompt.ts` and `app/src/shared/citations.ts`

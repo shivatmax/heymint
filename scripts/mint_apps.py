@@ -68,7 +68,36 @@ def problems(ident: str) -> list[str]:
               if "SPDX-License-Identifier: GPL-3.0-or-later" not in path.read_text(encoding="utf-8")[:400]]
     extra = [p for p in place.rglob("*") if p.is_file() and p.suffix in (".dylib", ".a", ".framework", ".o", ".zip", ".so")]
     found += [f"{path.relative_to(ROOT)}: only sources, no built files" for path in extra]
+    models = [p.name for p in place.glob("Models/*") if p.suffix != ".mlpackage" and p.name not in ("README.md", "LICENSES.txt", "convert.py")]
+    found += [f"Models/{name}: only .mlpackage, README.md, LICENSES.txt and convert.py" for name in models]
+    if (place / "Models").is_dir() and not (place / "Models" / "README.md").is_file():
+        found.append("Models/README.md is missing: where they are from, their licences and how they were made")
     return found
+
+
+COMPILE_MODELS = """
+import CoreML
+let made = CommandLine.arguments[1]
+for path in CommandLine.arguments.dropFirst(2) {
+    let from = URL(fileURLWithPath: path), name = from.deletingPathExtension().lastPathComponent
+    try FileManager.default.moveItem(at: try MLModel.compileModel(at: from), to: URL(fileURLWithPath: made).appendingPathComponent(name + ".mlmodelc"))
+}
+"""
+
+
+def models(ident: str, into: Path) -> None:
+    """Its Models/*.mlpackage as the .mlmodelc macOS runs (the Command Line Tools have no coremlcompiler)."""
+    packages = sorted((APPS / ident / "Models").glob("*.mlpackage"))
+    if not packages:
+        return
+    with tempfile.TemporaryDirectory() as place:
+        code = Path(place) / "main.swift"
+        code.write_text(COMPILE_MODELS, encoding="utf-8")
+        subprocess.run(["xcrun", "swiftc", "-swift-version", "5", str(code), "-o", str(Path(place) / "compile")], check=True)
+        subprocess.run([str(Path(place) / "compile"), str(into), *map(str, packages)], check=True)
+    for name, to in (("README.md", "MODELS.md"), ("LICENSES.txt", "LICENSES.txt")):
+        if (APPS / ident / "Models" / name).is_file():
+            shutil.copy(APPS / ident / "Models" / name, into / to)
 
 
 def build(ident: str) -> Path:
@@ -85,9 +114,16 @@ def build(ident: str) -> Path:
     subprocess.run(["strip", "-x", str(contents / "MacOS" / app.run)], check=True, capture_output=True)
     shutil.copy(APPS / ident / "app.json", contents / "Resources" / "app.json")
     shutil.copy(ROOT / "LICENSE", contents / "Resources" / "LICENSE")
-    calendar = {"NSCalendarsFullAccessUsageDescription": f"{app.name} shows your next events and birthdays."} if "calendar" in app.needs else {}
+    models(ident, contents / "Resources")
+    asks, rights = {}, {}                        # (without its right macOS never asks for a program with a hardened runtime)
+    if "camera" in app.needs:
+        asks["NSCameraUsageDescription"] = f"{app.name}: {app.about}. Nothing the camera sees is kept or sent."
+        rights["com.apple.security.device.camera"] = True
+    if "calendar" in app.needs:
+        asks["NSCalendarsFullAccessUsageDescription"] = f"{app.name} shows your next events and birthdays."
+        rights["com.apple.security.personal-information.calendars"] = True
     with open(contents / "Info.plist", "wb") as out:
-        plistlib.dump({**calendar, "CFBundleIdentifier": mint_apps.SIGNED_AS + app.id, "CFBundleName": app.name, "CFBundleExecutable": app.run,
+        plistlib.dump({**asks, "CFBundleIdentifier": mint_apps.SIGNED_AS + app.id, "CFBundleName": app.name, "CFBundleExecutable": app.run,
                        "CFBundlePackageType": "APPL", "CFBundleShortVersionString": app.version, "CFBundleVersion": app.version,
                        "LSMinimumSystemVersion": app.macos, "LSUIElement": True, "NSHighResolutionCapable": True,
                        "NSHumanReadableCopyright": f"{app.author}. GPL-3.0-or-later, source: github.com/shivatmax/heymint"}, out)
@@ -95,10 +131,9 @@ def build(ident: str) -> Path:
     sign = ["codesign", "--force", "--sign", identity]
     if identity != "-":
         sign += ["--options", "runtime", "--timestamp=none" if os.environ.get("SIGN_TIMESTAMP") == "0" else "--timestamp"]
-        if calendar:                             # (without it macOS never asks for a program with a hardened runtime)
-            rights = BUILD / f"{app.run}.entitlements"
-            rights.write_bytes(plistlib.dumps({"com.apple.security.personal-information.calendars": True}))
-            sign += ["--entitlements", str(rights)]
+        if rights:
+            (BUILD / f"{app.run}.entitlements").write_bytes(plistlib.dumps(rights))
+            sign += ["--entitlements", str(BUILD / f"{app.run}.entitlements")]
         sign += ["--keychain", os.environ["SIGN_KEYCHAIN"]] if os.environ.get("SIGN_KEYCHAIN") else []
     subprocess.run([*sign, str(bundle)], check=True, capture_output=True)
     subprocess.run(["codesign", "--verify", "--strict", str(bundle)], check=True)
@@ -115,8 +150,9 @@ def test(ident: str) -> int:
         program = Path(place) / f"{app.run}Tests"
         subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-target", f"arm64-apple-macos{app.macos}", *sources,
                         "-module-name", f"{app.run}Tests", "-o", str(program)], check=True, cwd=ROOT)
+        models(ident, Path(place))
+        code = subprocess.run([str(program)], timeout=240, stdin=subprocess.DEVNULL, cwd=place).returncode
         os.replace(program, BUILD / program.name)
-    code = subprocess.run([str(BUILD / program.name)], timeout=240, stdin=subprocess.DEVNULL).returncode
     if code < 0:
         print(f"{ident}: its checks crashed (signal {-code}); the report is in ~/Library/Logs/DiagnosticReports", file=sys.stderr)
     return code

@@ -1036,6 +1036,68 @@ def test_apps_are_added_to_a_list_and_taken_out(monkeypatch, tmp_path, agy):  # 
     assert mint_apps.values(app)["stay"] == ["com.gone.app", "com.example.notes"]
 
 
+def test_a_button_gives_its_command_and_the_camera_is_asked_for_by_the_app_itself(monkeypatch, agy):  # noqa: F811
+    import AppKit
+    from mint.core import permissions
+    monkeypatch.setattr(settings_apps, "_look", lambda owner: None)
+    data = said(needs=["accessibility", "camera"])
+    data["settings"][0]["rows"].append({"key": "go", "type": "button", "title": "Faces", "label": "Show…", "command": "open"})
+    app = place(data)
+    assert mint_apps.values(app) == {"live": True, "unit": "words"}                  # a button is no setting
+    kinds = []
+    monkeypatch.setattr(permissions, "snapshot", lambda kinds_=None, **k: kinds.append(k["kinds"]) or {"accessibility": "allowed"})
+    assert settings_apps.app_facts("app:tally")["allowed"] == {"accessibility": "allowed"}
+    assert kinds == [["accessibility"]]                                              # Mint never looks at its own camera permission
+    asked, came = [], threading.Event()
+    monkeypatch.setattr(lite_client, "request", lambda op, *a, **k: (asked.append((op, k)), came.set()) and {"ok": True})
+    facts = {"helper": True, "allowed": {"accessibility": "allowed"}, "now": {"ready": True, "text": "", "needs": []}}
+    monkeypatch.setattr(settings_apps, "app_facts", lambda key: facts)
+    win = _window()
+
+    def built():
+        settings._FACTS_CACHE.clear()
+        return _built(win, "app:tally")
+    assert "Switch Mint Tally on first." in _words(built())
+    mint_apps.turn("tally", True)
+    page = built()
+    assert "Needs your OK" not in _words(page) and "Switch Mint Tally on first." not in _words(page)
+    asked.clear(), came.clear()
+    next(b for b in _all(page.doc, AppKit.NSButton) if str(b.title()).startswith("Show")).performClick_(None)
+    assert came.wait(3) and asked == [("mint_app", {"id": "tally", "do": "open"})]
+
+    facts["now"]["needs"] = ["camera"]                                               # the app says that it was refused
+    page, opened = built(), []
+    assert "Needs your OK" in _words(page) and "switch on Mint Tally in the list" in _words(page)
+    monkeypatch.setattr(permissions, "open_pane", opened.append)
+    assert "its apps use the same permissions" not in _words(page)
+    next(b for b in _all(page.doc, AppKit.NSButton) if str(b.title()).startswith("Open Settings")).performClick_(None)
+    assert opened == ["camera"] and permissions.PANES["camera"] == "Privacy_Camera"
+    assert "camera" not in [kind for kind, *_ in permissions.ALL]                      # and it is not in Mint's own list
+    facts["allowed"] = {"accessibility": "ask"}                                      # both: each with its own name
+    assert "its apps use the same permissions" in _words(built()) and "switch on Mint Tally in the list" in _words(built())
+
+
+def test_networks_need_a_readme_and_become_part_of_the_app(monkeypatch, tmp_path):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    try:
+        import mint_apps as tool
+    finally:
+        sys.path.pop(0)
+    folder = tmp_path / "mint-apps" / "tally"
+    (folder / "Sources").mkdir(parents=True)
+    (folder / "Sources" / "main.swift").write_text("// SPDX-License-Identifier: GPL-3.0-or-later\n")
+    (folder / "app.json").write_text(json.dumps(said()))
+    monkeypatch.setattr(tool, "ROOT", tmp_path)
+    monkeypatch.setattr(tool, "APPS", tmp_path / "mint-apps")
+    assert tool.problems("tally") == []
+    (folder / "Models" / "who.mlpackage").mkdir(parents=True)
+    assert any("README" in line for line in tool.problems("tally"))
+    (folder / "Models" / "README.md").write_text("From there.")
+    assert tool.problems("tally") == []
+    (folder / "Models" / "weights.bin").write_text("x")
+    assert any("weights.bin" in line for line in tool.problems("tally"))
+
+
 def test_settings_finds_an_added_app_and_never_opens_one_that_is_gone(monkeypatch, tmp_path):
     offer(monkeypatch, tmp_path)
     assert settings.search("tally")[0] == ("app:tally", "", "Mint apps ▸ Mint Tally")

@@ -2113,7 +2113,7 @@ class Onboarding:
             return "Removing…", "", DIM
         if mint_apps.get(app.id) is not None:
             # (what only a part of an app uses is asked for there, once it is used)
-            missing = [permissions.title(kind) for kind in app.needs if kind not in mint_apps.ONCE_USED and self._status(kind) != "allowed"]
+            missing = [permissions.title(kind) for kind in app.needs if kind not in mint_apps.ONCE_USED + mint_apps.ITS_OWN and self._status(kind) != "allowed"]
             return "Added", f"Still needs {' and '.join(missing)}" if missing else "", (0.72, 0.38, 0.02)
         why, failed = mint_apps.why_not(app), mint_apps.errors.get(app.id)
         if why:
