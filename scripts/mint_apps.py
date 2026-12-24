@@ -4,6 +4,7 @@
 
     python scripts/mint_apps.py check [ID ...]          app.json and the folder are as mint-apps/README.md says
     python scripts/mint_apps.py build [ID ...]          build/mint-apps/<Name>.app
+    python scripts/mint_apps.py test [ID ...]           run the checks of the apps that have some (mint-apps/<id>/Tests)
     python scripts/mint_apps.py try ID                  build it and put it in the Hey Mint on this Mac, switched on
     python scripts/mint_apps.py publish [--old FILE]    dist/mint-apps: a .zip per app and index.json (the workflow does this).
                                                         FILE: the index.json that is out; an app with the same version keeps its zip
@@ -22,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,7 +61,7 @@ def problems(ident: str) -> list[str]:
         found.append(f"app.json: {', '.join(FOR_LIST)} are filled in when it is published")
     if not app.features or not app.text or not app.words:
         found.append("app.json: text, features and words are needed (its page and search show them)")
-    sources = sorted(place.glob("Sources/**/*.swift"))
+    sources = sorted(p for part in ("Sources", "Tests") for p in place.glob(f"{part}/**/*.swift"))
     if not (place / "Sources" / "main.swift").is_file():
         found.append("Sources/main.swift is missing")
     found += [f"{path.relative_to(ROOT)}: no licence header" for path in sources
@@ -83,8 +85,9 @@ def build(ident: str) -> Path:
     subprocess.run(["strip", "-x", str(contents / "MacOS" / app.run)], check=True, capture_output=True)
     shutil.copy(APPS / ident / "app.json", contents / "Resources" / "app.json")
     shutil.copy(ROOT / "LICENSE", contents / "Resources" / "LICENSE")
+    calendar = {"NSCalendarsFullAccessUsageDescription": f"{app.name} shows your next events and birthdays."} if "calendar" in app.needs else {}
     with open(contents / "Info.plist", "wb") as out:
-        plistlib.dump({"CFBundleIdentifier": mint_apps.SIGNED_AS + app.id, "CFBundleName": app.name, "CFBundleExecutable": app.run,
+        plistlib.dump({**calendar, "CFBundleIdentifier": mint_apps.SIGNED_AS + app.id, "CFBundleName": app.name, "CFBundleExecutable": app.run,
                        "CFBundlePackageType": "APPL", "CFBundleShortVersionString": app.version, "CFBundleVersion": app.version,
                        "LSMinimumSystemVersion": app.macos, "LSUIElement": True, "NSHighResolutionCapable": True,
                        "NSHumanReadableCopyright": f"{app.author}. GPL-3.0-or-later, source: github.com/shivatmax/heymint"}, out)
@@ -92,10 +95,31 @@ def build(ident: str) -> Path:
     sign = ["codesign", "--force", "--sign", identity]
     if identity != "-":
         sign += ["--options", "runtime", "--timestamp=none" if os.environ.get("SIGN_TIMESTAMP") == "0" else "--timestamp"]
+        if calendar:                             # (without it macOS never asks for a program with a hardened runtime)
+            rights = BUILD / f"{app.run}.entitlements"
+            rights.write_bytes(plistlib.dumps({"com.apple.security.personal-information.calendars": True}))
+            sign += ["--entitlements", str(rights)]
         sign += ["--keychain", os.environ["SIGN_KEYCHAIN"]] if os.environ.get("SIGN_KEYCHAIN") else []
     subprocess.run([*sign, str(bundle)], check=True, capture_output=True)
     subprocess.run(["codesign", "--verify", "--strict", str(bundle)], check=True)
     return bundle
+
+
+def test(ident: str) -> int:
+    """The app's own checks: mint-apps/<id>/Tests, compiled with its sources instead of its main.swift."""
+    app = mint_apps.parse(manifest(ident))
+    BUILD.mkdir(parents=True, exist_ok=True)
+    sources = [str(p) for folder in (APPS / KIT, APPS / ident / "Sources", APPS / ident / "Tests") for p in sorted(folder.rglob("*.swift"))
+               if p != APPS / ident / "Sources" / "main.swift"]
+    with tempfile.TemporaryDirectory(dir=BUILD) as place:                    # (several test runs may be at it side by side)
+        program = Path(place) / f"{app.run}Tests"
+        subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-target", f"arm64-apple-macos{app.macos}", *sources,
+                        "-module-name", f"{app.run}Tests", "-o", str(program)], check=True, cwd=ROOT)
+        os.replace(program, BUILD / program.name)
+    code = subprocess.run([str(BUILD / program.name)], timeout=60, stdin=subprocess.DEVNULL).returncode
+    if code < 0:
+        print(f"{ident}: its checks crashed (signal {-code}); the report is in ~/Library/Logs/DiagnosticReports", file=sys.stderr)
+    return code
 
 
 def number(version) -> tuple:
@@ -147,7 +171,7 @@ def try_it(ident: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=("check", "build", "try", "publish"))
+    parser.add_argument("what", choices=("check", "build", "test", "try", "publish"))
     parser.add_argument("ids", nargs="*")
     parser.add_argument("--old", type=Path)
     parser.add_argument("--unsigned", action="store_true", help="publish: without a certificate, to look at the result (Mint refuses it)")
@@ -163,6 +187,9 @@ def main() -> None:
     elif args.what == "build":
         for ident in ids:
             print(build(ident))
+    elif args.what == "test":
+        if any([test(ident) for ident in ids if (APPS / ident / "Tests").is_dir()]):
+            raise SystemExit(1)
     elif args.what == "try":
         if len(args.ids) != 1:
             raise SystemExit("try takes one app")

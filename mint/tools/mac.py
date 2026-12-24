@@ -504,8 +504,9 @@ def declarations():
                      "(open a macOS System Settings page, never for Mint's own settings (set_preference): displays, sound, wifi, bluetooth, battery, notifications, focus, "
                      "privacy, keyboard, trackpad, general, appearance, wallpaper, network, storage...); on/off/status: "
                      "hidden_files (in Finder), file_extensions, dock and menu_bar (on = auto-hide), desktop_icons and "
-                     "widgets (off = hidden), stage_manager, true_tone, natural_scroll; screen_saver; mint_app: Mint's add-on apps such as Mint "
-                     "Peek, Mint Windows, Mint Switches (`app`; value: list, install, remove, on, off, or something it can do)."),
+                     "widgets (macOS's own on the desktop; off = hidden), stage_manager, true_tone, natural_scroll; screen_saver; mint_app: Mint's add-on apps such as Mint "
+                     "Peek, Mint Widgets, Mint Windows, Mint Switches (`app`; value: list, install, remove, on, off, or something it can do, "
+                     "such as hide, show, front or gallery (add one) for Mint Widgets)."),
         parameters=types.Schema(type=types.Type.OBJECT, properties={
             "control": types.Schema(type=S, enum=["brightness", "keep_awake", "focus", "window", "music",
                                                   "night_shift", "wifi", "show", "settings", "mint_app", *QUICK]),
@@ -513,7 +514,7 @@ def declarations():
                                                       "wifi: on/off/status; window: the layout; music: resume/"
                                                       "pause/next/previous; show: what; settings: the page"),
             "minutes": types.Schema(type=types.Type.NUMBER, description="keep_awake: how long (0 = until told)"),
-            "app": types.Schema(type=S, description="window: which app's window (default the front one)"),
+            "app": types.Schema(type=S, description="window: which app's window (default the front one); widgets: macOS, if the user says macOS's or Apple's own"),
             "app2": types.Schema(type=S, description="window split: the app for the right side")},
             required=["control"]))]
 
@@ -543,6 +544,11 @@ def tool(args: dict) -> str:
         if control == "mint_app":
             from mint.tools import mint_apps
             return mint_apps.control(value or "list", str(args.get("app") or ""))
+        if control == "widgets":                 # "hide the widgets": Mint's, when they are on the desktop; else macOS's own
+            from mint.tools import mint_apps, switches
+            ours, want = mint_apps.get("widgets"), switches.meaning(control, value)
+            if ours is not None and mint_apps.is_on("widgets") and "mac" not in str(args.get("app") or "").lower() and want in (True, False, "toggle"):
+                return mint_apps.control("toggle" if want == "toggle" else "show" if want else "hide", "widgets")
         if control in QUICK:
             from mint.tools import switches
             return switches.control(control, value)

@@ -184,7 +184,22 @@ def _peek(scene: Scene, rgb) -> None:
 
 SCENES = {"windows": _windows, "switches": _switches, "files": _files, "speech": _speech, "clipboard": _clipboard,
           "meetings": _meetings}
-ADDED_SCENES = {_sw.ADDED + "peek": _peek}           # (one without gets its symbol)
+def _widgets(scene: Scene, rgb) -> None:
+    """A clock, a month and a list on the desktop, which change places."""
+    clock = scene.add((8, 4, 32, 32), WHITE, 16, to=(80, 4, 32, 32))
+    scene.add((14.5, 8, 3, 10), _ink(rgb, 0.8), 1.5, parent=clock)
+    scene.add((14.5, 15, 10, 3), _ink(rgb), 1.5, parent=clock)
+    month = scene.add((46, 4, 66, 32), SOFT, 8, to=(8, 4, 66, 32))
+    for n in range(15):
+        scene.add((9 + 10 * (n % 5), 7 + 7 * (n // 5), 5, 5), WHITE if n == 7 else _ink(rgb, 0.4), 2.5, parent=month)
+    note = scene.add((8, 42, 66, 28), WHITE, 8, to=(46, 42, 66, 28))
+    for n, w in enumerate((38, 26)):
+        scene.add((8, 7 + 9 * n, 5, 5), _ink(rgb, 0.8), 2.5, parent=note)
+        scene.add((18, 8 + 9 * n, w, 3), _ink(rgb, 0.45), 1.5, parent=note)
+    scene.add((80, 42, 32, 28), SOFT, 8, to=(8, 42, 32, 28))
+
+
+ADDED_SCENES = {_sw.ADDED + "peek": _peek, _sw.ADDED + "widgets": _widgets}           # (one without gets its symbol)
 
 
 # --- the card in the sidebar -------------------------------------------------------------------------------------------------
@@ -528,7 +543,9 @@ def app_page(owner, page, facts: dict) -> None:
     if app.folder is None:
         _before(owner, page, app)
         return
-    missing = [kind for kind in app.needs if facts.get("allowed", {}).get(kind) in ("ask", "denied")]
+    says = (facts.get("now") or {}).get("needs") or ()
+    missing = [kind for kind in app.needs if facts.get("allowed", {}).get(kind) in ("ask", "denied")
+               and (kind not in mint_apps.ONCE_USED or kind in says)]
     if missing and mint_apps.is_on(app.id):
         page.section("Needs your OK")
         for kind in missing:
@@ -656,7 +673,7 @@ def _about(owner, page, app) -> None:
                 _sw.AppHelper.callAfter(_again, owner, "mint_apps")
             threading.Thread(target=work, daemon=True, name="mint-app-remove").start()
         owner._row_buttons(page, "Remove it from this Mac", [("Remove", 90, gone)],
-                           hint="Its settings go too. You can install it again any time.")
+                           hint="Its settings and what you made in it go too. You can install it again any time.")
     page.end(app.privacy if app.folder is not None else "")
 
 
@@ -665,6 +682,17 @@ def _option(owner, page, app, row, facts: dict) -> None:
         mint_apps.set_value(app, row.key, value)
         owner._drawn["mint_apps"] = prefs.get("mint_apps")
 
+    if row.kind == "button":
+        if not mint_apps.is_on(app.id):
+            page.row(row.title, f"Switch {app.name} on first.")
+            return
+
+        def ask() -> None:
+            from mint.app import lite_client
+            threading.Thread(target=lambda: lite_client.request("mint_app", 3.0, id=app.id, do=row.command), daemon=True,
+                             name="mint-app-do").start()
+        owner._row_buttons(page, row.title, [(row.label, max(90, _sw._text_width(row.label, 13) + 34), ask)], hint=row.hint)
+        return
     have = mint_apps.value(app, row.key)
     if row.kind == "switch":
         card, top, x, h = page.row(row.title, row.hint, control_w=38)

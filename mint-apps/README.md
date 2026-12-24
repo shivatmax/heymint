@@ -8,6 +8,7 @@ You can make one. When your pull request is merged, GitHub builds it, signs it, 
 | Folder | App |
 |---|---|
 | [`peek`](peek) | Mint Peek: windows as pictures from the Dock, ⌥Tab through all windows |
+| [`widgets`](widgets) | Mint Widgets: 22 soft widgets for the desktop, coloured from the wallpaper |
 | [`kit`](kit) | Not an app: the code every app shares |
 
 ## Make one in five minutes
@@ -86,6 +87,9 @@ make try-app APP=hello
 Change the code, run it again. Settings ▸ Mint apps has its page, with Remove at the bottom. When a newer version than the one you
 try is published, it takes its place: raise `version` while you work on it, or switch off "Update automatically" on its page.
 
+**Checks of its own**, if it has something that can go wrong quietly: Swift files in `Tests/` (with a `main.swift` that ends
+with 0 or 1), run by `python scripts/mint_apps.py test hello` and by Mint's tests.
+
 **5. Open a pull request.** `python scripts/mint_apps.py check` tells you first if something is missing.
 
 ## What `app.json` can say
@@ -101,10 +105,10 @@ try is published, it takes its place: raise `version` while you work on it, or s
 | `mint`, `macos` | The oldest Mint and macOS it works with |
 | `symbol`, `tint` | An [SF Symbol](https://developer.apple.com/sf-symbols/) and a colour |
 | `author`, `credits` | You; and whose work you built on |
-| `needs` | `"accessibility"` (move, close, read windows), `"screen"` (pictures of the screen), or nothing. Ask for as little as you can |
+| `needs` | `"accessibility"` (move, close, read windows), `"screen"` (pictures of the screen), `"calendar"` (events; Mint asks for it only once your app says it `needs` it), or nothing. Ask for as little as you can |
 | `run` | The program's name |
 | `commands` | What it can be asked to do: by a shortcut, or by voice ("Mint, *say hello* with Mint Hello") |
-| `settings` | Sections with rows: `switch` (true or false), `choice` (`options`: `[value, words]` pairs), `shortcut` (gives a `command`) |
+| `settings` | Sections with rows: `switch` (true or false), `choice` (`options`: `[value, words]` pairs), `shortcut` (gives a `command`), `button` (a `label`, gives a `command`) |
 
 Mint keeps the settings, records the shortcuts and holds them. Your app is told: `mint.settings` at the start, `changed` after
 that, `run` for a command.
