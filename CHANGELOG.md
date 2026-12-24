@@ -10,6 +10,9 @@
   that opens everywhere, or a 7z that is as small as it gets. Pick a zip, 7z or rar and the same shortcut opens it. A zip can have
   a password (AES-256), a big archive can come in parts, and photos and videos, which no archive makes much
   smaller, can go in as lighter copies. Your own files are never changed, and nothing is ever written over.
+- **Mint Drops, a new Mint app** (Settings ▸ Mint apps ▸ Get more). Copy two things within a minute, screenshots too, and a small mint
+  drop hangs at the top of the screen. Click it to see what you copied in the last two minutes, with previews. Click one thing to paste it, or
+  pick several and paste them in your order. ⌃⌥B opens it for the keyboard. Nothing is saved: it is all forgotten after two minutes.
 - **Mint apps, up front.** Mint apps have their own card at the top of the Settings sidebar: the icons of the ones on your Mac,
   and how many more you can add. On their page, **Get more** goes straight to those, and **Make your own** opens the guide.
 - **Pick your apps while setting up.** The welcome window has a new page with the Mint apps as pictures, each with an Add button.

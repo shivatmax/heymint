@@ -1375,6 +1375,7 @@ def _paste_many(args: dict) -> str:
     for h in picked:
         if _put_back(h):
             continue
+        board.setString_forType_("", "org.nspasteboard.TransientType")      # there for this paste only: clipboard apps skip it
         press_key("v", ["command"])
         done += 1
         time.sleep(0.45 if h["kind"] == "image" else 0.2)   # let a chat take in each picture

@@ -233,8 +233,25 @@ def _compress(scene: Scene, rgb) -> None:
     scene.add((2.5, 6, 5, 12), (*rgb, 1.0), 2.5, parent=pull)
 
 
+def _drops(scene: Scene, rgb) -> None:
+    """A drop at the top of the screen with what was copied tucked behind it; the cards slide out, and one is picked."""
+    scene.add((8, 0, 104, 6), (1, 1, 1, 0.28), 3)
+    for n, (x, rest, lines) in enumerate(((8, (20, 27, 32, 38), (20, 14)), (80, (68, 27, 32, 38), (20, 20, 10)), (44, (52, 24, 16, 14), ()))):
+        card = scene.add(rest, SOFT if lines else (1, 1, 1, 0), 5, to=(x, 27, 32, 40), to_fill=WHITE if lines else SOFT)
+        for m, w in enumerate(lines):
+            scene.add((6, 9 + 8 * m, w, 3), _ink(rgb, 0.4), 1.5, to=(6, 9 + 8 * m, w, 3), to_fill=_ink(rgb, 0.5), parent=card)
+        if not lines:
+            scene.add((3, 3, 10, 8), _ink(rgb, 0), 3, to=(5, 6, 22, 18), to_fill=_ink(rgb, 0.4), parent=card)
+    turned = scene.add((45, 13.2, 30, 30), (1, 1, 1, 0))                      # a circle with one corner, standing on it
+    turned.setAffineTransform_(Quartz.CGAffineTransformMakeRotation(0.7853981634))
+    scene.add((0, 0, 30, 30), (1, 1, 1, 1), 15, to=(0, 0, 11, 11), parent=turned)
+    scene.add((0, 0, 15, 15), (1, 1, 1, 1), 1.5, to=(0, 0, 5.5, 5.5), parent=turned)
+    scene.add((108, 27, 2, 2), (1, 1, 1, 0), 6.5, to=(103, 22, 13, 13), to_fill=(1, 1, 1, 1))
+    scene.add((108, 27, 2, 2), (*rgb, 0), 4.5, to=(105, 24, 9, 9), to_fill=(*rgb, 1))
+
+
 ADDED_SCENES = {_sw.ADDED + "peek": _peek, _sw.ADDED + "widgets": _widgets, _sw.ADDED + "quit": _quit,
-                _sw.ADDED + "compress": _compress}            # (one without gets its symbol)
+                _sw.ADDED + "compress": _compress, _sw.ADDED + "drops": _drops}            # (one without gets its symbol)
 
 
 # --- the card in the sidebar -------------------------------------------------------------------------------------------------

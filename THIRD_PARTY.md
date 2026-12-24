@@ -42,6 +42,9 @@ window the user closed, look twice, keep it when anything is unclear) follow [Cl
 **Used, not included:** Mint Compress (`mint-apps/compress`, an app that is added) packs and opens archives with macOS's own copy of
 [libarchive](https://www.libarchive.org) (BSD), the library behind its `tar`. Nothing of it is bundled.
 
+**An idea, no code:** in Mint Drops (`mint-apps/drops`, an app that is added), recent copies hang from the top of the screen, as in
+[Tendedero](https://github.com/alejandrobujan/tendedero) (© 2026 Alejandro Buján).
+
 **Adapted:** the way "ask my meetings" (`mint/tools/meeting_ask.py`) fuses word and meaning search by reciprocal rank
 and tidies the answer's `[n]` citations (unknown numbers dropped, runs merged, a pile over many meetings dropped), and its
 prompt rules, are re-implemented from `app/src/main/library/retrieve.ts`, `agentPrompt.ts` and `app/src/shared/citations.ts`

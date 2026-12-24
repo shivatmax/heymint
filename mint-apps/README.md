@@ -11,6 +11,7 @@ You can make one. When your pull request is merged, GitHub builds it, signs it, 
 | [`widgets`](widgets) | Mint Widgets: 22 soft widgets for the desktop, coloured from the wallpaper |
 | [`quit`](quit) | Mint Quit: close an app's last window and the app quits |
 | [`compress`](compress) | Mint Compress: files into a small zip or 7z, and archives back into files |
+| [`drops`](drops) | Mint Drops: what was copied in the last two minutes, one click away |
 | [`kit`](kit) | Not an app: the code every app shares |
 
 ## Make one in five minutes
