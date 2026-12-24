@@ -88,7 +88,7 @@ class FakeMac:
 
 @pytest.fixture
 def pref(monkeypatch):
-    values = {}
+    values = {"mint_parts": {"windows": True}}               # Mint Windows is installed
     real = prefs.get
     monkeypatch.setattr(prefs, "get", lambda key: values[key] if key in values else real(key))
     monkeypatch.setattr(prefs, "set", lambda key, value: values.__setitem__(key, value))
@@ -533,7 +533,7 @@ def test_rectangles_settings_become_mints(pref, monkeypatch):
 
 def test_without_rectangle_no_shortcut_is_taken(pref, monkeypatch):
     monkeypatch.setattr(windows, "rectangle_settings", lambda: None)
-    assert not windows.take_over() and not pref and not prefs.get("window_keys_on") and not prefs.get("window_drag")
+    assert not windows.take_over() and list(pref) == ["mint_parts"] and not prefs.get("window_keys_on") and not prefs.get("window_drag")
 
 
 def test_macos_own_dragging_steps_aside_and_comes_back(pref, monkeypatch):

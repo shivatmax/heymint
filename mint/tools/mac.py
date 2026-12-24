@@ -504,10 +504,11 @@ def declarations():
                      "(open a macOS System Settings page, never for Mint's own settings (set_preference): displays, sound, wifi, bluetooth, battery, notifications, focus, "
                      "privacy, keyboard, trackpad, general, appearance, wallpaper, network, storage...); on/off/status: "
                      "hidden_files (in Finder), file_extensions, dock and menu_bar (on = auto-hide), desktop_icons and "
-                     "widgets (off = hidden), stage_manager, true_tone, natural_scroll; screen_saver."),
+                     "widgets (off = hidden), stage_manager, true_tone, natural_scroll; screen_saver; mint_app: Mint's add-on apps such as Mint "
+                     "Peek, Mint Windows, Mint Switches (`app`; value: list, install, remove, on, off, or something it can do)."),
         parameters=types.Schema(type=types.Type.OBJECT, properties={
             "control": types.Schema(type=S, enum=["brightness", "keep_awake", "focus", "window", "music",
-                                                  "night_shift", "wifi", "show", "settings", *QUICK]),
+                                                  "night_shift", "wifi", "show", "settings", "mint_app", *QUICK]),
             "value": types.Schema(type=S, description="brightness: up/down/number; keep_awake/focus/night_shift/"
                                                       "wifi: on/off/status; window: the layout; music: resume/"
                                                       "pause/next/previous; show: what; settings: the page"),
@@ -539,6 +540,9 @@ def tool(args: dict) -> str:
             return show(value)
         if control == "settings":
             return settings(value)
+        if control == "mint_app":
+            from mint.tools import mint_apps
+            return mint_apps.control(value or "list", str(args.get("app") or ""))
         if control in QUICK:
             from mint.tools import switches
             return switches.control(control, value)

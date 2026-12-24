@@ -1,0 +1,150 @@
+# Mint apps
+
+Small apps that people add to Hey Mint in **Settings ▸ Mint apps ▸ Get more**. Each folder here is one app. They are not part
+of Mint's download: an app is fetched when someone clicks Install, and only the ones that are on use any memory.
+
+You can make one. When your pull request is merged, GitHub builds it, signs it, and it shows up in everyone's Mint.
+
+| Folder | App |
+|---|---|
+| [`peek`](peek) | Mint Peek: windows as pictures from the Dock, ⌥Tab through all windows |
+| [`kit`](kit) | Not an app: the code every app shares |
+
+## Make one in five minutes
+
+You need a Mac with Apple silicon, Xcode (or its Command Line Tools), Hey Mint installed, and this repository set up
+(`make setup`).
+
+**1. A folder with a short name**, small letters and digits: `mint-apps/hello`.
+
+**2. `app.json`** says what it is. Mint draws the app's tile and its whole Settings page from this file:
+
+```json
+{
+  "id": "hello",
+  "name": "Mint Hello",
+  "version": "1.0.0",
+  "api": 1,
+  "mint": "1.7.0",
+  "about": "Says hello",
+  "text": "Press the shortcut and a little hello shows in the middle of the screen.",
+  "privacy": "It sees nothing and sends nothing.",
+  "words": "hello hi greeting",
+  "features": ["A hello whenever you need one"],
+  "symbol": "hand.wave",
+  "tint": "#E8833A",
+  "author": "Alex",
+  "needs": [],
+  "run": "MintHello",
+  "commands": [{"key": "hello", "title": "Say hello"}],
+  "settings": [
+    {"title": "Hello", "rows": [
+      {"key": "keys", "type": "shortcut", "title": "Say hello", "command": "hello", "default": "ctrl+option+h"},
+      {"key": "loud", "type": "switch", "title": "In big letters", "default": false}
+    ]}
+  ]
+}
+```
+
+**3. `Sources/main.swift`** is the app:
+
+```swift
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Alex and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
+import AppKit
+
+@MainActor
+final class Hello: MintApp {
+    private let panel = GlassPanel()
+    private var settings = Settings()
+
+    func start(_ mint: Mint) { settings = mint.settings }
+    func changed(_ settings: Settings) { self.settings = settings }
+
+    func run(_ command: String, keys: String) {
+        let words = label("Hello!", size: settings.on("loud") ? 60 : 24, weight: .bold, color: Look.mint)
+        words.sizeToFit()
+        words.setFrameOrigin(NSPoint(x: 30, y: 20))
+        panel.glass.subviews.forEach { $0.removeFromSuperview() }
+        panel.glass.addSubview(words)
+        let screen = NSScreen.main?.frame ?? .zero
+        let size = NSSize(width: words.frame.width + 60, height: words.frame.height + 40)
+        panel.show(NSRect(x: screen.midX - size.width / 2, y: screen.midY, width: size.width, height: size.height))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.panel.hide() }
+    }
+}
+
+Mint.run { Hello() }
+```
+
+**4. Try it** in your own Mint. This builds it, puts it in the installed app and switches it on:
+
+```sh
+make try-app APP=hello
+```
+
+Change the code, run it again. Settings ▸ Mint apps has its page, with Remove at the bottom.
+
+**5. Open a pull request.** `python scripts/mint_apps.py check` tells you first if something is missing.
+
+## What `app.json` can say
+
+| Key | |
+|---|---|
+| `id` | The folder's name: 2 to 24 small letters and digits |
+| `name`, `about` | Its name (24 characters at most) and one line for the tile (48) |
+| `text`, `features`, `privacy` | For its page: a few sentences, a list of what it does (each fits one line: about 60 characters), and what happens to what it sees |
+| `words` | Words people may look for it by, in Settings' search and by voice |
+| `version` | `1.0.0`. **A change reaches people only when this goes up** |
+| `api` | `1` |
+| `mint`, `macos` | The oldest Mint and macOS it works with |
+| `symbol`, `tint` | An [SF Symbol](https://developer.apple.com/sf-symbols/) and a colour |
+| `author`, `credits` | You; and whose work you built on |
+| `needs` | `"accessibility"` (move, close, read windows), `"screen"` (pictures of the screen), or nothing. Ask for as little as you can |
+| `run` | The program's name |
+| `commands` | What it can be asked to do: by a shortcut, or by voice ("Mint, *say hello* with Mint Hello") |
+| `settings` | Sections with rows: `switch` (true or false), `choice` (`options`: `[value, words]` pairs), `shortcut` (gives a `command`) |
+
+Mint keeps the settings, records the shortcuts and holds them. Your app is told: `mint.settings` at the start, `changed` after
+that, `run` for a command.
+
+## What the kit gives you
+
+- `Mint.run { … }`, `MintApp`: start, settings, commands, the end. `mint.status("Watching", needs: ["screen"])` puts words on
+  the app's page; `mint.data` is a folder of your own; `mint.openSettings()` opens the page; `mint.log("…")` writes to Mint's log
+  (never what the user has on the screen).
+- `Look`, `GlassPanel`, `label`: Mint's look for a floating panel that doesn't take the place of the app in front.
+
+An app runs as part of Mint: it has the permissions Mint was given, and none of its own. It ends when Mint ends.
+
+## What we look at before merging
+
+An app can see and do what its permissions allow, on many people's Macs. So:
+
+- **It does what its page says,** and the page says all it does. Every option works.
+- **No network** unless the app is about it and the page says where it connects. No analytics, no ads, no accounts.
+- **Only sources.** No built files, no packages fetched while building, nothing downloaded and run later.
+- **Light.** No timer while nothing is happening; ask macOS to tell you instead. Mint has to feel weightless on an 8 GB Mac: a few
+  megabytes of memory at rest, no processor time.
+- **Plain words** in everything people read, and it works with Reduce Motion and VoiceOver.
+- **GPL-3.0-or-later**, with the licence line in every file. Code from elsewhere only if its licence allows it, with credit in
+  `credits`, in the source file and in [THIRD_PARTY.md](../THIRD_PARTY.md).
+- A name of its own. "Mint Something" is fine for an app that lives here; see [TRADEMARKS.md](../TRADEMARKS.md) for anywhere else.
+
+## Without the kit
+
+The kit is Swift, but what goes over the wire is simple: one JSON object a line, on standard input and output.
+
+| Mint says | |
+|---|---|
+| `{"type": "hello", "api": 1, "name": "Mint", "settings": {…}, "data": "/path"}` | First, once |
+| `{"type": "settings", "settings": {…}}` | An option changed |
+| `{"type": "do", "command": "hello", "keys": "ctrl+option+h"}` | A command; `keys` is empty when it came by voice |
+| `{"type": "quit"}` | End now. So does the input closing |
+
+| The app says | |
+|---|---|
+| `{"type": "ready"}` | It has started |
+| `{"type": "status", "text": "…", "needs": ["screen"]}` | Words for its page; the permissions it misses |
+| `{"type": "settings"}` | Open its page |
+| `{"type": "log", "text": "…"}` | A line for the log |

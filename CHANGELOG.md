@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Get more Mint apps.** Settings ▸ Mint apps has a new part, **Get more**: small apps that are not on your Mac until you click
+  Install. Each has its own page, an on/off switch and Remove, and uses no memory while it is off. They are free, reviewed
+  before they show there, and Mint installs only what is signed by its own maker.
+- **Mint Windows and Mint Switches are now optional.** A new Mint starts without their tabs, menu and shortcuts; both are under
+  Get more, and Install has them ready at once. If you use the window shortcuts, dragging, or the switches in the notch, they
+  stay; if the Windows tab or menu is all you used, install Mint Windows once to have it back. "Put Chrome on the left" and "dark mode"
+  work by voice with or without them.
+- **Mint Peek, the first new one.** Rest the pointer on an app in the Dock and see its windows as pictures: click one to go there,
+  close it or minimise it. ⌥Tab goes through all windows, not just apps, and typing finds one by name. ⌘Tab shows the windows of
+  the app you are on.
+- **Make your own.** An app is a folder in `mint-apps` with one small file that describes it and its Swift sources. Send a pull
+  request and it can show up for everyone. The guide is `mint-apps/README.md`.
+
 ## 1.6.0 (2026-12-24)
 
 - **Windows, the way Rectangle does it.** Mint now lays out windows itself: halves, corners, thirds, quarters, sixths,

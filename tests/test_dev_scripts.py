@@ -34,6 +34,17 @@ def test_dev_install_twice_then_undo_gives_back_the_apps_own_code(tmp_path):
     assert not (runtime / "__init__.py").exists()
 
 
+def test_dev_install_opens_the_app_without_the_shells_keys(tmp_path):
+    """Live (24 Dec): run by an agent, its session token and PYTHONDONTWRITEBYTECODE (10 MB more) ended up in Mint."""
+    env = {**_stubs(tmp_path), "SOME_AGENT_TOKEN": "secret", "PYTHONDONTWRITEBYTECODE": "1"}
+    (tmp_path / "bin/open").write_text(f"#!/bin/sh\nenv > '{tmp_path}/env.txt'\n")
+    (tmp_path / "home/Library/Application Support/Hey Mint/mint").mkdir(parents=True)
+    subprocess.run([str(ROOT / "scripts/dev_install.sh")], env=env, check=True, capture_output=True)
+    given = dict(line.split("=", 1) for line in (tmp_path / "env.txt").read_text().splitlines() if "=" in line)
+    assert given["HOME"] == env["HOME"] and given["USER"] and given["TMPDIR"]
+    assert "SOME_AGENT_TOKEN" not in given and "PYTHONDONTWRITEBYTECODE" not in given
+
+
 def test_dev_install_refuses_an_app_older_than_the_checkout(tmp_path):
     """Live (22 Dec): 1.2.2 code copied into the 1.2.1 app, which then refused to start."""
     from mint import __version__

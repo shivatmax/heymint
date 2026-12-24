@@ -360,6 +360,28 @@ The small apps inside Mint (windows, switches, files, dictation, clipboard, meet
 sidebar: `settings.MINT_APPS`, drawn as tiles by `mint.ui.settings_apps`. A new one needs its page in `settings.PAGES`, a
 colour, and a line and a scene in `settings_apps`.
 
+**Optional parts.** Mint Windows and Mint Switches are for who installs them (`mint.core.parts`, setting `mint_parts`; who used one
+before it was optional keeps it, `prefs._migrate`). Their code ships with Mint (about 120 KB), so Install is a setting: without it the
+notch has no tab, the menu bar no menu, Lite registers no shortcut and watches nothing, and the modules aren't loaded. The `mac`
+tool places windows and throws switches either way.
+
+**Mint apps that are added** are separate programs, not part of the download. Their sources are in `mint-apps/<id>` (an
+`app.json` and Swift files; `mint-apps/kit` is what they share, `mint-apps/README.md` is the guide for making one).
+`.github/workflows/mint-apps.yml` builds and signs the ones on `main` and publishes them, with a list (`index.json`), on the
+release named `mint-apps` (a pre-release, so the updater never takes it for a new Mint). `mint.tools.mint_apps` reads that list
+when Settings ▸ Mint apps opens, downloads one app when Install is clicked, and refuses it unless its sha256 is the one in the
+list, its signature is whole and by the same certificate as Mint's own, and it wants no more permissions than the list says. It
+goes to `installed-apps/<id>` in Mint's folder. Mint Lite runs the ones that are on (`mint.app.lite_apps`), each as its child:
+macOS then counts it as part of Mint, so it needs no permissions of its own, and a crash is only its own. They talk in lines
+of JSON over standard input and output; the app ends when its input closes. Lite holds the shortcuts (Mint's own win) and starts
+a crashed app again after 1, 5 and 20 s, then leaves it off. What was chosen is one setting, `mint_apps`. The app's page in
+Settings is drawn from its `app.json` (`settings_apps.app_page`). Nothing runs, and nothing is asked for on a timer, when no
+app is added.
+
+**Mint Peek** (`mint-apps/peek`) hears of the Dock through one Accessibility observer (the Dock's selected item changes under
+the pointer) and takes window pictures from the window server when a panel opens. A timer runs only while a panel is open, or
+while ⌘ is held until macOS's ⌘Tab row is there.
+
 Mint stays loaded by default (`unload_after_minutes` 0), so a hover on the notch is answered at once. Asleep, with the
 pointer away, nothing repeats on a short timer: every UI ticker (`gfx.pace`: notch, orb, island, agents bar, sharing
 keeper, the notch views) falls from 30 a second to a calm 1 s and then to `gfx.STANDBY` (30 s) once nothing has

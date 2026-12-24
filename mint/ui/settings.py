@@ -70,7 +70,7 @@ import AppKit
 import objc
 from PyObjCTools import AppHelper
 
-from mint.core import prefs
+from mint.core import parts, prefs
 from mint.ui import feel, settings_art
 from mint.ui.brands import BRANDS, ICON  # noqa: F401 - used here and by tests
 from mint.ui.brands import brand as _brand
@@ -346,13 +346,37 @@ SECTION_ICONS = {
 
 def side_key(key: str) -> str:
     """The sidebar entry a page belongs to."""
-    return "mint_apps" if key in MINT_APPS else key
+    return "mint_apps" if key in MINT_APPS or key.startswith(ADDED) else key
+
+
+ADDED = "app:"                  # a page of a Mint app that is (or can be) added: "app:<id>" (settings_apps.app_page)
+
+
+def page_title(key: str) -> str:
+    if key.startswith(ADDED):
+        from mint.ui import settings_apps
+        return settings_apps.known(key).name
+    return dict((k, t) for k, t, _ in PAGES)[key]
+
+
+def page_tint(key: str) -> tuple:
+    if key.startswith(ADDED):
+        from mint.ui import settings_apps
+        app = settings_apps.known(key)
+        if app is not None:
+            return app.tint
+    return PAGE_TINTS.get(key, (0.45, 0.5, 0.62))
 
 
 def page_for(key: str | None) -> str:
     """The page a key opens: itself, the page it was merged into, or General for a key that isn't one."""
     key = ALIASES.get(key or "", key or "")
-    return key if key in {k for k, _, _ in PAGES} else "general"
+    if key in {k for k, _, _ in PAGES}:
+        return key
+    from mint.ui import settings_apps
+    if key.startswith(ADDED):
+        return key if settings_apps.known(key) is not None else "mint_apps"
+    return ADDED + key if settings_apps.known(ADDED + key) is not None else "general"
 
 
 def search(query: str, limit: int = 12) -> list[tuple[str, str, str]]:
@@ -364,7 +388,8 @@ def search(query: str, limit: int = 12) -> list[tuple[str, str, str]]:
         return []
     found = []
     titles = dict((k, t) for k, t, _ in PAGES)
-    for order, (page, anchor, label, keys) in enumerate(SEARCH):
+    from mint.ui import settings_apps
+    for order, (page, anchor, label, keys) in enumerate(SEARCH + settings_apps.search_rows()):
         hay = f"{label} {titles.get(page, '')} {keys}".lower()
         tokens = re.findall(r"[\w']+", hay)
         label_tokens = re.findall(r"[\w']+", label.lower())
@@ -725,7 +750,7 @@ class _Page:
             if symbol is None:              # every section gets its page's colour
                 key = getattr(self.owner, "page_key", "general")
                 symbol = (dict((k, i) for k, _, i in PAGES).get(key, "circle") + ".fill",
-                          PAGE_TINTS.get(key, (0.45, 0.5, 0.62)))
+                          page_tint(key))
             x = 4
             if symbol:
                 image = AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_(symbol[0], None)
@@ -2395,7 +2420,7 @@ class SettingsWindow:
 
     def _notch_rows(self, page) -> None:
         """Appearance & Sound ▸ Notch parts (rows in the open card)."""
-        self._row_popup(page, "notch_open_to", "The open notch shows", OPEN_TO,
+        self._row_popup(page, "notch_open_to", "The open notch shows", [one for one in OPEN_TO if parts.has(one[0])],
                         "Auto: Home, or your coding agents while they work.", w=200)
         self._row_switch(page, "notch_words", "Words in the notch", "What Mint says, word by word, as it drops down.")
         self._row_switch(page, "notch_controls", "Controls on hover", "Mic, voice, chat, sleep and more when you point at it.")
@@ -2406,8 +2431,10 @@ class SettingsWindow:
         self._row_switch(page, "notch_calendar", "Calendar", "The week and today's events in the open notch.")
         self._row_switch(page, "notch_battery", "Battery", "The charge in the open notch, and a peek when you plug in or unplug.")
         self._row_switch(page, "notch_search", "Search in the notch", "Find files and apps from the notch; what Mint finds shows there too.")
-        self._row_switch(page, "notch_switches", "Mac switches", "Dark mode, keep awake, hidden files... Choose them in Mint apps.")
-        self._row_switch(page, "notch_windows", "Windows", "Halves, corners, or all windows of an app at once.")
+        if parts.has("switches"):
+            self._row_switch(page, "notch_switches", "Mac switches", "Dark mode, keep awake, hidden files... Choose them in Mint apps.")
+        if parts.has("windows"):
+            self._row_switch(page, "notch_windows", "Windows", "Halves, corners, or all windows of an app at once.")
         self._row_switch(page, "notch_composer", "Type in the notch", "The + in the open notch turns it into a box to type a request.")
 
     def _sound_rows(self, page) -> None:
@@ -4438,7 +4465,7 @@ class SettingsWindow:
         skeleton and is built again when they arrive. Facts read before (in this run) are returned at once while a
         fresh read runs behind them; the page is rebuilt when that one brings something new. A read still under
         way, or one that just finished, is reused."""
-        reader = getattr(self, f"_facts_{key}", None)
+        reader = (lambda: self._facts_added(key)) if key.startswith(ADDED) else getattr(self, f"_facts_{key}", None)
         if reader is None:
             return True, {}
         with self._jobs_lock:
@@ -4657,6 +4684,10 @@ class SettingsWindow:
         self._anchors = {}
         self._perm_seen = None                  # set again by a permissions section the page shows
         page = _Page(self, column, width)
+        if not parts.has(key):                  # Mint Windows or Mint Switches, not installed: its page offers it
+            from mint.ui import settings_apps
+            settings_apps.part_page(self, page, key)
+            return page
         facts = (True, {}) if key in PARTS_ONLY else self._facts(key)
         if facts is None:
             self._skeleton(page, key)
@@ -4666,7 +4697,10 @@ class SettingsWindow:
             self._problem_card(page, key, value)
             return page
         try:
-            getattr(self, f"_page_{key}")(page, value)
+            self._page_added(page, value) if key.startswith(ADDED) else getattr(self, f"_page_{key}")(page, value)
+            if key in parts.OPTIONAL:
+                from mint.ui import settings_apps
+                settings_apps.part_remove(self, page, key)
             if key not in PARTS_ONLY:
                 _SHAPES[key] = list(page.shape)
         except Exception as error:
@@ -4752,9 +4786,9 @@ class SettingsWindow:
         # The page: its title, then a scrolling column of cards.
         body_w = W - SIDEBAR
         self.page_key = page_for(self.page_key)
-        title = dict((k, t) for k, t, _ in PAGES)[self.page_key]
+        title = page_title(self.page_key)
         left = 0.0
-        if self.page_key in MINT_APPS:
+        if side_key(self.page_key) != self.page_key:
             self._back_button(content, SIDEBAR + PAD, H - 56)
             left = 36.0
         self._label(content, title, SIDEBAR + PAD + left, H - 58, body_w - 2 * PAD - 220 - left, h=28, size=20, bold=True)
@@ -4793,6 +4827,14 @@ class SettingsWindow:
     def _page_mint_apps(self, page, facts: dict) -> None:
         from mint.ui import settings_apps
         settings_apps.page(self, page)
+
+    def _facts_added(self, key: str) -> dict:
+        from mint.ui import settings_apps
+        return settings_apps.app_facts(key)
+
+    def _page_added(self, page, facts: dict) -> None:
+        from mint.ui import settings_apps
+        settings_apps.app_page(self, page, facts)
 
     # The sidebar: Search, then the pages in groups - or, while something is typed, what it finds.
 

@@ -5,7 +5,7 @@ WORKERS ?= $(shell cores=$$(sysctl -n hw.ncpu 2>/dev/null || nproc); \
   gb=$$(( $$(sysctl -n hw.memsize 2>/dev/null || echo 17179869184) / 1073741824 )); \
   w=$$(( gb / 2 )); [ $$w -gt $$cores ] && w=$$cores; [ $$w -lt 2 ] && w=2; echo $$w)
 
-.PHONY: help setup engine app install dev-install run demo test test-serial test-all ci lint guide clean
+.PHONY: help setup engine app install dev-install try-app run demo test test-serial test-all ci lint guide clean
 
 help:            ## Show the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
@@ -26,6 +26,9 @@ install:         ## Build and install ~/Applications/Mint.app
 
 dev-install:     ## Copy this checkout into the installed Hey Mint.app and restart it (--undo: scripts/dev_install.sh --undo)
 	scripts/dev_install.sh
+
+try-app:         ## Build one of mint-apps/ and switch it on in the installed Hey Mint: make try-app APP=peek
+	$(PY) scripts/mint_apps.py try $(APP)
 
 run:             ## Run from the checkout in the terminal (hands-free)
 	$(PY) -m mint --hands-free

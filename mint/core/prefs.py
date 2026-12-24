@@ -153,6 +153,9 @@ DEFAULTS: dict = {
     "window_rectangle_seen": False,
     "window_mac_tiling": [],        # the parts of macOS's own dragging to an edge that were on before window_drag took its place
     "notch_windows": True,          # notch mode: the Windows tab
+    # The Mint apps that were added (tools/mint_apps.py): {id: {"on", "version", "set": {option: value}}}.
+    "mint_parts": {},           # Mint's own optional apps that are installed: {"windows": True, "switches": True} (core/parts.py)
+    "mint_apps": {},
     # File Actions (file_ops.py): "Mint File Actions" in Finder's right-click ▸ Quick Actions menu.
     "file_actions_finder": True,
     # File Actions is its own feature (it runs in Mint Lite): on/off, which kinds of file it acts on, the wheel's
@@ -397,11 +400,10 @@ def _ensure_loaded() -> None:
             # Mint Lite and the full Mint can both be the first to load: look at the file again right before
             # writing, so one does not write over what the other just saved (or migrated).
             now = _load()
-            if now.get(UNLOAD_NEVER_KEY) and now != _values:
-                _values.clear()
-                _values.update(now)
-                _mtime = _mtime_now()
-            else:
+            _values.clear()
+            _values.update(now)
+            _mtime = _mtime_now()
+            if _migrate(_values):
                 _save()
 
 
@@ -424,6 +426,13 @@ def _migrate(values: dict) -> bool:
         values[UNLOAD_NEVER_KEY] = True
         if "unload_after_minutes" in values:
             values["unload_after_minutes"] = 0
+        changed = not fresh
+    if "mint_parts" not in values:
+        # Dec 2026: Mint Windows and Mint Switches are installed by who wants them (core/parts.py). Who uses one keeps it.
+        notch = values.get("notch_mode", DEFAULTS["notch_mode"]) and values.get("notch_switches") is not False
+        windows = any(values.get(key) for key in ("window_keys_on", "window_drag", "window_keys", "window_gap", "window_repeat"))
+        used = {"windows": windows, "switches": bool(notch)}
+        values["mint_parts"] = {} if fresh else {key: True for key, on in used.items() if on}
         changed = not fresh
     if int(values.get("display_version") or 0) >= DISPLAY_VERSION:
         return changed

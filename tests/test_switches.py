@@ -568,6 +568,7 @@ def test_settings_has_a_row_for_each_switch_that_shows_or_hides_it(monkeypatch):
     import objc
 
     from mint.ui import settings
+    monkeypatch.setattr(settings.parts, "has", lambda key: True)
     monkeypatch.setattr(switches, "available", lambda key: True)
     monkeypatch.setattr(settings.AppHelper, "callAfter", lambda fn, *a: None)
     monkeypatch.setattr(settings.AppHelper, "callLater", lambda *a: None)

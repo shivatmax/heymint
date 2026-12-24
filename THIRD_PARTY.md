@@ -25,6 +25,11 @@ restart in `meetings.py`), and the window-gone and process-on-the-mic call-end s
 battery and shelf views - follow [boring.notch](https://github.com/TheBoredTeam/boring.notch) by TheBoredTeam
 (GPL-3.0, the same licence as Hey Mint), re-implemented in Python.
 
+**Adapted:** Mint Peek (`mint-apps/peek`, an app that is added, not part of Mint's download) takes window pictures, brings a window
+forward and hears of the Dock and of ⌘Tab's row the way [DockDoor](https://github.com/ejbills/DockDoor) does (Copyright (C) 2024
+Ethan Bills, GPL-3.0, the same licence as Hey Mint), which itself follows [AltTab](https://github.com/lwouis/alt-tab-macos)
+(GPL-3.0); rewritten, much smaller, in Swift.
+
 **Adapted:** the way "ask my meetings" (`mint/tools/meeting_ask.py`) fuses word and meaning search by reciprocal rank
 and tidies the answer's `[n]` citations (unknown numbers dropped, runs merged, a pile over many meetings dropped), and its
 prompt rules, are re-implemented from `app/src/main/library/retrieve.ts`, `agentPrompt.ts` and `app/src/shared/citations.ts`

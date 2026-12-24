@@ -447,7 +447,8 @@ def signer(app: Path) -> dict:
                            capture_output=True, timeout=60)
             first = Path(temp) / "cert0"
             leaf = hashlib.sha256(first.read_bytes()).hexdigest() if first.exists() else ""
-    return {"adhoc": adhoc, "authority": authorities[0] if authorities else "",
+    known = bool(authorities) or "Signature=adhoc" in details or "not signed at all" in details      # else: it couldn't be read
+    return {"adhoc": adhoc, "known": known, "authority": authorities[0] if authorities else "",
             "leaf": leaf, "requirement": found.group(1).strip() if found else ""}
 
 

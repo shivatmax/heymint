@@ -3,7 +3,11 @@
 """Settings ▸ Mint apps: the parts of Mint that are small apps of their own (windows, switches, files, dictation, the
 clipboard, meetings), each a tile with a little scene that moves under the pointer. A click opens the app's own page.
 
-A new one needs a line in APPS, its page in settings.PAGES, and a scene here (one without gets its symbol)."""
+A new one needs a line in APPS, its page in settings.PAGES, and a scene here (one without gets its symbol). Two of them are only
+there for who installs them (core/parts.py): until then their tiles are in "Get more" and their pages say what they do.
+
+With them are the apps that were added (tools/mint_apps.py) and, in "Get more", the ones that can be. Their pages are drawn from
+what each says about itself (app_page): nothing in this file knows one by name, but for its scene."""
 
 from __future__ import annotations
 
@@ -11,7 +15,12 @@ import AppKit
 import objc
 import Quartz
 
-from mint.core import hotkeys, prefs
+import functools
+import threading
+import time
+
+from mint.core import hotkeys, parts, prefs
+from mint.tools import mint_apps
 from mint.ui import settings as _sw
 
 # (page key, what it does, in the order of the page)
@@ -21,7 +30,7 @@ APPS = (("windows", "Halves, corners, all windows at once"), ("switches", "Dark 
 TILE_H, SCENE_H, GAP = 146.0, 88.0, 14.0             # (three rows fit the window)
 STAGE = (120.0, 72.0)                    # the scene's own points, in the middle of its band
 MOVE = 0.42                              # s
-WATCHED = ("window_keys_on", "window_keys", "notch_switches", "notch_mode", "file_actions_on", "shortcuts", "meeting_auto_record")
+WATCHED = ("window_keys_on", "window_keys", "notch_switches", "notch_mode", "file_actions_on", "shortcuts", "meeting_auto_record", "mint_apps", parts.PREF)
 
 
 def status(key: str) -> tuple:
@@ -161,8 +170,21 @@ def _meetings(scene: Scene, rgb) -> None:
     scene.add((104, 4, 8, 8), (1.0, 0.27, 0.23, 1), 6, to=(102, 2, 12, 12))
 
 
+def _peek(scene: Scene, rgb) -> None:
+    """The Dock; over the app under the pointer, its windows come up."""
+    scene.add((14, 54, 92, 16), (1, 1, 1, 0.28), 6)
+    for n in range(5):
+        fill = WHITE if n == 2 else SOFT
+        scene.add((21 + 17 * n, 57, 10, 10), fill, 3, to=(20 + 17 * n, 52, 12, 12) if n == 2 else None)
+    for n, x in enumerate((20, 64)):
+        card = scene.add((x + (12 if n == 0 else -4), 22, 28, 24), SOFT if n == 0 else WHITE, 4, to=(x, 4, 36, 40))
+        scene.add((4, 4, 20, 9), _ink(rgb, 0.35), 1.5, to=(5, 6, 26, 19), parent=card)
+        scene.add((4, 17, 12, 2.5), _ink(rgb), 1, to=(5, 30, 17, 3), parent=card)
+
+
 SCENES = {"windows": _windows, "switches": _switches, "files": _files, "speech": _speech, "clipboard": _clipboard,
           "meetings": _meetings}
+ADDED_SCENES = {_sw.ADDED + "peek": _peek}           # (one without gets its symbol)
 
 
 # --- the tiles -----------------------------------------------------------------------------------------------------------
@@ -193,7 +215,7 @@ def _band(tile, key: str, symbol: str, rgb: tuple, w: float):
     colours.setEndPoint_((1.0, 1.0))
     band.layer().addSublayer_(colours)
     tile.addSubview_(band)
-    draw = SCENES.get(key)
+    draw = SCENES.get(key) or ADDED_SCENES.get(key)
     if draw is None:
         picture = AppKit.NSImageView.alloc().initWithFrame_(AppKit.NSMakeRect(w / 2 - 22, SCENE_H / 2 - 22, 44, 44))
         picture.setImage_(AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_(symbol, None))
@@ -208,38 +230,383 @@ def _band(tile, key: str, symbol: str, rgb: tuple, w: float):
     return scene
 
 
+def _tile(owner, page, n: int, key: str, title: str, symbol: str, words: str, rgb: tuple, state: str, on: bool, act=None) -> None:
+    """The n-th tile from page.y on. `act`: its corner is a button."""
+    w = (page.width - GAP) / 2
+    tile = MintAppTile.alloc().initWithFrame_(AppKit.NSMakeRect((n % 2) * (w + GAP), page.y + (n // 2) * (TILE_H + GAP), w, TILE_H))
+    tile.setWantsLayer_(True)
+    _sw._tint(tile, rgb, 0.08, 0.28)
+    tile.layer().setCornerRadius_(14)
+    tile.layer().setMasksToBounds_(True)
+    tile.scene = _band(tile, key, symbol, rgb, w)
+    chip_w = 0.0
+    if state:
+        chip_w = min(_sw._text_width(state, 11, bold=True) + 20, w * 0.48)
+        chip = owner._chip(tile, state, w - 12, SCENE_H + 20, rgb if on or act else "off", handler=act, max_w=chip_w)
+        if act is not None:
+            chip.layer().setBackgroundColor_(_sw._cgc(_sw._rgb(rgb)))
+            chip.label.setTextColor_(AppKit.NSColor.whiteColor())
+            chip.button.setAccessibilityLabel_(f"{state} {title}")
+    name = owner._label(tile, title, 14, SCENE_H + 11, w - 14 - 12 - chip_w - 6, h=19, size=14, bold=True)
+    name.setLineBreakMode_(AppKit.NSLineBreakByTruncatingTail)
+    small = owner._label(tile, words, 14, SCENE_H + 32, w - 26, h=16, size=12, alpha=0.62)
+    small.setLineBreakMode_(AppKit.NSLineBreakByTruncatingTail)
+    tile.on_click = lambda _tile: owner.select(key)
+    tile.setAccessibilityElement_(True)
+    tile.setAccessibilityRole_(AppKit.NSAccessibilityButtonRole)
+    tile.setAccessibilityLabel_(f"{title}, {words}, {state}")
+    page.doc.addSubview_(tile)
+
+
 def page(owner, page) -> None:
     """Settings ▸ Mint apps."""
     titles = {key: (title, symbol) for key, title, symbol in _sw.PAGES}
-    owner._label(page.doc, "Small apps that come with Mint. Open one to see what it does and set it up.", 4, page.y,
+    owner._label(page.doc, "Your small apps inside Mint. Open one to see what it does and set it up.", 4, page.y,
                  page.width - 8, h=18, size=12, alpha=0.65)
     page.gap(32)
-    w = (page.width - GAP) / 2
-    for n, (key, words) in enumerate(APPS):
-        title, symbol = titles[key]
-        rgb = _sw.PAGE_TINTS[key]
-        tile = MintAppTile.alloc().initWithFrame_(AppKit.NSMakeRect((n % 2) * (w + GAP), page.y + (n // 2) * (TILE_H + GAP),
-                                                                    w, TILE_H))
-        tile.setWantsLayer_(True)
-        _sw._tint(tile, rgb, 0.08, 0.28)
-        tile.layer().setCornerRadius_(14)
-        tile.layer().setMasksToBounds_(True)
-        tile.scene = _band(tile, key, symbol, rgb, w)
-        state, on = status(key)
-        chip_w = 0.0
-        if state:
-            chip_w = min(_sw._text_width(state, 11, bold=True) + 20, w * 0.48)
-            owner._chip(tile, state, w - 12, SCENE_H + 20, rgb if on else "off", max_w=chip_w)
-        name = owner._label(tile, title, 14, SCENE_H + 11, w - 14 - 12 - chip_w - 6, h=19, size=14, bold=True)
-        name.setLineBreakMode_(AppKit.NSLineBreakByTruncatingTail)
-        small = owner._label(tile, words, 14, SCENE_H + 32, w - 26, h=16, size=12, alpha=0.62)
-        small.setLineBreakMode_(AppKit.NSLineBreakByTruncatingTail)
-        tile.on_click = lambda _tile, k=key: owner.select(k)
-        tile.setAccessibilityElement_(True)
-        tile.setAccessibilityRole_(AppKit.NSAccessibilityButtonRole)
-        tile.setAccessibilityLabel_(f"{title}, {words}, {state}")
-        page.doc.addSubview_(tile)
-    rows = (len(APPS) + 1) // 2
-    page.gap(rows * (TILE_H + GAP))
+    own = [(key, words) for key, words in APPS if parts.has(key)]
+    for n, (key, words) in enumerate(own):
+        _tile(owner, page, n, key, *titles[key], words, _sw.PAGE_TINTS[key], *status(key))
+    here = list(mint_apps.installed().values())
+    for n, app in enumerate(here, len(own)):
+        fresh, on = mint_apps.update_for(app), mint_apps.is_on(app.id)
+        doing = mint_apps.working.get(app.id)
+        _tile(owner, page, n, _sw.ADDED + app.id, app.name, app.symbol, app.about, app.tint,
+              doing or ("Update" if fresh else _keys(app) if on else "Off"), on,
+              functools.partial(get, owner, app.id) if fresh and not doing else None)
+    page.gap((len(own) + len(here) + 1) // 2 * (TILE_H + GAP))
+    there, ours = mint_apps.more(), [(key, words) for key, words in APPS if not parts.has(key)]
+    if there or ours:
+        page.gap(8)
+        owner._label(page.doc, "Get more", 4, page.y, page.width - 8, h=20, size=15, bold=True)
+        owner._label(page.doc, "Free, and checked before they show here. What you don't install never runs.", 4, page.y + 21,
+                     page.width - 8, h=18, size=12, alpha=0.65)
+        page.gap(50)
+        for n, (key, words) in enumerate(ours):
+            _tile(owner, page, n, key, *titles[key], words, _sw.PAGE_TINTS[key], "Install", False, functools.partial(put_in, owner, key))
+        for n, app in enumerate(there, len(ours)):
+            why, doing = mint_apps.why_not(app), mint_apps.working.get(app.id)
+            failed = mint_apps.errors.get(app.id)
+            _tile(owner, page, n, _sw.ADDED + app.id, app.name, app.symbol,
+                  f"Couldn't install: {failed}" if failed and not doing else app.about, app.tint, doing or why or "Install", False,
+                  None if doing or why else functools.partial(get, owner, app.id))
+        page.gap((len(there) + len(ours) + 1) // 2 * (TILE_H + GAP))
     for key in WATCHED:                      # a change elsewhere (by voice, in the menu) shows here
         owner._drawn[key] = prefs.get(key)
+    _look(owner)
+
+
+# --- the two of Mint's own that are installed (core/parts.py) ----------------------------------------------------------------
+
+PARTS = {
+    "windows": (("Halves, corners and thirds, with shortcuts or by dragging",
+                 "All windows of an app at once: a grid, side by side, or a stack",
+                 "A Windows tab in the open notch, and a Windows menu in the menu bar"),
+                "It can take the place of Rectangle: your choices there come along."),
+    "switches": (("Dark mode, keep awake, hidden files, the Dock, mute and more, one click away in the open notch",
+                  "You choose which switches show"), "The switches show in the notch, so Mint has to live there.")}
+
+
+def put_in(owner, key: str) -> None:
+    """Install one: it comes with Mint, so there is nothing to wait for."""
+    def work() -> None:
+        parts.add(key)
+        _sw.AppHelper.callAfter(_again, owner, "mint_apps", key)
+    threading.Thread(target=work, daemon=True, name="mint-part").start()
+
+
+def part_page(owner, page, key: str) -> None:
+    """The page of one that isn't installed: what it does, and Install."""
+    title, symbol = next((t, s) for k, t, s in _sw.PAGES if k == key)
+    tint, (features, note) = _sw.PAGE_TINTS[key], PARTS[key]
+    owner._drawn[parts.PREF] = prefs.get(parts.PREF)
+    _scene_card(page, key, symbol, tint)
+    page.section()
+    _sw._tint(page.card, tint, 0.10, 0.30)
+    owner._row_buttons(page, title, [("Install", 90, functools.partial(put_in, owner, key), True)],
+                       hint="Free, and already part of your download: it is ready at once.")
+    page.end()
+    page.section("What it does", icon=("sparkles", tint))
+    for line in features:
+        page.row(line)
+    page.end(f"{note} By voice it works without this too.")
+
+
+def part_remove(owner, page, key: str) -> None:
+    """The end of the page of one that is."""
+    title = next(t for k, t, _ in _sw.PAGES if k == key)
+    owner._drawn[parts.PREF] = prefs.get(parts.PREF)
+
+    def gone() -> None:
+        owner.select("mint_apps")
+
+        def work() -> None:
+            if not parts.remove(key):
+                _sw.AppHelper.callAfter(owner.select, key)       # still there: its page again
+                return
+            _sw.AppHelper.callAfter(_again, owner, "mint_apps")
+        threading.Thread(target=work, daemon=True, name="mint-part").start()
+    page.section()
+    owner._row_buttons(page, f"Remove {title}", [("Remove", 90, gone)],
+                       hint="macOS didn't let its own window dragging be put back, so it is still here. Try again in a moment."
+                       if key in parts.refused and prefs.get("window_drag") else "It stops at once. You can install it again any time, with what you chose here.")
+    page.end()
+
+
+# --- the apps that are added ------------------------------------------------------------------------------------------------
+
+def known(key: str):
+    """The app of a page "app:<id>": as it is on this Mac, or in the list."""
+    ident = key.partition(":")[2]
+    return mint_apps.get(ident) or mint_apps.catalogue().get(ident)
+
+
+def search_rows() -> list:
+    """For the search in Settings."""
+    every = {**mint_apps.catalogue(), **mint_apps.installed()}
+    return [(_sw.ADDED + app.id, "", f"Mint apps ▸ {app.name}", app.words) for app in every.values()]
+
+
+def _keys(app) -> str:
+    """The corner of a tile that is on: its first shortcut."""
+    keys = [hotkeys.display(value) for _, value in mint_apps.shortcuts(app).values()]
+    return keys[0] if keys else "On"
+
+
+def _shows(owner, *keys) -> bool:
+    return owner.window is not None and owner.page_key in keys
+
+
+def _again(owner, *keys) -> None:
+    """Main thread: draw the page anew if it is one of these."""
+    if _shows(owner, *keys) and _sw._recorder[0] is None:
+        for key in keys:
+            _sw._FACTS_CACHE.pop(key, None)
+        owner.refresh(keep_scroll=True)
+
+
+def _look(owner) -> None:
+    """Behind the page: is there anything new in the list?"""
+    key = owner.page_key
+
+    def work() -> None:
+        if mint_apps.look():
+            _sw.AppHelper.callAfter(_again, owner, key)
+    threading.Thread(target=work, daemon=True, name="mint-apps-list").start()
+
+
+def get(owner, ident: str) -> None:
+    """Install (or update) one: the tile and the page say how it goes."""
+    if ident in mint_apps.working:
+        return
+    mint_apps.errors.pop(ident, None)
+    mint_apps.working[ident] = "Installing…" if mint_apps.get(ident) is None else "Updating…"
+    pages = ("mint_apps", _sw.ADDED + ident)
+
+    def work() -> None:
+        try:
+            mint_apps.install(ident)
+        except mint_apps.Refused:
+            pass                             # (kept in errors: the page shows it)
+        finally:
+            mint_apps.working.pop(ident, None)
+            _sw.AppHelper.callAfter(_again, owner, *pages)
+    threading.Thread(target=work, daemon=True, name=f"mint-app-{ident}").start()
+    _again(owner, *pages)
+
+
+def app_facts(key: str) -> dict:
+    """What its program says and what macOS allows (a reader thread)."""
+    from mint.app import lite_client
+    from mint.core import permissions
+    app = known(key)
+    if app is None or app.folder is None:
+        return {}
+    lite = lite_client.request("mint_apps", 1.5)
+    allowed = permissions.snapshot(kinds=app.needs, wait=2.0) if app.needs else {}
+    return {"helper": bool(lite.get("ok")), "now": (lite.get("apps") or {}).get(app.id) or {}, "allowed": allowed}
+
+
+def app_page(owner, page, facts: dict) -> None:
+    app = known(owner.page_key)
+    if app is None:                          # removed meanwhile (by voice)
+        owner.page_key = "mint_apps"
+        return globals()["page"](owner, page)
+    owner._drawn["mint_apps"] = prefs.get("mint_apps")
+    _head(owner, page, app, facts)
+    if app.folder is None:
+        _before(owner, page, app)
+        return
+    missing = [kind for kind in app.needs if facts.get("allowed", {}).get(kind) in ("ask", "denied")]
+    if missing and mint_apps.is_on(app.id):
+        page.section("Needs your OK")
+        for kind in missing:
+            owner._perm_row(page, kind, facts["allowed"][kind], mint_apps.NEEDS[kind] + ".", badge=False)
+        page.end(f"macOS asks for {prefs.name()}: its apps use the same permissions.")
+    for title, note, rows in app.sections:
+        page.section(title, icon=(app.symbol, app.tint))
+        for row in rows:
+            _option(owner, page, app, row, facts)
+        page.end(note)
+    _about(owner, page, app)
+    _look(owner)
+
+
+def _scene_card(page, key: str, symbol: str, tint: tuple) -> None:
+    """The top of a page: the picture of its tile, as it is under the pointer."""
+    band = _sw._SettingsFlipped.alloc().initWithFrame_(AppKit.NSMakeRect(0, page.y, page.width, SCENE_H))
+    band.setWantsLayer_(True)
+    band.layer().setCornerRadius_(14)
+    band.layer().setMasksToBounds_(True)
+    page.doc.addSubview_(band)
+    scene = _band(band, key, symbol, tint, page.width)
+    if scene is not None:
+        scene.play(True)
+    page.gap(SCENE_H + 12)
+
+
+def _head(owner, page, app, facts: dict) -> None:
+    """Its picture, what it is, and the one thing to do: install it, or switch it on or off."""
+    ident, doing = app.id, mint_apps.working.get(app.id)
+    _scene_card(page, _sw.ADDED + ident, app.symbol, app.tint)
+    page.section()
+    _sw._tint(page.card, app.tint, 0.10, 0.30)
+    if app.text:
+        page.text(app.text, size=12, alpha=0.8)
+    failed = "" if doing else mint_apps.errors.get(ident, "")
+    if app.folder is None:
+        why = mint_apps.why_not(app)
+        size = f"{max(1, round(app.size / 1000)):,} KB" if app.size < 1_000_000 else f"{app.size / 1_000_000:.1f} MB"
+        hint = f"Couldn't install it: {failed}." if failed else f"{why}." if why else f"Free. Downloads {size}."
+        if doing or why:
+            owner._row_badge(page, app.name, doing or why, "info", hint=hint)
+        else:
+            owner._row_buttons(page, app.name, [("Install", 90, functools.partial(get, owner, ident), True)], hint=hint)
+        page.end()
+        return
+    now, on = facts.get("now") or {}, mint_apps.is_on(ident)
+    card, top, x, h = page.row(app.name, _state(app, on, facts), control_w=38, icon=_sw._symbol_icon(app.symbol, app.tint))
+
+    def turned(value: bool) -> None:
+        mint_apps.turn(ident, value)
+        owner._drawn["mint_apps"] = prefs.get("mint_apps")
+        _soon(owner, ident)
+    switch = owner._switch(card, x, top + (h - 22) / 2, on, turned)
+    switch.setAccessibilityLabel_(app.name)
+    if on and now.get("stopped"):
+        def again() -> None:
+            from mint.app import lite_client
+            threading.Thread(target=lambda: lite_client.request("mint_app_again", 2.0, id=ident), daemon=True).start()
+            _soon(owner, ident)
+        owner._row_buttons(page, "It stopped by itself several times", [("Start again", 110, again, True)])
+    fresh = mint_apps.update_for(app)
+    if fresh is not None:
+        if doing:
+            owner._row_badge(page, f"Version {fresh.version}", doing, "info")
+        else:
+            owner._row_buttons(page, f"Version {fresh.version} is out", [("Update", 90, functools.partial(get, owner, ident), True)],
+                               hint=f"Couldn't update it: {failed}." if failed else "")
+    page.end()
+
+
+def _state(app, on: bool, facts: dict) -> str:
+    now = facts.get("now") or {}
+    if not on:
+        return "Off. It takes no memory."
+    why = mint_apps.why_not(app)
+    if why:
+        return why + "."
+    if not facts.get("helper", True):
+        return f"{prefs.name()}'s helper isn't running: it waits until it is back."
+    return str(now.get("text") or "") or ("On." if now.get("ready") or not facts else "Stopped." if now.get("stopped") else "Starting…")
+
+
+def _soon(owner, ident: str) -> None:
+    """Its program starts or stops: look again when it has."""
+    def work() -> None:
+        time.sleep(1.2)
+        _sw.AppHelper.callAfter(_again, owner, _sw.ADDED + ident)
+    threading.Thread(target=work, daemon=True, name="mint-app-look").start()
+
+
+def _before(owner, page, app) -> None:
+    """What to know before installing it."""
+    if app.features:
+        page.section("What it does", icon=("sparkles", app.tint))
+        for line in app.features:
+            page.row(line)
+        page.end()
+    page.section("What it may do on your Mac", icon=("hand.raised.fill", app.tint))
+    for kind in app.needs:
+        from mint.core import permissions
+        page.row(permissions.title(kind), mint_apps.NEEDS[kind] + ".", icon=f"perm:{kind}")
+    if not app.needs:
+        page.row("No permissions", "It can't see your screen or change your windows.")
+    page.end(app.privacy)
+    _about(owner, page, app)
+
+
+def _about(owner, page, app) -> None:
+    page.section("About", icon=("info.circle.fill", app.tint))
+    page.row(f"{app.name} {app.version}", f"By {app.author}. Free and open source." + (f" {app.credits}" if app.credits else ""))
+    if app.folder is not None:
+        def gone() -> None:
+            owner.select("mint_apps")
+
+            def work() -> None:
+                mint_apps.remove(app.id)
+                _sw.AppHelper.callAfter(_again, owner, "mint_apps")
+            threading.Thread(target=work, daemon=True, name="mint-app-remove").start()
+        owner._row_buttons(page, "Remove it from this Mac", [("Remove", 90, gone)],
+                           hint="Its settings go too. You can install it again any time.")
+    page.end(app.privacy if app.folder is not None else "")
+
+
+def _option(owner, page, app, row, facts: dict) -> None:
+    def keep(value) -> None:
+        mint_apps.set_value(app, row.key, value)
+        owner._drawn["mint_apps"] = prefs.get("mint_apps")
+
+    have = mint_apps.value(app, row.key)
+    if row.kind == "switch":
+        card, top, x, h = page.row(row.title, row.hint, control_w=38)
+        owner._switch(card, x, top + (h - 22) / 2, have, keep).setAccessibilityLabel_(row.title)
+    elif row.kind == "choice":
+        values = [value for value, _ in row.options]
+        w = _sw.settings_art.fit_width(_sw._menu(_sw.settings_art.popup(AppKit.NSMakeRect(0, 0, 160, 26)), row.options), 160,
+                                       page.width * 0.55)
+        card, top, x, h = page.row(row.title, row.hint, control_w=w)
+        popup = _sw._menu(_sw.settings_art.popup(AppKit.NSMakeRect(x, top + (h - 26) / 2, w, 26)), row.options)
+        _sw.settings_art.fit(popup, w)
+        popup.selectItemAtIndex_(values.index(have))
+        popup.setAccessibilityLabel_(row.title)
+        owner._on(popup, lambda c: keep(values[c.indexOfSelectedItem()]))
+        card.addSubview_(popup)
+    else:
+        _shortcut(owner, page, app, row, have, facts)
+
+
+def _shortcut(owner, page, app, row, have: str, facts: dict) -> None:
+    from mint.tools import windows
+    hint = row.hint
+    if have and windows.clashes(have):
+        hint = "Mint already uses these keys."
+    elif have and row.key in ((facts.get("now") or {}).get("taken") or ()):
+        hint = "Something else on this Mac uses these keys."
+    card, top, x, h = page.row(row.title, hint, control_w=222)
+    button = owner._button(card, "", x, top + (h - 28) / 2, 150, lambda: None)
+    button.setTitle_(hotkeys.display(have) or "Not set")
+
+    def change(value: str) -> None:
+        _sw.cancel_recording()
+        mint_apps.set_value(app, row.key, value)
+        owner._drawn["mint_apps"] = prefs.get("mint_apps")
+        _sw.AppHelper.callAfter(_again, owner, _sw.ADDED + app.id)
+        _soon(owner, app.id)                 # (whether macOS gave the keys is known a moment later)
+
+    def record(_control) -> None:
+        def done(value) -> None:
+            button.setTitle_(hotkeys.display(have) or "Not set") if value is None else change(value)
+        _sw.record_keys(False, button.setTitle_, done)
+    owner._on(button, record)
+    owner._button(card, "Clear", x + 158, top + (h - 28) / 2, 64, lambda: change(""))
