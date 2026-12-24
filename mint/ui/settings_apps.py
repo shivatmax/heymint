@@ -218,8 +218,23 @@ def _quit(scene: Scene, rgb) -> None:
     scene.add((50.5, 67, 3, 2), WHITE, 1)
 
 
-ADDED_SCENES = {_sw.ADDED + "peek": _peek, _sw.ADDED + "widgets": _widgets,
-                _sw.ADDED + "quit": _quit}                                               # (one without gets its symbol)
+def _compress(scene: Scene, rgb) -> None:
+    """Three pages over a small packet; they go in, and its zipper closes."""
+    for rest, fill, lines in (((27, 12, 26, 34), SOFT, (14, 10)), ((67, 12, 26, 34), SOFT, (16, 12)), ((45, 3, 30, 40), WHITE, (20, 20, 12))):
+        page = scene.add(rest, fill, 4, to=(51, 44, 18, 14), to_fill=(1, 1, 1, 0))
+        for n, w in enumerate(lines):
+            scene.add((5, 7 + 7 * n, w, 3), _ink(rgb, 0.5), 1.5, to=(3, 3 + 3 * n, 8, 1), to_fill=_ink(rgb, 0), parent=page)
+    packet = scene.add((22, 34, 76, 36), WHITE, 9, to=(34, 24, 52, 38))
+    teeth = _ink(rgb, 0.75)
+    for n in range(9):                       # open at rest: two rows apart; closed: they meet
+        up = n % 2 == 0
+        scene.add((9.5 + 6.5 * n, 6 if up else 14, 5, 3), teeth, 1, to=(7 + 4.3 * n, 13 if up else 16, 4.3, 3), parent=packet)
+    pull = scene.add((4, 7.5, 10, 8), (*rgb, 1.0), 2.5, to=(39, 12, 10, 8), parent=packet)
+    scene.add((2.5, 6, 5, 12), (*rgb, 1.0), 2.5, parent=pull)
+
+
+ADDED_SCENES = {_sw.ADDED + "peek": _peek, _sw.ADDED + "widgets": _widgets, _sw.ADDED + "quit": _quit,
+                _sw.ADDED + "compress": _compress}            # (one without gets its symbol)
 
 
 # --- the card in the sidebar -------------------------------------------------------------------------------------------------

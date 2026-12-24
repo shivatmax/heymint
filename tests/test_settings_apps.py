@@ -191,9 +191,9 @@ def test_the_scenes_move_and_go_back_and_stay_still_when_asked(monkeypatch):
     import Quartz
 
     from mint.ui import kinetics
-    for key, draw in settings_apps.SCENES.items():
+    for key, draw in {**settings_apps.SCENES, **settings_apps.ADDED_SCENES}.items():
         scene = settings_apps.Scene(Quartz.CALayer.layer())
-        draw(scene, settings.PAGE_TINTS[key])
+        draw(scene, settings.PAGE_TINTS.get(key, (0.2, 0.6, 0.8)))
 
         def now(scene=scene):
             return [(layer.frame().origin.x, layer.frame().origin.y, layer.frame().size.width, layer.frame().size.height)

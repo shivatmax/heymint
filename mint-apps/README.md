@@ -10,6 +10,7 @@ You can make one. When your pull request is merged, GitHub builds it, signs it, 
 | [`peek`](peek) | Mint Peek: windows as pictures from the Dock, ⌥Tab through all windows |
 | [`widgets`](widgets) | Mint Widgets: 22 soft widgets for the desktop, coloured from the wallpaper |
 | [`quit`](quit) | Mint Quit: close an app's last window and the app quits |
+| [`compress`](compress) | Mint Compress: files into a small zip or 7z, and archives back into files |
 | [`kit`](kit) | Not an app: the code every app shares |
 
 ## Make one in five minutes
