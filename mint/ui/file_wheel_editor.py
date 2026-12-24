@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
-"""The wheel editor: choose which actions each kind of file gets on the quick wheel (Settings ▸ File actions ▸
+"""The wheel editor: choose which actions each kind of file gets on the quick wheel (Settings ▸ Mint apps ▸ Files ▸
 "Customize wheel…", the gear on the wheel's centre, or "customize the file wheel").
 
     ┌─────────────────────────────────────────────────────────────┐

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
 """The names and terms a meeting's transcript is likely to get wrong, for the speech model and the notes prompt.
 
-The words come from, in this order (the surest first): "Words to spell exactly" (Settings > Dictation), the people
+The words come from, in this order (the surest first): "Words to spell exactly" (Settings > Mint apps > Dictation), the people
 invited to the call (from the calendar event), their companies (from their work e-mail addresses), the meeting's
 title when it came from the calendar, and then Mint's own vocabulary (mint.voice.vocab: names, channels, jargon the
 user has taught it). At most LIMIT, no duplicates.

@@ -385,7 +385,8 @@ def page_title(key: str) -> str:
     try:
         from mint.ui import settings as settings_window
         key = settings_window.page_for(key)
-        return dict((k, t) for k, t, _ in settings_window.PAGES).get(key) or PAGE_TITLES.get(key, key)
+        title = dict((k, t) for k, t, _ in settings_window.PAGES).get(key) or PAGE_TITLES.get(key, key)
+        return f"Mint apps ▸ {title}" if key in settings_window.MINT_APPS else title
     except Exception:
         return PAGE_TITLES.get(key, key)
 
@@ -622,6 +623,23 @@ def _open(page: str, anchor: str) -> bool:
         return False
 
 
+_FILLER = {"the", "my", "open", "show", "me", "settings", "setting", "options", "preferences", "page", "please"}
+_MACS_OWN = {"mac", "macos", "os", "s", "system", "apple", "computer", "on", "in", "this"}     # "my Mac's system settings"
+
+
+def _app_page(words: str, reason: str) -> str:
+    """The page of a small app of Mint's when its settings are what is asked for ("the dictation settings", "Mint
+    Windows"), '' else ("set up dictation" is about its keys)."""
+    from mint.ui import settings as settings_window
+    said, me = _norm(words).split(), {"mint", _norm(_name())}
+    asked = me & set(said) or {"settings", "setting", "options", "preferences", "page"} & set(said + _norm(reason).split())
+    name = " ".join(w for w in said if w not in me | _FILLER)
+    if not me & set(said) and (name == "mac" or name == "recording" and "screen" in _norm(reason).split()):
+        return ""                                     # (macOS's own settings)
+    page = "mint_apps" if name == "apps" and me & set(said) else settings_window.ALIASES.get(name, name)
+    return page if asked and page in settings_window.MINT_APPS | {"mint_apps"} else ""
+
+
 def open_setup(args: dict) -> str:
     args = args or {}
     words = str(args.get("feature") or "").strip()
@@ -637,6 +655,20 @@ def open_setup(args: dict) -> str:
         if not _open(mine.page, ""):
             return f"NOT OPENED (Settings can't be opened from here). {own_settings.describe(mine)}"
         return f"OPENED {own_settings.where(mine)}. {own_settings.describe(mine)} Say it in one short sentence."
+    page = _app_page(words, reason)
+    if page:
+        if not _open(page, ""):
+            return f"NOT OPENED (Settings can't be opened from here). It is in {_name()} Settings ▸ {page_title(page)}."
+        return f"OPENED {_name()} Settings ▸ {page_title(page)}. Say so in a few words."
+    about = [w for w in _norm(words).split() if w not in _FILLER]
+    # (only "settings", or Mint's: a word in another script is a word too, and _norm drops it)
+    if "settings" in _norm(words).split() and words.isascii() and \
+            set(about) <= {"mint", "s", "your", "all", "go", "to", "for", _norm(_name())}:
+        return f"OPENED {_name()} Settings. Say so in a few words." if _open("general", "") else \
+            "NOT OPENED (Settings can't be opened from here)."
+    if {"mac", "macos", "system"} & set(about) and set(about) <= _MACS_OWN:
+        return ("NOT OPENED: that is macOS's own System Settings, not yours: open it with the mac tool "
+                "(control=settings).")
     feature = resolve(words)
     if feature is None:
         return (f"NOT OPENED: no setup called '{words}'. Known: " + ", ".join(f.title for f in FEATURES)

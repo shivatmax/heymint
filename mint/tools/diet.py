@@ -97,7 +97,8 @@ FAMILIES: dict[str, dict] = {
         "hint": "the Mac's own settings and music, not Mint's look",
         "tools": ("music", "mac", "system_action"),
         "words": "music song play pause spotify playlist artist album next skip brightness dark mode lock sleep "
-                 "mute focus do not disturb window layout half maximize split night shift wifi keep awake "
+                 "mute focus do not disturb window windows layout half third corner maximize split arrange tile "
+                 "grid columns side stack cascade night shift wifi keep awake "
                  "mission control settings display hidden files extensions dock menu bar desktop icons widgets "
                  "stage manager true tone natural scroll scrolling screen saver",
         "prompts": ("music", "macctl")},

@@ -10,7 +10,7 @@
 
 It opens the first time Copilot is turned on (the pill, the voice tool or the Settings switch) WITHOUT holding Copilot
 back: Copilot is already running with what Mint knows (your name from Settings > You) and picks the profile up as soon
-as you save. It also opens from Settings > Meetings > Edit Copilot profile.... It runs as its own small process
+as you save. It also opens from Settings > Mint apps > Meetings > Edit Copilot profile.... It runs as its own small process
 (`python -m mint.ui.copilot_setup`), so any caller can open it from any thread, and exits when closed. Asking again
 while it is open only brings it to the front (one distributed notification, no polling). The window is excluded from
 screen sharing. What is saved is decided by `mint.tools.copilot_profile`; `submit()` here is the pure part.

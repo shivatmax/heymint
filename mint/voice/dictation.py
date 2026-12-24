@@ -701,7 +701,7 @@ def _end(mode: str, **extra) -> None:
                 _tell("The dictation before this one is on the clipboard", "Press ⌘V where you want it.")
             else:
                 _tell("The dictation before this one wasn't pasted",
-                      "It is in Settings ▸ Dictation ▸ Recent dictations." if _keep() else "Please say it again.")
+                      "It is in Settings ▸ Mint apps ▸ Dictation ▸ Recent dictations." if _keep() else "Please say it again.")
         return
     if mode == "done":
         _live_view("done", extra.get("text", ""), bool(extra.get("pasted", True)), *((note,) if note else ()))
@@ -1161,7 +1161,7 @@ def _write(pcm: bytes) -> None:
     if engine() == "local":
         try:
             if not local_speech_ready():
-                raise FileNotFoundError("no speech model is downloaded (Settings ▸ Dictation)")
+                raise FileNotFoundError("no speech model is downloaded (Settings ▸ Mint apps ▸ Dictation)")
             text, info = transcribe_local(pcm, _job().get("app", ""))
         except Exception as error:
             log.exception("local dictation")
@@ -1273,7 +1273,7 @@ def _save_rows(rows: list[dict], known: set | None = None) -> None:
 
 
 def _remember(text: str, seconds: float, pcm: bytes = b"", info: dict | None = None) -> None:
-    """History (Settings ▸ Dictation): the text, how it was heard and - unless switched off - the recording, so it
+    """History (Settings ▸ Mint apps ▸ Dictation): the text, how it was heard and - unless switched off - the recording, so it
     can be transcribed again with another model. Kept: the newest `dictation_history_keep` (50)."""
     from mint.core import prefs
     with _lock:

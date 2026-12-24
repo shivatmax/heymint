@@ -460,7 +460,7 @@ tab is open and playing sound. A Zoom call also ends when its meeting window has
 if Zoom keeps the microphone; and a second call that starts in another app is never mixed into the recording of the
 first. If the recorder itself stops by accident during a call, Mint starts it again (a few seconds around the stop can
 be missing; it gives up if that happens three times within two minutes) and the notes cover the whole call.
-Names of the people invited, their companies and the words you list in Settings ▸ Dictation ▸ "Words to spell
+Names of the people invited, their companies and the words you list in Settings ▸ Mint apps ▸ Dictation ▸ "Words to spell
 exactly" help the transcript and the notes spell names the same way every time.
 An in-person recording (no call) only stops when you stop it.
 
@@ -488,7 +488,7 @@ An in-person recording (no call) only stops when you stop it.
   summary" → `meeting action=so_far`: a transcript and notes of what is recorded up to now (`notes so
   far.md` in the meeting folder), and the recording goes on. Mint stops only when you say the meeting is
   over or say stop.
-- **Live transcript:** while a call records (and "live suggestions" is on in Settings ▸ Meetings), say "show the
+- **Live transcript:** while a call records (and "live suggestions" is on in Settings ▸ Mint apps ▸ Meetings), say "show the
   live transcript" or open Notes: the call's **Transcript** tab fills with what You and Them say, a line or two
   every half minute, marked "Live, rough - the full transcript comes after the call." It follows the newest line
   unless you scroll up. It is written to `live.jsonl` in the meeting folder (bounded, about 400 KB). The real
@@ -514,7 +514,7 @@ An in-person recording (no call) only stops when you stop it.
   *Preview, off by default:* the same speaking-indicator reading for the Zoom, Microsoft Teams and Webex apps
   (`meeting_speaker_timeline_apps`). It has not been tried on the real apps yet, and it needs Mint to have Accessibility
   access already (Mint never asks for it during a call). It writes nothing when it cannot tell which tile is yours.
-- **In-person meetings (preview, off by default):** switch on Settings ▸ Meetings ▸ "Tell people apart in in-person
+- **In-person meetings (preview, off by default):** switch on Settings ▸ Mint apps ▸ Meetings ▸ "Tell people apart in in-person
   meetings (preview)" (`meeting_room_voices`). It has not been tried on real recordings yet, so it is yours to try.
   When several people sit around your Mac with no call app (under about 10 % of the words came from the call's sound,
   and no call link on the calendar event), Mint then tells the voices on the microphone apart after the meeting, but
@@ -601,7 +601,7 @@ You, plus any nicknames in `copilot_names`) or ask "you" something clearly aimed
   switch) it starts at once with what Mint knows (your name from Settings > You), and a small window opens beside it
   asking your name, nicknames, role, team or company, what you work on, and what you want help with (suggested answers,
   quick facts from your apps, reminders of what was said). Save it and the running Copilot uses it within seconds. The
-  window opens once (close it and you are not asked again); change the profile any time in Settings > Meetings >
+  window opens once (close it and you are not asked again); change the profile any time in Settings > Mint apps > Meetings >
   **Edit Copilot profile...** (saved as `copilot_profile`). Mint uses it to know who is being asked and to word the
   answer for your role.
 - **Tips, never spoken.** When a Copilot call starts, an optional first card gives two or three short tips on what to
@@ -624,10 +624,10 @@ You, plus any nicknames in `copilot_names`) or ask "you" something clearly aimed
   card ("From Linear"). Turn lookups off with `copilot_lookups`.
 - **Not noisy.** The same question is carded once; no more than one card every 12 seconds; nothing if you are already
   answering; small talk and "can you hear me?" are ignored.
-- **Privacy.** Audio is transcribed on this Mac when a local speech model is installed (Settings > Speech), else by
+- **Privacy.** Audio is transcribed on this Mac when a local speech model is installed (Settings > Mint apps > Dictation), else by
   Gemini within a small per-minute budget. Without a recording Mint listens through a private scratch recording that is
   deleted when Copilot ends. Only the models, apps and web search Mint already uses see text. A web lookup sends a short search query that the model wrote from the question (it can contain words from the call) to web search; turn lookups off with `copilot_lookups` to prevent that. Copilot follows your recording rule for the call's app: if it is "never record", Copilot does not listen and tells you why; what it decided goes in the recording log. If Mint is force-quit, a small watchdog stops the scratch recording and deletes it within a few seconds (Mint also sweeps leftovers when it starts).
-- **Off by default** (Settings > Meetings > Copilot on calls); saying "turn on copilot" turns the setting on. "Turn off
+- **Off by default** (Settings > Mint apps > Meetings > Copilot on calls); saying "turn on copilot" turns the setting on. "Turn off
   copilot", the call ending, or switching the setting off stops it, and nothing runs while it is off.
 
 ### Teaching: the pointer and the clicks look recorded
@@ -719,7 +719,8 @@ click it to open the chat.
 | "brighter", "dim the screen", "brightness 70" | `mac control=brightness` (DisplayServices; the built-in display) |
 | "keep the Mac awake for 2 hours", "you can sleep now" | `mac control=keep_awake` (`caffeinate -d -i -s`, with a time limit if given) |
 | "turn on Do Not Disturb", "focus off" | `mac control=focus`: runs the shortcuts "Mint Focus On" / "Mint Focus Off" (see below) |
-| "Chrome left, Slack right", "left half", "top-right quarter", "maximise", "full screen", "other display" | `mac control=window`: Rectangle's URL actions when Rectangle is installed, otherwise Mint places the window itself through Accessibility |
+| "Chrome left, Slack right", "left half", "top-right corner", "maximise", "full screen", "other display", "put it back" | `mac control=window`: Mint places the window itself through Accessibility (`mint/tools/windows.py`) |
+| "put all my Chrome windows side by side", "arrange my windows in a grid", "stack the Finder windows" | `mac control=window value=app_grid / app_columns / app_rows / app_main / app_stack` (one app) or `all_grid / all_columns / all_stack` (every app) |
 | "play the last music", "pause", "next song" | `mac control=music` (Spotify or Music, whichever is open) |
 | "night shift on", "Wi-Fi status", "show the desktop", "mission control", "open the Bluetooth settings" | `mac control=night_shift / wifi / show / settings` |
 | "show hidden files", "show file extensions", "hide the desktop icons", "hide the widgets" | `mac control=hidden_files / file_extensions / desktop_icons / widgets` |
@@ -733,8 +734,23 @@ click it to open the chat.
   files, the Dock, the menu bar, desktop icons, Do Not Disturb, mute, Night Shift, screen off, lock). A tile shows what
   the Mac is now, not what was last asked (Do Not Disturb is the exception: macOS keeps it private, so without Full
   Disk Access that tile shows what Mint last set). Right-click a tile to take it off the tab; keep awake has time limits
-  there. Settings ▸ Mac switches chooses the tiles, with more to add (file extensions, True Tone, Stage Manager,
+  there. Settings ▸ Mint apps ▸ Switches chooses the tiles, with more to add (file extensions, True Tone, Stage Manager,
   widgets, natural scrolling, Wi-Fi, screen saver).
+- **Windows:** the usual layouts are in the notch's Windows tab, and all of them (also quarters and sixths of the screen)
+  in the menu bar icon's Windows menu and on shortcuts.
+  They act on the window in front. "All windows" layouts take the app's ordinary windows on the display you are using;
+  minimised and full screen ones are left alone. "Put it back" (⌃⌥⌫) returns a window to where it was before Mint moved it.
+  - **Shortcuts** (Settings ▸ Mint apps ▸ Windows, off until you switch them on): ⌃⌥ with ← → ↑ ↓ for halves; U I J K for corners;
+    D S G for the thirds; E R T for two thirds; ↩ full, C centre, = larger, - smaller, ⌫ back; ⌃⌥⇧↑ full height;
+    ⌃⌥⌘← → for the previous and next display. Every layout can have its own, or none. The same shortcut again gives two
+    thirds, then a third; or goes on to the next display; or does nothing more (your choice).
+  - **Dragging:** let go of a window at a screen edge or corner to place it; a tinted preview shows where. Drag it away
+    again and it gets its old size back. It takes the place of macOS's own edge tiling, which Mint switches back on when
+    you turn this off.
+  - **Rectangle:** the first time, Mint copies its choices (shortcuts on, dragging, what a repeat does, the gap). While it
+    runs, Mint's shortcuts and dragging wait, because both apps would move the window; they start when it quits. The
+    centre third is ⌃⌥S here, not ⌃⌥F, which is Mint's File actions wheel. Not in Mint: Rectangle's Todo mode, its list of
+    ignored apps and its `rectangle://` links.
 - **Hidden files:** Finder reads this only when it starts, so Mint asks Finder to quit and opens it again with the same
   folders (about a second). While Finder is copying it refuses to quit; Mint then changes nothing and says so. If
   Mint may not ask Finder which folders are open, it says they weren't opened again.
@@ -779,8 +795,8 @@ click it to open the chat.
   welcome window, when Lite starts or Accessibility is granted, and when the emoji picker opens after an fn tap. Yes writes
   `AppleFnUsageType 0` (and turns the fn Dictation shortcut off) and runs `activateSettings -u`. The answer is kept in
   `settings.json` (`fn_offer`): "Not now" is not asked again, except when the problem happens again (at most daily).
-  Settings ▸ Dictation keeps a Fix it button.
-- **Settings ▸ Dictation ▸ Recent dictations / See all:** each dictation is the date, a small grey line with how
+  Settings ▸ Mint apps ▸ Dictation keeps a Fix it button.
+- **Settings ▸ Mint apps ▸ Dictation ▸ Recent dictations / See all:** each dictation is the date, a small grey line with how
   long it was, the model and the time it took, and the text across the full width (cut after three lines; hover for
   all of it). Small icons copy it (a green check says it did), transcribe it again from its recording, or delete it.
 - **Dictation** (`mint/voice/dictation.py`): the session's own microphone feed (echo-cancelled; Mint does not
@@ -1551,7 +1567,7 @@ each description.
 | `find_screenshot` | query, open | Find screenshots by the text or things in them (an invoice number, an error, a booking, a chat), wherever they are saved. |
 | `translate_screen` | target, show | Translate the foreign text in the front window (any language or script, even in images) and show it in place: each paragraph covered in its own colours with the translation written over it, for a minute. |
 | `mail` | action, number, say, count | The Mail app's inbox, smarter: triage (sort the newest messages into needs a reply, to do, FYI, newsletters, promos, with one line each) and draft_reply (write a reply to message `number` in the user's own style, from what they say, and open it as a draft - never sent). |
-| `mac` | control, value, minutes, app, app2 | The Mac's own switches: brightness (up/down/0-100), keep_awake (on with minutes, off, status), focus (Do Not Disturb on/off), window (layout of the front window or of `app`: left_half, right_half, top_half, bottom_half, top_left/top_right/bottom_left/bottom_right, left_third, center_third, right_third, left_two_thirds, right_two_thirds, maximize, almost_maximize, center, restore, fullscreen, next_display, larger, smaller; split = `app` left and `app2` right), music (resume/pause/next/previous in Spotify or Music), night_shift (on/off), wifi (on/off/status), show (desktop, mission_control, launchpad, hide_others, minimize), settings (open a System Settings page: displays, sound, wifi, bluetooth, battery, notifications, focus, privacy, keyboard, trackpad, general, appearance, wallpaper, network, storage...); on/off/status: hidden_files (in Finder), file_extensions, dock and menu_bar (on = auto-hide), desktop_icons and widgets (off = hidden), stage_manager, true_tone, natural_scroll; screen_saver. |
+| `mac` | control, value, minutes, app, app2 | The Mac's own switches: brightness (up/down/0-100), keep_awake (on with minutes, off, status), focus (Do Not Disturb on/off), window (layout of the front window or of `app`: left_half, right_half, top_half, bottom_half, top_left/top_right/bottom_left/bottom_right, left_third, center_third, right_third, left_two_thirds, right_two_thirds, maximize, almost_maximize, center, restore, fullscreen, next_display, previous_display, larger, smaller, and the rest of `mint.tools.windows.LAYOUTS`; app_grid/app_columns/app_rows/app_main/app_stack = all windows of `app`; all_grid/all_columns/all_stack = every app's; split = `app` left and `app2` right), music (resume/pause/next/previous in Spotify or Music), night_shift (on/off), wifi (on/off/status), show (desktop, mission_control, launchpad, hide_others, minimize), settings (open a System Settings page: displays, sound, wifi, bluetooth, battery, notifications, focus, privacy, keyboard, trackpad, general, appearance, wallpaper, network, storage...); on/off/status: hidden_files (in Finder), file_extensions, dock and menu_bar (on = auto-hide), desktop_icons and widgets (off = hidden), stage_manager, true_tone, natural_scroll; screen_saver. |
 | `screen_record` | action, target, app, region, audio, mic, confirm, reveal | Record a video (.mp4) of the screen, one window or a part of the screen, saved in Mint's Videos/Recordings folder. |
 | `track` | action, what, target, goal, which | Keep an eye on something and tell the user the moment it finishes, even hours later: a browser download, a Claude Code session finishing its turn (or waiting for approval), a reply in the ChatGPT app or a chat/session in the Claude app finishing, a command in Terminal or iTerm, an upload/render/export in any app's window (judged from the window against the goal), or a file appearing. |
 | `show_card` | title, subtitle, number, unit, items, icon, tint, more | Show an answer as a card that grows out of Mint's orb: a count as a big number, or a short list (files, emails, downloads, events, results) with icons. |

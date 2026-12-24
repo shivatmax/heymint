@@ -46,7 +46,7 @@ USAGE = {"rows": [{"model": "gemini-test", "requests": 3, "input": 120, "output"
 # --- every page reads its facts off the main thread -------------------------------------------------
 
 def test_every_page_reads_off_the_main_thread():
-    pure = {"shortcuts", "looks", "meetings"}   # prefs and key names only
+    pure = {"shortcuts", "looks", "meetings", "mint_apps"}   # prefs and key names only
     for key, _, _ in settings_window.PAGES:
         builder = getattr(settings_window.SettingsWindow, f"_page_{key}")
         assert list(inspect.signature(builder).parameters)[1:] == ["page", "facts"], key

@@ -86,7 +86,7 @@ SWITCHES = (
     Switch("screen_saver", "Screen saver", "sparkles.tv.fill", "sparkles.tv.fill", GREY, "Starts it now.",
            shown=False, action=True),
 )
-# How Settings ▸ Mac switches groups them.
+# How Settings ▸ Mint apps ▸ Switches groups them.
 GROUPS = (("Screen", ("dark_mode", "night_shift", "true_tone")),
           ("Sleep and lock", ("keep_awake", "screen_off", "screen_saver", "lock")),
           ("Finder and desktop", ("hidden_files", "file_extensions", "desktop_icons", "widgets")),

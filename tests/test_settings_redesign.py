@@ -582,7 +582,7 @@ def test_sidebar_search_lists_results_and_opens_one(fresh_prefs, monkeypatch, ag
     win.show("general")
     try:
         groups = [v for v in win._sidebar_items.subviews() if isinstance(v, settings_window._SettingsSideItem)]
-        assert len(groups) == len(settings_window.PAGES)
+        assert len(groups) == len(settings_window.PAGES) - len(settings_window.MINT_APPS)
         win._search_field.setStringValue_("wake")
         win._searched(win._search_field)
         found = [v for v in win._sidebar_items.subviews() if isinstance(v, settings_window._SettingsSideItem)]
@@ -591,7 +591,7 @@ def test_sidebar_search_lists_results_and_opens_one(fresh_prefs, monkeypatch, ag
         found[0].mouseDown_(None)
         assert win.page_key == "voice" and str(win._search_field.stringValue()) == ""
         assert len([v for v in win._sidebar_items.subviews()
-                    if isinstance(v, settings_window._SettingsSideItem)]) == len(settings_window.PAGES)
+                    if isinstance(v, settings_window._SettingsSideItem)]) == len(settings_window.PAGES) - len(settings_window.MINT_APPS)
     finally:
         win.window.close()
 

@@ -18,7 +18,7 @@
 <body data-hello="Click a ▶ example and I&#x27;ll act it out." data-page="docs" data-doc="configuration" data-root="../">
 <header class="top"><div class="top-in"><a class="brand" href="../"><span class="dot"></span>Hey Mint</a>
 <nav aria-label="Site"><a href="../docs" class="on">Docs</a><a href="https://github.com/shivatmax/heymint">GitHub</a><a class="btn primary small" href="https://github.com/shivatmax/heymint/releases/latest">Download</a></nav></div></header>
-<div class="docs"><aside class="side"><input type="search" id="find" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><div class="hits" id="hits"></div><nav class="pages" aria-label="Docs pages"><h4>Docs</h4><a href="../docs">Overview</a><a href="start">Get started</a><a href="using">Using Mint</a><a href="remote">From anywhere</a><a href="agents">Agents</a><a href="learning">Memory and learning</a><a href="personality">Personality and voices</a><a href="voice">Your voice</a><a href="safety">Safety and privacy</a><a href="settings">Settings and updates</a><a href="configuration" class="cur" aria-current="page">Configuration</a><a href="troubleshooting">Troubleshooting</a><a href="architecture">Architecture</a></nav><details class="onpage" open><summary>On this page</summary><nav aria-label="Sections on this page"><a href="#config-files">Where settings live</a><a href="#config-you">You and Mint</a><a href="#config-listening">Listening and the wake word</a><a href="#config-speaking">Speaking and audio</a><a href="#config-look">Look and feel</a><a href="#config-notch">Notch mode</a><a href="#config-keys">Shortcuts, dictation and screenshots</a><a href="#config-agents">Claude mode and agents</a><a href="#config-safety">The guard</a><a href="#config-storage">Storage, meetings and the timeline</a><a href="#config-remote">Google Meet, Telegram and email</a><a href="#config-models">Voice models and reliability</a><a href="#config-updates">Updates</a><a href="#config-env">Environment variables</a></nav></details></aside><article><div class="doc-head"><div class="eyebrow">Docs · 10 of 12</div><h1>Configuration</h1><p>Every setting with its default and what it does, the files Mint keeps them in, and the environment variables for keys and models.</p></div><section id="config-files" data-group="Configuration">
+<div class="docs"><aside class="side"><input type="search" id="find" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><div class="hits" id="hits"></div><nav class="pages" aria-label="Docs pages"><h4>Docs</h4><a href="../docs">Overview</a><a href="start">Get started</a><a href="using">Using Mint</a><a href="remote">From anywhere</a><a href="agents">Agents</a><a href="learning">Memory and learning</a><a href="personality">Personality and voices</a><a href="voice">Your voice</a><a href="safety">Safety and privacy</a><a href="settings">Settings and updates</a><a href="configuration" class="cur" aria-current="page">Configuration</a><a href="troubleshooting">Troubleshooting</a><a href="architecture">Architecture</a></nav><details class="onpage" open><summary>On this page</summary><nav aria-label="Sections on this page"><a href="#config-files">Where settings live</a><a href="#config-you">You and Mint</a><a href="#config-listening">Listening and the wake word</a><a href="#config-speaking">Speaking and audio</a><a href="#config-look">Look and feel</a><a href="#config-notch">Notch mode</a><a href="#config-keys">Shortcuts, dictation and screenshots</a><a href="#config-windows">Windows</a><a href="#config-agents">Claude mode and agents</a><a href="#config-safety">The guard</a><a href="#config-storage">Storage, meetings and the timeline</a><a href="#config-remote">Google Meet, Telegram and email</a><a href="#config-models">Voice models and reliability</a><a href="#config-updates">Updates</a><a href="#config-env">Environment variables</a></nav></details></aside><article><div class="doc-head"><div class="eyebrow">Docs · 10 of 12</div><h1>Configuration</h1><p>Every setting with its default and what it does, the files Mint keeps them in, and the environment variables for keys and models.</p></div><section id="config-files" data-group="Configuration">
   <h2>Where settings live</h2>
   <p class="lead">You rarely need any of this: every setting below is a switch in Settings (<kbd>⌘,</kbd>), and you can just ask Mint (<q class="inline">make it pink</q>). This page is for people who like to see everything at once.</p>
   <div class="table"><table><tr><th>File</th><th>What's in it</th></tr>
@@ -121,10 +121,11 @@
     <tr id="set-notch-composer"><td><code>notch_composer</code></td><td>on</td><td>Type to Mint right in the notch.</td></tr>
     <tr id="set-notch-open-after"><td><code>notch_open_after</code></td><td><code>0.5</code></td><td>Resting on the small row of controls this long (seconds) opens the full notch.</td></tr>
     <tr id="set-notch-close-after"><td><code>notch_close_after</code></td><td><code>1.0</code></td><td>An opened notch folds this long (seconds) after the pointer leaves it; a thin line shows the time left.</td></tr>
-    <tr id="set-notch-open-to"><td><code>notch_open_to</code></td><td><code>auto</code></td><td>The tab the open notch shows first: <code>auto</code>, <code>home</code>, <code>switches</code>, <code>search</code>, <code>shelf</code> or <code>agents</code>.</td></tr>
+    <tr id="set-notch-open-to"><td><code>notch_open_to</code></td><td><code>auto</code></td><td>The tab the open notch shows first: <code>auto</code>, <code>home</code>, <code>switches</code>, <code>windows</code>, <code>search</code>, <code>shelf</code> or <code>agents</code>.</td></tr>
     <tr id="set-notch-agents-bar"><td><code>notch_agents_bar</code></td><td>on</td><td>A slim bar under the notch with what your coding agents are doing.</td></tr>
     <tr id="set-notch-switches"><td><code>notch_switches</code></td><td>on</td><td>The Switches tab: dark mode, keep awake, hidden files, the Dock and more.</td></tr>
-    <tr id="set-switches"><td><code>switches</code></td><td><code>{}</code></td><td>Which switches that tab shows (Settings ▸ Mac switches): only the ones you changed.</td></tr>
+    <tr id="set-switches"><td><code>switches</code></td><td><code>{}</code></td><td>Which switches that tab shows (Settings ▸ Mint apps ▸ Switches): only the ones you changed.</td></tr>
+    <tr id="set-notch-windows"><td><code>notch_windows</code></td><td>on</td><td>The Windows tab: halves, corners, thirds and all windows of an app.</td></tr>
     <tr id="set-notch-music"><td><code>notch_music</code></td><td>on</td><td>What's playing: artwork, bars, and the player on hover.</td></tr>
     <tr id="set-notch-shelf"><td><code>notch_shelf</code></td><td>on</td><td>A file shelf: drag files to the notch, then AirDrop or share them.</td></tr>
     <tr id="set-notch-calendar"><td><code>notch_calendar</code></td><td>on</td><td>The week and today's events in the open notch.</td></tr>
@@ -148,7 +149,7 @@
     <tr id="set-shortcuts-hide"><td><code>shortcuts.hide</code></td><td><code>ctrl+option+h</code></td><td>Hides or shows Mint.</td></tr>
     <tr id="set-dictation-words"><td><code>dictation_words</code></td><td><i>empty</i></td><td>Words dictation should spell exactly (names, jargon), separated by commas.</td></tr>
     <tr id="set-dictation-engine"><td><code>dictation_engine</code></td><td><code>auto</code></td><td>Who writes dictation down: <code>auto</code> (a speech model on this Mac once one is downloaded, else Gemini), <code>local</code> or <code>gemini</code>.</td></tr>
-    <tr id="set-speech-model"><td><code>speech_model</code></td><td><code>parakeet-unified-en-0.6b</code></td><td>The speech model on this Mac (Settings ▸ Dictation), e.g. <code>parakeet-unified-en-0.6b</code>.</td></tr>
+    <tr id="set-speech-model"><td><code>speech_model</code></td><td><code>parakeet-unified-en-0.6b</code></td><td>The speech model on this Mac (Settings ▸ Mint apps ▸ Dictation), e.g. <code>parakeet-unified-en-0.6b</code>.</td></tr>
     <tr id="set-speech-language"><td><code>speech_language</code></td><td><code>auto</code></td><td>The language you speak to the model on this Mac: <code>auto</code> or a code like <code>hi</code>.</td></tr>
     <tr id="set-speech-fillers"><td><code>speech_fillers</code></td><td>on</td><td>Drop “um”, “uh”… from what the model on this Mac heard.</td></tr>
     <tr id="set-dictation-ai-tidy"><td><code>dictation_ai_tidy</code></td><td>off</td><td>Dictation on this Mac: also Gemini's clean-up (the text is sent, not your voice).</td></tr>
@@ -165,7 +166,7 @@
     <tr id="set-file-actions-kinds"><td><code>file_actions_kinds</code></td><td><code>pdf</code>, <code>image</code>, <code>video</code> and 7 more</td><td>Which kinds of file File actions work on (empty: none; not set: all).</td></tr>
     <tr id="set-file-actions-ai"><td><code>file_actions_ai</code></td><td>on</td><td>Show the AI file actions (Summarise, Translate, Tables to Excel).</td></tr>
     <tr id="set-file-actions-finder"><td><code>file_actions_finder</code></td><td>on</td><td>The “Mint File Actions” item in Finder's right-click Quick Actions.</td></tr>
-    <tr id="set-file-wheel"><td><code>file_wheel</code></td><td><code>{}</code></td><td>The quick wheel's actions for each kind of selection (set in Settings ▸ File actions ▸ Customize wheel).</td></tr>
+    <tr id="set-file-wheel"><td><code>file_wheel</code></td><td><code>{}</code></td><td>The quick wheel's actions for each kind of selection (set in Settings ▸ Mint apps ▸ Files ▸ Customize wheel).</td></tr>
     <tr id="set-file-wheel-slots"><td><code>file_wheel_slots</code></td><td><code>6</code></td><td>How many actions the quick wheel shows (4-8).</td></tr>
     <tr id="set-home-tips-dismissed"><td><code>home_tips_dismissed</code></td><td><i>empty</i></td><td>Tips on the Home page you closed (kept by Mint).</td></tr>
     <tr id="set-settings-advanced"><td><code>settings_advanced</code></td><td>off</td><td>Show the advanced rows in Settings.</td></tr>
@@ -175,6 +176,18 @@
     <tr id="set-bluetooth-mic"><td><code>bluetooth_mic</code></td><td>off</td><td>Listen with a Bluetooth headset's own mic instead of the Mac's (for a closed lid).</td></tr>
     <tr id="set-screenshot-to"><td><code>screenshot_to</code></td><td><code>both</code></td><td>Where screenshots go: <code>both</code> (a file and the clipboard), <code>clipboard</code> or <code>file</code>.</td></tr>
     <tr id="set-shortcuts-blocked"><td><code>shortcuts_blocked</code></td><td><i>empty</i></td><td>Apple Shortcuts Mint may not run, by name. Empty = all allowed.</td></tr>
+  </table></div>
+</section>
+
+<section id="config-windows" data-group="Configuration">
+  <h2>Windows</h2>
+  <p>In Settings ▸ Mint apps ▸ Windows. Someone who had Rectangle starts with its choices. See <a href="using#mac">windows</a>.</p>
+  <div class="table"><table><tr><th>Setting</th><th>Default</th><th>What it does</th></tr>
+    <tr id="set-window-keys-on"><td><code>window_keys_on</code></td><td>off</td><td>The window shortcuts, such as <kbd>⌃⌥←</kbd>. They wait while Rectangle runs.</td></tr>
+    <tr id="set-window-keys"><td><code>window_keys</code></td><td><code>{}</code></td><td>Your own shortcuts, by layout: <code>{"left_half": "ctrl+option+h"}</code>; <code>""</code> means none. Layouts left out keep Mint's.</td></tr>
+    <tr id="set-window-drag"><td><code>window_drag</code></td><td>off</td><td>Drag a window to a screen edge or corner to place it.</td></tr>
+    <tr id="set-window-repeat"><td><code>window_repeat</code></td><td><code>size</code></td><td>The same shortcut again: <code>size</code> (half, two thirds, a third), <code>display</code> (the next display) or <code>none</code>.</td></tr>
+    <tr id="set-window-gap"><td><code>window_gap</code></td><td><code>0</code></td><td>Space between windows, in points.</td></tr>
   </table></div>
 </section>
 

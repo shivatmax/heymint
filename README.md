@@ -199,6 +199,14 @@ volume and brightness overlays.
 </details>
 
 <details>
+<summary><b>Can it replace Rectangle?</b></summary>
+<br>
+For most people, yes: halves, corners, thirds, the next display, the same shortcuts, dragging to an edge, and all windows
+of an app in a grid or side by side. Mint takes over your choices. It has no Todo mode, list of ignored apps or
+<code>rectangle://</code> links.
+</details>
+
+<details>
 <summary><b>Does it work without a notch, or on Windows, Linux or Intel Macs?</b></summary>
 <br>
 Without a notch, yes: Mint floats as an orb, or draws a notch at the top of the screen. The app is for Apple silicon Macs

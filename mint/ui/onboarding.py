@@ -1942,7 +1942,7 @@ class Onboarding:
         def answer(accepted):
             if not accepted:
                 fn_key.record("declined")
-                note.setStringValue_("OK. You can set it any time in Settings ▸ Dictation.")
+                note.setStringValue_("OK. You can set it any time in Settings ▸ Mint apps ▸ Dictation.")
                 yes.setHidden_(True)
                 later.setHidden_(True)
                 return
@@ -2017,9 +2017,6 @@ class Onboarding:
 
     def _record(self, key: str, modifier_ok: bool) -> None:
         from mint.ui.settings import record_keys
-        if self.recording and self.recording != key:
-            self._paint_keys(self.recording)
-        self.recording = key
 
         def done(value):
             self.recording = None
@@ -2029,7 +2026,8 @@ class Onboarding:
                 prefs.set("shortcuts", keys)
             self._paint_keys(key)
             _pop(self.key_cards[key].keys)
-        record_keys(modifier_ok, lambda text: self._paint_keys(key, text), done)
+        record_keys(modifier_ok, lambda text: self._paint_keys(key, text), done)     # (ends the one before: its done)
+        self.recording = key
 
     # tour
 
@@ -2371,9 +2369,9 @@ class Onboarding:
         elif name == "hear" and getattr(self, "mic_test", None) is not None:
             self.mic_test.stop()
             self.mic_test = None
-        elif name == "shortcuts" and self.recording:
+        elif name == "shortcuts":
             from mint.ui.settings import cancel_recording
-            cancel_recording()
+            cancel_recording(show=True)          # (also a button of Settings that waits: it shows its keys again)
             self.recording = None
         elif name == "tour" and self.player is not None:
             self.player.pause()

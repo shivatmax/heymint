@@ -207,7 +207,7 @@ def formats_for(kinds: set[str], paths: list[Path] | None = None) -> list[tuple[
 
 def ops_for(paths: list[Path], cfg: dict | None = None) -> list[Op]:
     """The actions that fit these files, in panel order (not counting Convert to: formats_for). The AI ones
-    (Summarise, Translate, Tables) are left out when the user turned them off (Settings ▸ File actions)."""
+    (Summarise, Translate, Tables) are left out when the user turned them off (Settings ▸ Mint apps ▸ Files)."""
     if not paths:
         return []
     kinds = {kind(p) for p in paths}
@@ -328,7 +328,7 @@ def selection_key(paths: list[Path]) -> str:
 
 
 def wheel_blocked(paths: list[Path], cfg: dict | None = None) -> bool:
-    """A selection with a kind the user switched off (Settings ▸ File actions ▸ Works on)."""
+    """A selection with a kind the user switched off (Settings ▸ Mint apps ▸ Files ▸ Works on)."""
     if not paths:
         return False
     on = set(kinds_on((({**SETTINGS, **(cfg or {})}) if cfg is not None else settings()).get("file_actions_kinds")))
@@ -1109,7 +1109,7 @@ def _off_notice() -> None:
     def run() -> None:
         try:
             from mint.tools.everyday import notify
-            notify("File actions are off", "Turn them on in Settings ▸ File actions.")
+            notify("File actions are off", "Turn them on in Settings ▸ Mint apps ▸ Files.")
         except Exception:
             log.debug("off notice", exc_info=True)
     threading.Thread(target=run, daemon=True, name="file-off").start()

@@ -88,7 +88,7 @@ DEFAULTS: dict = {
     "notch_battery": True,      # notch mode: battery badge, and a peek when plugged in or unplugged
     "notch_search": True,       # notch mode: Spotlight in the notch - files and apps, grids, drag out
     "notch_switches": True,     # notch mode: the Switches tab - dark mode, keep awake, hidden files, the Dock (switches.py)
-    "switches": {},             # which switches that tab shows: {key: bool}, only what the user changed (Settings ▸ Mac switches)
+    "switches": {},             # which switches that tab shows: {key: bool}, only what the user changed (Settings ▸ Mint apps ▸ Switches)
     "home_tips_dismissed": [],  # notch mode: "Set up" chips (notch_tips) the user closed with their ×
     # The character system (plans/grokbot-notch-overhaul.md)
     "status_badge": True,       # a little badge on Mint's face: dots while working, red on error, green when done
@@ -107,7 +107,7 @@ DEFAULTS: dict = {
     "motion": "full",           # animation: full (bouncy, playful) / calm (gentle, fewer extras) / minimal (fades only)
     "notch_open_after": 0.5,    # notch mode: resting on the small row this long (s) opens the full notch
     "notch_close_after": 1.0,   # notch mode: an opened notch folds this long (s) after the pointer leaves it
-    "notch_open_to": "auto",    # notch mode: the tab the open notch shows first - auto / home / switches / search / shelf / agents
+    "notch_open_to": "auto",    # notch mode: the tab the open notch shows first - auto / home / switches / windows / search / shelf / agents
     "menubar_icon": True,       # Mint's icon in the menu bar at all (Mint Lite shows it, loaded or not); off: none anywhere
     "menubar_face": True,       # the menu bar icon is Mint's face and shows its state
     # Claude mode (notch_agents): Claude Code and Codex in the notch. quiet = only a pop-up when one asks you something
@@ -143,6 +143,16 @@ DEFAULTS: dict = {
                   "dictate_toggle": "", "clipboard": "ctrl+option+v",
                   "hide": "ctrl+option+h", "files": "ctrl+option+f",
                   "files_all": "ctrl+option+shift+f"},
+    # Window layouts (tools/windows.py; Mint Lite holds the keys and watches the drags). Off until switched on in Settings ▸
+    # Windows, except for someone who has Rectangle: its shortcuts and choices are taken over once (window_rectangle_seen).
+    "window_keys_on": False,        # ⌃⌥← and the others
+    "window_drag": False,           # let go of a window at a screen edge: a half, a corner, the whole screen
+    "window_keys": {},              # {layout: shortcut}, only what the user changed ("" = none)
+    "window_repeat": "size",        # the same shortcut again: size (half, two thirds, third) | display (the next one) | none
+    "window_gap": 0,                # points between windows
+    "window_rectangle_seen": False,
+    "window_mac_tiling": [],        # the parts of macOS's own dragging to an edge that were on before window_drag took its place
+    "notch_windows": True,          # notch mode: the Windows tab
     # File Actions (file_ops.py): "Mint File Actions" in Finder's right-click ▸ Quick Actions menu.
     "file_actions_finder": True,
     # File Actions is its own feature (it runs in Mint Lite): on/off, which kinds of file it acts on, the wheel's

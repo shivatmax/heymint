@@ -1771,7 +1771,7 @@ def _transcribe_track_local(wav: Path, diarized: bool, on_piece=None, terms: lis
     words = speech_text.words_from(prefs.get("dictation_words"))                 # the user's own: these rewrite the text
     language = str(prefs.get("speech_language") or "auto")
     if not local_speech.ready():
-        raise FileNotFoundError("no speech model is downloaded (Settings ▸ Dictation)")
+        raise FileNotFoundError("no speech model is downloaded (Settings ▸ Mint apps ▸ Dictation)")
     turns = local_speech.diarize(samples) if diarized else []
     runs = meeting_speakers.speaker_runs(turns) if turns else []
     windows = _stretches(samples)

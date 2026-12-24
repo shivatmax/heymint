@@ -152,7 +152,7 @@ only when they were within ~48 px of it). When `transcript.md` appears the page 
 stops. A slice that had speech but gave no text (budget used up, model error) is logged as "(not transcribed)"; each line carries `e`, the end of its audio chunk, so a restarted worker resumes after it instead of logging the same minute again. The recorder counts as working on a folder while it records, while it is being stopped, and while its notes are written; a live page also survives 30 s without that (the stop window) before it drops back. `meeting_notes action=live` passes the recording folder to `open_notes(key=...)`, so that meeting is selected even if Notes was open on another one, and it says DONE only if it was found. The page's script returns whether it found the page (acks carry a page generation, so a late answer of an older page is ignored), and the first scroll-to-end is retried until it did. The after-call transcript never reads `live.jsonl`; the voice tool `meeting_notes action=live` opens the window
 on the call. Pure parts (split, bounds, reader, page text, model, script) are tested without AppKit.
 
-**In-person meetings** (preview, off by default: pref `meeting_room_voices`, Settings ▸ Meetings ▸ "Tell people apart in
+**In-person meetings** (preview, off by default: pref `meeting_room_voices`, Settings ▸ Mint apps ▸ Meetings ▸ "Tell people apart in
 in-person meetings (preview)"; `meeting_speakers.in_room`, `attribute_room`, `run_room`; `meetings._attribute_room`).
 With the switch off nothing runs (no probe, no model load), the output is exactly what it was, and an existing room `speakers.json` with its names is left alone. The `Person` label aliases (`meeting_speakers.is_room`: `meta.json` says `room`, which every run sets or clears, so an old `speakers.json` does not count) apply to room meetings only, so a participant really called "Person" is a name everywhere else. A call is never
 touched by this code: `attribute`, `group_voices` and `_Embedder` are unchanged, and a test compares a call's output
@@ -190,7 +190,7 @@ installed; finds questions aimed at the user (name, nicknames, "you"); drafts a 
 with read-only connector (`connector_agent.ask`) and web (`web_answer`) lookups. Cards are text only and excluded from
 screen sharing. The scratch recorder is stopped and deleted by a small watchdog shell if the worker dies, and `copilot_scratch` sweeps leftovers (at worker start and, in a one-shot process, at Lite start). The call app's "never record" rule stops Copilot listening too. Pure parts (questions, dedupe, limits, card text) are tested without audio or a screen.
 The profile (`mint.tools.copilot_profile`, pref `copilot_profile`) is asked once in a small setup window
-(`python -m mint.ui.copilot_setup`, spawned by `copilot.start()` the first time and from Settings > Meetings); it feeds
+(`python -m mint.ui.copilot_setup`, spawned by `copilot.start()` the first time and from Settings > Mint apps > Meetings); it feeds
 the names used for detection, the answer prompt (role, work, meeting title and people from `meeting_context.event_now`)
 and the start-of-call tips card. Precision: openers need the verb before the subject, `clean_heard` drops made-up text,
 `join_slices` repairs sentences cut between audio slices, the user's own words (`Engine.said_by_you`) are never carded,
@@ -343,9 +343,22 @@ have (holding a button or key, middle click) is answered with what to do instead
 ## What a resting Mint costs
 
 The Mac's quick switches are one list, `mint.tools.switches` (each with its way to read and to change the Mac), used by
-the notch's Switches tab (`mint.ui.notch_switches`), Settings ▸ Mac switches and the `mac` tool. The tab reads the
+the notch's Switches tab (`mint.ui.notch_switches`), Settings ▸ Mint apps ▸ Switches and the `mac` tool. The tab reads the
 states on a background thread when it shows and every 3 s while it does, and never while the notch is closed. Mint does
 not unload while it keeps the Mac awake: its `caffeinate` ends with it (`-w`).
+
+Window layouts are one list too, `mint.tools.windows.LAYOUTS`: the geometry is pure functions, and everything that
+touches the Mac (Accessibility, displays, the window list) is in its `Mac` class. Mint Lite owns them (job `windows`,
+`mint.app.lite_windows`): it holds the shortcuts, watches the drags to an edge (`mint.ui.window_snap`) and remembers where
+windows were, so the notch's Windows tab (`mint.ui.notch_windows`), the menu bar and the `mac` tool ask it over its socket
+(`window`) and only lay out windows themselves when it isn't there. While Rectangle runs the shortcuts and the drag are
+off; Lite watches NSWorkspace's list of running apps for it (macOS sends no launch or quit notification about an app
+without a Dock icon). The drag is a global mouse monitor, there only while dragging to
+an edge is on. The tab reads the window in front on a background thread every 2 s while it shows.
+
+The small apps inside Mint (windows, switches, files, dictation, clipboard, meetings) are one entry in the Settings
+sidebar: `settings.MINT_APPS`, drawn as tiles by `mint.ui.settings_apps`. A new one needs its page in `settings.PAGES`, a
+colour, and a line and a scene in `settings_apps`.
 
 Mint stays loaded by default (`unload_after_minutes` 0), so a hover on the notch is answered at once. Asleep, with the
 pointer away, nothing repeats on a short timer: every UI ticker (`gfx.pace`: notch, orb, island, agents bar, sharing

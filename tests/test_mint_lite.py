@@ -57,7 +57,7 @@ def scratch(monkeypatch, tmp_path):
     shutil.rmtree(folder, ignore_errors=True)
 
 
-OWNS = ("dictation", "clipboard", "clipboard_key", "files", "meetings", "menubar")
+OWNS = ("dictation", "clipboard", "clipboard_key", "files", "meetings", "menubar", "windows")
 
 
 def write_owner(folder, pid=None, age=0.0, owns=OWNS):
@@ -944,7 +944,7 @@ def test_every_ear_start_restart_and_stop_of_lite_is_in_the_swift_ear():
 
 def test_lite_exits_with_a_code_the_ear_understands():
     assert lite.EXIT_ALREADY_RUNNING == 78
-    assert lite.JOBS == ("dictation", "clipboard", "clipboard_key", "files", "meetings", "menubar")
+    assert lite.JOBS == ("dictation", "clipboard", "clipboard_key", "files", "meetings", "menubar", "windows")
 
 
 # --- audit round 2 -----------------------------------------------------------------------------------------------------

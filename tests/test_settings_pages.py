@@ -297,12 +297,15 @@ def test_meetings_have_a_hero_call_tiles_and_one_more_row():
         assert rare in words, rare
 
 
-def test_storage_merges_clipboard_and_privacy():
+def test_storage_leaves_the_clipboard_to_its_own_page():
     words = _texts(_built(_window(), "storage").doc)
-    assert "Clipboard and privacy" in words and "Clipboard" not in words and "Privacy" not in words
+    assert "What Mint notes" in words and "Clipboard" not in words and "Privacy" not in words
     assert "Activity timeline" in words and "Screenshots go to" not in words and "8 of 8 allowed" in words
     prefs.set("settings_advanced", True)
-    assert "Screenshots go to" in _texts(_built(_window(), "storage").doc)
+    advanced = _texts(_built(_window(), "storage").doc)
+    assert "Screenshots go to" not in advanced and "Timeline history" in advanced
+    clipboard = _texts(_built(_window(), "clipboard").doc)
+    assert {"Screenshots go to", "History", "Shortcut"} <= set(clipboard)
 
 
 def test_help_keeps_editable_files_in_the_advanced_sheet():

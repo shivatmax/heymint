@@ -472,7 +472,7 @@ class Panel:
         self._header(view, y, inner, dark)
         y += 62
 
-        if file_ops.wheel_blocked(self.paths):                      # Settings ▸ File actions ▸ Works on says no
+        if file_ops.wheel_blocked(self.paths):                      # Settings ▸ Mint apps ▸ Files ▸ Works on says no
             card = self._card(view, PAD, y, inner, 104, dark)
             self._text(card, "Not on for these files", 16, 70, inner - 32, 14, AppKit.NSFontWeightSemibold)
             self._text(card, "File actions are switched off for this kind of file in Settings.", 16, 48, inner - 32, 12,

@@ -13,6 +13,8 @@ Pages
   Microphone & voice      the microphone test, Train my voice and the voice lock, the wake word and its
                           sensitivity, microphone and speaker, what to do during calls
   Speaking                which of the 30 Gemini voices, speaking style, language, captions
+  Mint apps               a tile per small app inside Mint (settings_apps.py): Mint Windows, Mint Switches, Mint Files,
+                          Mint Dictation, Mint Clipboard, Mint Meetings - each opens its own page
   Appearance & Sound      where Mint lives, theme, animation level, effects, sounds and volume
   Shortcuts               keys for the chat, talking, dictation, the clipboard; Apple Shortcuts below
   Accounts                Google, Telegram and Email control (the API keys are on AI models & agents)
@@ -21,7 +23,7 @@ Pages
   Models & agents         Gemini keys, the agents (providers and backups when advanced)
   Skills & Memory         counts, and the window to edit them
   Permissions & Privacy   every macOS permission (Allowed / Not allowed, Allow…), the Mint folder,
-                          clipboard, the activity timeline (meetings have their own page)
+                          the activity timeline, screen memory
   Usage                   tokens per model: today, 7 days, 30 days
   Updates & Help          version, updates, the guide, reporting a problem, restarting Mint
 
@@ -132,6 +134,7 @@ WHERE = [(False, "A floating orb", functools.partial(settings_art.where, False),
 OPEN_TO = [("auto", "Auto", ("sparkles", _PURPLE), "Home, or your agents while they work"),
            ("home", "Home", ("house.fill", _BLUE)), ("search", "Search", ("magnifyingglass", _TEAL)),
            ("shelf", "Shelf", ("tray.full.fill", _ORANGE)), ("switches", "Mac switches", ("switch.2", _TEAL)),
+           ("windows", "Windows", ("rectangle.split.2x1.fill", _BLUE)),
            ("agents", "Coding agents", ("chevron.left.forwardslash.chevron.right", (0.85, 0.47, 0.34)))]
 MOTION = [("full", "Full (playful)", ("sparkles", _PINK), "Bounces, squishes and little hops"),
           ("calm", "Calm", ("leaf.fill", _GREEN), "Gentle, no bounce"),
@@ -181,6 +184,11 @@ LANGUAGES = [("auto", "Same as I speak (automatic)"), ("English", "English"), ("
              ("Vietnamese", "Vietnamese"), ("Thai", "Thai")]
 LANGUAGES = [(v, t, functools.partial(settings_art.flag, v) if v in settings_art.FLAGS else ("globe", _BLUE),
               settings_art.NATIVE.get(v, "")) for v, t in LANGUAGES]
+WINDOW_REPEAT = [("size", "Changes the size", ("arrow.left.and.right", _BLUE), "Half, then two thirds, then a third"),
+                 ("display", "Goes to the next display", ("display.2", _GREEN)),
+                 ("none", "Does nothing", ("minus", _GREY))]
+WINDOW_GAP = [(0, "None", ("rectangle.split.2x1.fill", _GREY)), (4, "A little", ("rectangle.split.2x1", _BLUE), "4 points"),
+              (8, "Some", ("rectangle.split.2x1", _BLUE), "8 points"), (16, "A lot", ("rectangle.split.2x1", _BLUE), "16 points")]
 SCREENSHOTS = [("both", "A file and the clipboard", ("square.on.square.fill", _BLUE)),
                ("clipboard", "The clipboard only", ("doc.on.clipboard.fill", _PURPLE)),
                ("file", "A file only", ("doc.fill", _TEAL))]
@@ -196,19 +204,23 @@ KEYS = [("GEMINI_API_KEY", "Gemini", "Required - free at aistudio.google.com/api
 # them); a page in GROUP_STARTS starts a new group (a small gap above it).
 PAGES = [("general", "General", "gearshape"), ("models", "AI models & agents", "cpu"),
          ("voice", "Microphone & voice", "mic"), ("speaking", "Speaking", "person.wave.2"),
-         ("speech", "Dictation", "waveform"),
-         ("looks", "Appearance & Sound", "paintpalette"), ("switches", "Mac switches", "switch.2"),
+         ("mint_apps", "Mint apps", "square.grid.2x2"),
+         ("windows", "Mint Windows", "rectangle.split.2x1"), ("switches", "Mint Switches", "switch.2"),
+         ("files", "Mint Files", "doc.badge.gearshape"), ("speech", "Mint Dictation", "waveform"),
+         ("clipboard", "Mint Clipboard", "doc.on.clipboard"),
+         ("looks", "Appearance & Sound", "paintpalette"),
          ("shortcuts", "Shortcuts", "command"),
-         ("files", "File actions", "doc.badge.gearshape"),
          ("accounts", "Accounts", "person.crop.circle"),
          ("connectors", "Connectors", "puzzlepiece.extension"),
-         ("meetings", "Meetings", "video"),
+         ("meetings", "Mint Meetings", "video"),
          ("brain", "Skills & Memory", "brain"),
          ("storage", "Permissions & Privacy", "hand.raised"), ("usage", "Usage", "chart.bar"),
          ("help", "Updates & Help", "questionmark.circle")]
-GROUP_STARTS = {"looks", "accounts", "brain"}
+GROUP_STARTS = {"mint_apps", "looks", "accounts", "brain"}
+# The small apps inside Mint: not in the sidebar but tiles on its "Mint apps" page (settings_apps, which has their order).
+MINT_APPS = {"windows", "switches", "files", "speech", "clipboard", "meetings"}
 # Pages that were merged into another: show("audio") opens Microphone & voice, and so on.
-ALIASES = {"mac switches": "switches", "mac": "switches", "quick switches": "switches",
+ALIASES = {"mint apps": "mint_apps", "clipboard history": "clipboard", "window": "windows", "window layouts": "windows", "rectangle": "windows", "mac switches": "switches", "mac": "switches", "quick switches": "switches",
            "dictation": "speech", "transcription": "speech", "audio": "voice", "apple_shortcuts": "shortcuts", "apps": "connectors", "integrations": "connectors",
            "plugins": "connectors", "mcp": "connectors", "permissions": "storage",
            "privacy": "storage", "file actions": "files", "file_actions": "files", "wheel": "files",
@@ -244,27 +256,32 @@ SEARCH = [
     ("speaking", "", "Speaking ▸ Voice", "voice voices speaking style"),
     ("speaking", "", "Speaking ▸ Language", "language translate hindi english"),
     ("speaking", "", "Speaking ▸ Replies", "replies captions subtitles"),
-    ("speech", "", "Dictation", "dictation dictate transcription fn key words spell history"),
+    ("speech", "", "Mint Dictation", "dictation dictate transcription fn key words spell history"),
     ("looks", "", "Appearance & Sound ▸ View", "theme orb notch look appearance motion animation colour"),
     ("looks", "", "Appearance & Sound ▸ Sounds", "sound sounds volume"),
-    ("switches", "", "Mac switches ▸ Which switches the notch shows",
-     "switch switches toggle toggles dark light mode keep awake caffeine hidden files dock menu bar desktop icons "
+    ("switches", "", "Mint Switches ▸ Which switches the notch shows",
+     "mac switch switches toggle toggles dark light mode keep awake caffeine hidden files dock menu bar desktop icons "
      "widgets night shift true tone stage manager do not disturb mute sound lock screen off saver wifi natural scrolling "
      "extensions show hide"),
+    ("windows", "", "Mint Windows ▸ Halves, corners, all windows of an app",
+     "window windows layout layouts snap snapping tile tiling half halves third thirds corner maximise maximize rectangle "
+     "magnet drag edge side by side grid stack cascade gap space display resize arrange"),
+    ("clipboard", "", "Mint Clipboard", "clipboard copy copied paste history screenshot screenshots clear shortcut keys"),
+    ("mint_apps", "", "Mint apps", "mint apps small apps tools windows switches files dictation clipboard meetings"),
     ("shortcuts", "", "Shortcuts ▸ Keyboard shortcuts", "shortcut shortcuts hotkey keys keyboard"),
     ("shortcuts", "shortcuts", "Shortcuts ▸ Apple Shortcuts", "apple shortcuts"),
-    ("files", "", "File actions", "file files wheel finder pdf convert"),
+    ("files", "", "Mint Files ▸ File actions", "file files wheel finder pdf convert"),
     ("accounts", "google", "Accounts ▸ Google: Gmail, Calendar and Meet", "google gmail calendar meet mail"),
     ("accounts", "telegram", "Accounts ▸ Telegram", "telegram phone remote"),
     ("accounts", "email", "Accounts ▸ Email control", "email control remote"),
     ("connectors", "add", "Connectors", "connector connectors apps mcp integration slack linear notion zepto"),
-    ("meetings", "meetings", "Meetings", "meeting meetings record recording notes minutes calls transcribe "
+    ("meetings", "meetings", "Mint Meetings", "meeting meetings record recording notes minutes calls transcribe "
                                          "action items"),
     ("brain", "", "Skills & Memory", "skills memory remember facts"),
     ("storage", "permissions", "Permissions & Privacy ▸ Permissions", "permission permissions accessibility "
                                                                        "screen recording microphone allow"),
-    ("storage", "", "Permissions & Privacy ▸ Mint folder, clipboard, timeline", "folder storage clipboard "
-                                                                                 "timeline privacy screenshots "
+    ("storage", "", "Permissions & Privacy ▸ Mint folder, timeline", "folder storage "
+                                                                                 "timeline privacy "
                                                                                  "screen memory remember see my screen while I talk"),
     ("usage", "", "Usage", "usage tokens limits cost"),
     ("help", "", "Updates & Help", "update updates version help log report"),
@@ -289,8 +306,8 @@ PERM_EVERY = 3.0
 USAGE_EVERY = 5.0                 # Settings ▸ Usage redraws at most this often while counts come in
 # Each page's colour: its sidebar icon, and the symbol before a section title that has none of its own.
 PAGE_TINTS = {"general": (0.45, 0.5, 0.62), "models": (0.55, 0.42, 0.95), "voice": (1.0, 0.36, 0.55),
-              "speaking": (0.2, 0.68, 0.85), "speech": (1.0, 0.42, 0.62), "looks": (1.0, 0.55, 0.15),
-              "switches": (0.18, 0.72, 0.78), "shortcuts": (0.4, 0.45, 0.95), "files": (0.2, 0.55, 1.0), "accounts": (0.35, 0.45, 0.98),
+              "speaking": (0.2, 0.68, 0.85), "speech": (1.0, 0.42, 0.62), "clipboard": (0.58, 0.45, 0.95), "mint_apps": (0.16, 0.72, 0.55), "looks": (1.0, 0.55, 0.15),
+              "switches": (0.18, 0.72, 0.78), "windows": (0.25, 0.56, 1.0), "shortcuts": (0.4, 0.45, 0.95), "files": (0.96, 0.6, 0.18), "accounts": (0.35, 0.45, 0.98),
               "connectors": (0.15, 0.72, 0.5), "meetings": (0.2, 0.75, 0.4), "brain": (0.95, 0.4, 0.65),
               "storage": (0.2, 0.47, 1.0), "usage": (0.15, 0.68, 0.75), "help": (0.2, 0.6, 1.0)}
 # Plans vs the user's own coding apps: two colours, so the two never look like one thing.
@@ -325,6 +342,11 @@ SECTION_ICONS = {
     "Available on this Mac": ("plus.circle.fill", (1.0, 0.6, 0.1)), "Skills": ("graduationcap.fill", (0.2, 0.6, 1.0)),
     "Memory": ("brain.head.profile", (1.0, 0.42, 0.62)), "Help": ("questionmark.circle.fill", (0.2, 0.6, 1.0)),
 }
+
+
+def side_key(key: str) -> str:
+    """The sidebar entry a page belongs to."""
+    return "mint_apps" if key in MINT_APPS else key
 
 
 def page_for(key: str | None) -> str:
@@ -434,7 +456,7 @@ class _SettingsSideItem(AppKit.NSView):
 
     @objc.python_method
     def _chosen(self) -> bool:
-        return not getattr(self, "found", False) and getattr(self, "key", None) == self.owner.page_key
+        return not getattr(self, "found", False) and getattr(self, "key", None) == side_key(self.owner.page_key)
 
     def mouseEntered_(self, event):
         if self.layer() is not None and not self._chosen():                                  # (not the chosen one)
@@ -2384,7 +2406,8 @@ class SettingsWindow:
         self._row_switch(page, "notch_calendar", "Calendar", "The week and today's events in the open notch.")
         self._row_switch(page, "notch_battery", "Battery", "The charge in the open notch, and a peek when you plug in or unplug.")
         self._row_switch(page, "notch_search", "Search in the notch", "Find files and apps from the notch; what Mint finds shows there too.")
-        self._row_switch(page, "notch_switches", "Mac switches", "Dark mode, keep awake, hidden files... Choose them in Mac switches.")
+        self._row_switch(page, "notch_switches", "Mac switches", "Dark mode, keep awake, hidden files... Choose them in Mint apps.")
+        self._row_switch(page, "notch_windows", "Windows", "Halves, corners, or all windows of an app at once.")
         self._row_switch(page, "notch_composer", "Type in the notch", "The + in the open notch turns it into a box to type a request.")
 
     def _sound_rows(self, page) -> None:
@@ -2454,6 +2477,152 @@ class SettingsWindow:
                 control.setAccessibilityLabel_(f"Show {item.title} on the tab")
             page.end()
 
+    def _facts_windows(self) -> dict:
+        """Who has the window shortcuts now (reader thread: Mint Lite answers over its socket)."""
+        from mint.app import lite_client
+        from mint.core import permissions
+        from mint.tools import windows
+        lite = lite_client.request("windows", 1.5)
+        return {"rectangle": windows.rectangle_runs(), "taken": list(lite.get("taken") or ()), "helper": bool(lite.get("ok")),
+                "access": permissions.snapshot(kinds=("accessibility",), wait=2.0).get("accessibility")}
+
+    def _page_windows(self, page, facts: dict) -> None:
+        """Windows: the notch's tab, the shortcuts and the drag to an edge (mint.tools.windows; Mint Lite holds the keys)."""
+        from mint.tools import windows
+        blue = PAGE_TINTS["windows"]
+        name = prefs.name()
+        if facts["rectangle"]:
+            page.section("Rectangle is open", icon=("exclamationmark.triangle.fill", (1.0, 0.62, 0.04)))
+            ready = bool(prefs.get("window_keys_on"))
+            self._row_buttons(page, f"{name} has its shortcuts ready" if ready else "Rectangle moves your windows now",
+                              [("Quit Rectangle", 130, self._quit_rectangle, True)],
+                              hint=f"Two apps can't share them. {name}'s start working as soon as Rectangle quits." if ready else
+                              f"To use {name}'s shortcuts instead, switch them on below and quit Rectangle.")
+            page.end("After that you can delete Rectangle. If it opens by itself at login, delete it or turn that off in it.")
+        page.section()
+        _tint(page.card, blue, 0.10, 0.30)
+        self._row_switch(page, "notch_windows", "Windows in the notch",
+                         "Open the notch and pick the Windows tab: one click lays out the window in front, or all the "
+                         "windows of its app. The menu bar icon has them too.")
+        waits = "" if facts.get("helper", True) else f" {name}'s helper isn't running: they wait until it is back."
+        self._row_switch(page, "window_keys_on", "Keyboard shortcuts", "Move the window in front with the keys below." + waits)
+        refused_now = time.monotonic() - getattr(self, "_drag_refused", -1e9) < 20.0
+        card, top, x, h = page.row("Drag to a screen edge", "macOS didn't let this be changed. Try again in a moment."
+                                   if refused_now else "Let go at a side for half, at a corner for a quarter, at the "
+                                   "top for the whole screen, at the bottom for a third. This replaces macOS's own.",
+                                   control_w=38)
+        self._drawn["window_drag"] = prefs.get("window_drag")
+
+        def drag(on: bool) -> None:
+            self._drawn["window_drag"], self._drag_refused = on, -1e9
+            windows.want_drag(on, lambda: AppHelper.callAfter(refused))
+
+        def refused() -> None:
+            self._drawn["window_drag"] = prefs.get("window_drag")
+            self._drag_refused = time.monotonic()
+            if getattr(self, "page_key", "windows") == "windows" and self.window is not None:
+                self.refresh(keep_scroll=True)
+        self._switch(card, x, top + (h - 22) / 2, bool(prefs.get("window_drag")), drag)
+        self._row_popup(page, "window_repeat", "The same shortcut again", WINDOW_REPEAT,
+                        "Left half pressed twice, for example.", w=200)
+        space = prefs.get("window_gap")
+        other = [] if space in [g[0] for g in WINDOW_GAP] or not isinstance(space, (int, float)) else \
+            [(space, f"{space:g} points", ("rectangle.split.2x1", _BLUE))]
+        self._row_popup(page, "window_gap", "Space between windows", WINDOW_GAP + other, w=200)
+        if facts["access"] in ("ask", "denied"):
+            self._row_buttons(page, "Accessibility is off", [("Permissions", 110, lambda: self.show("storage"), True)],
+                              hint=f"macOS lets {name} move windows only with it.")
+        page.end("You can also say it: “left half”, “put all my Chrome windows side by side”, “move it to the other "
+                 "display”. “Undo that” puts them back.")
+        usual = ("Halves", "Corners", "Thirds", "Size", "Move")
+        for group in usual:
+            page.section(group, icon=("rectangle.split.2x1.fill", blue))
+            self._window_key_rows(page, group, facts["taken"])
+            page.end("Click a shortcut, then press the keys you want (Esc cancels)." if group == "Halves" else "")
+        for group in (g for g in windows.GROUPS if g not in usual and "windows" in g):
+            page.section(group, icon=("square.grid.2x2.fill", blue))
+            self._window_key_rows(page, group, facts["taken"])
+            page.end("On the display you are using. The front window comes first.")
+        page.section("Quarters and sixths", icon=("rectangle.split.3x1.fill", blue))
+        self._rare(page, "For wide displays", SettingsWindow._wide_window_rows, facts["taken"],
+                   hint="Four columns, or three columns by two rows.")
+        page.end()
+
+    def _wide_window_rows(self, page, taken) -> None:
+        for group in ("Quarters", "Sixths"):
+            self._window_key_rows(page, group, taken)
+
+    def _window_key_rows(self, page, group: str, taken) -> None:
+        """One row per layout of the group: its name, the shortcut as a button to click and record, and Clear."""
+        from mint.core import hotkeys
+        from mint.tools import windows
+
+        def change(key: str, value: str) -> None:
+            cancel_recording()                   # (Clear while a button still waits for keys: the page is drawn anew)
+            windows.set_shortcut(key, value)
+            AppHelper.callAfter(lambda: self.refresh(keep_scroll=True))
+            threading.Thread(target=look_again, args=(key, value), daemon=True, name="window-keys").start()
+
+        def look_again(key: str, value: str) -> None:
+            """Whether macOS gave the keys is known once Mint Lite has asked for them: a moment later."""
+            from mint.app import lite_client
+            for _ in range(12):
+                time.sleep(0.4)
+                lite = lite_client.request("windows", 1.0)
+                if not lite.get("ok"):
+                    return
+                if not lite.get("paused") and (lite.get("keys") or {}).get(key, value) == value:
+                    if set(lite.get("taken") or ()) != set(taken):
+                        AppHelper.callAfter(lambda: getattr(self, "page_key", "windows") == "windows"
+                                            and _recorder[0] is None and self.refresh(keep_scroll=True))
+                    return
+
+        def record(button, key: str) -> None:
+            def done(value) -> None:
+                if value is None:
+                    button.setTitle_(hotkeys.display(windows.shortcut(key)) or "Not set")
+                else:
+                    change(key, value)
+            record_keys(False, button.setTitle_, done)
+
+        def picture(key: str):
+            def draw(card, x, y, size) -> None:
+                from mint.ui import window_art
+                view = AppKit.NSImageView.alloc().initWithFrame_(AppKit.NSMakeRect(x, y, size, size))
+                view.setImage_(window_art.image(key, size))
+                view.setContentTintColor_(_rgb(PAGE_TINTS["windows"]))
+                card.addSubview_(view)
+            return draw
+        own = {"files": "File actions", "files_all": "File actions", "clipboard": "the clipboard", "hide": "hide Mint",
+               "talk": "talk", "toggle": "the chat"}
+        for layout in windows.LAYOUTS:
+            if layout.group != group:
+                continue
+            keys = windows.shortcut(layout.key)
+            clash = windows.clashes(keys) if keys else ""
+            hint = f"These keys already open {own[clash]}." if clash in ("files", "files_all", "clipboard", "toggle") else \
+                "Mint already uses these keys." if clash else \
+                "Something else on this Mac uses these keys." if keys and layout.key in taken else ""
+            card, top, x, h = page.row(layout.title, hint, control_w=222, icon=picture(layout.key))
+            button = self._button(card, "", x, top + (h - 28) / 2, 150, lambda: None)
+            button.setTitle_(hotkeys.display(keys) or "Not set")
+            self._on(button, lambda c, b=button, k=layout.key: record(b, k))
+            self._button(card, "Clear", x + 158, top + (h - 28) / 2, 64, lambda k=layout.key: change(k, ""))
+
+    def _quit_rectangle(self) -> None:
+        from mint.tools import windows
+        cancel_recording()
+
+        def work() -> None:
+            windows.quit_rectangle()
+            for _ in range(20):
+                time.sleep(0.25)
+                if not windows.rectangle_runs():
+                    break
+            time.sleep(0.3)                      # (Mint Lite takes the shortcuts when macOS says it is gone)
+            AppHelper.callAfter(lambda: self.refresh(keep_scroll=True))
+        threading.Thread(target=work, daemon=True, name="quit-rectangle").start()
+
     def _into_notch(self) -> None:
         prefs.set("notch_mode", True)
         AppHelper.callAfter(lambda: self.refresh(keep_scroll=True))
@@ -2476,10 +2645,10 @@ class SettingsWindow:
 
         page.section("Related settings", icon=("link", tint))
         self._tiles(page, [
-            {"title": "File actions", "sub": "The wheel and its keys", "rgb": PAGE_TINTS["files"],
+            {"title": "Mint Files", "sub": "The wheel and its keys", "rgb": PAGE_TINTS["files"],
              "icon": _symbol_icon("square.grid.2x2.fill", PAGE_TINTS["files"]),
              "on_click": lambda tile: self.show("files"), "tooltip": "The wheel, its two shortcuts and Finder."},
-            {"title": "Dictation", "sub": "How it's written down", "rgb": PAGE_TINTS["speech"],
+            {"title": "Mint Dictation", "sub": "How it's written down", "rgb": PAGE_TINTS["speech"],
              "icon": _symbol_icon("text.cursor", PAGE_TINTS["speech"]),
              "on_click": lambda tile: self.show("speech"), "tooltip": "On this Mac or Gemini, words, history."}],
             cols=2, tile_h=52.0)
@@ -2514,6 +2683,7 @@ class SettingsWindow:
         self._on(button, lambda c: self._record_shortcut(button, key, modifier_ok))
 
     def _set_shortcut(self, key: str, value: str, button) -> None:
+        cancel_recording(show=True)
         from mint.core import hotkeys
         keys = dict(prefs.get("shortcuts"))
         keys[key] = value
@@ -2782,7 +2952,7 @@ class SettingsWindow:
         return {"installed": file_ops.quick_action_installed()}
 
     def _page_files(self, page, facts: dict) -> None:
-        """Settings ▸ File actions: on/off with the AI actions and Finder's right-click item, which files, and the
+        """Settings ▸ Mint apps ▸ Files: on/off with the AI actions and Finder's right-click item, which files, and the
         wheel (preview, Customize…, slots, its two shortcuts). All of it is read live by File Actions in Mint
         Lite."""
         from mint.tools import file_ops
@@ -3413,17 +3583,16 @@ class SettingsWindow:
     def _facts_storage(self) -> dict:
         from mint.core import config
         from mint.knowledge import timeline  # noqa: F401 - imported here, off the main thread
-        from mint.tools import clipboard as clip_tools
         return {"folder": str(config.storage())}
 
     def _page_storage(self, page, facts: dict) -> None:
         """Every macOS permission (a summary chip, then the list), where Mint keeps what it makes, and what it
-        records. The clipboard and screenshot details are behind More…."""
+        records. The clipboard has its own page (Mint apps)."""
         self._part(page, "perms_all", lambda p, f: self._permissions_section(p, f["perms"]), "Permissions",
                    waiting=lambda p: self._permissions_section(p, {}))
         self._part(page, "storage", self._folder_section, "Mint folder")
 
-        page.section("Clipboard and privacy")
+        page.section("What Mint notes")
         self._row_switch(page, "timeline", "Activity timeline",
                          "Notes the app, window and web page in front (text only, 14 days). Never screenshots or "
                          "typing; private windows and password managers are skipped.")
@@ -3439,8 +3608,8 @@ class SettingsWindow:
         self._row_switch(page, "screen_memory_ocr", "Also read text from pictures",
                          "For apps that don't share their text, screen memory can read it from the window's picture "
                          "on this Mac. Off by default: it keeps Mint about 30 MB bigger once used.")
-        self._rare(page, "Clipboard, screenshots and history", SettingsWindow._privacy_rows,
-                   hint="Where screenshots go, clearing the clipboard history, deleting the timeline or screen memory.")
+        self._rare(page, "Delete what was noted", SettingsWindow._privacy_rows,
+                   hint="The timeline, screen memory, and apps it never remembers.")
         page.end()
 
     def _folder_section(self, page, facts: dict) -> None:
@@ -3479,19 +3648,7 @@ class SettingsWindow:
                                                    ("Use the default", default, False)]))
 
     def _privacy_rows(self, page) -> None:
-        """Permissions & Privacy ▸ Clipboard, screenshots and history."""
-        self._row_popup(page, "screenshot_to", "Screenshots go to", SCREENSHOTS, w=220)
-
-        def clear_clipboard() -> None:
-            from mint.tools import clipboard as clip_tools
-
-            def work() -> None:
-                clip_tools._load()
-                clip_tools.delete([h["id"] for h in clip_tools.HISTORY])
-            self._background("clipboard-clear", work)
-        self._row_buttons(page, "Clipboard history", [("Clear history", 120, clear_clipboard)],
-                          hint="Kept on this Mac for 7 days. Passwords and keys are never kept.")
-
+        """Permissions & Privacy ▸ Delete what was noted."""
         def forget_timeline() -> None:
             from mint.knowledge import timeline
             self._background("timeline-clear", timeline.clear)
@@ -3505,6 +3662,43 @@ class SettingsWindow:
                           hint="Deletes all the text and pictures screen memory has kept.")
         self._row_text(page, "screen_memory_skip", "Never remember", "Slack, Messages",
                        hint="Apps screen memory always leaves out, separated by commas.")
+
+    def _facts_clipboard(self) -> dict:
+        from mint.tools import clipboard  # noqa: F401 - imported here, off the main thread
+        return {}
+
+    def _page_clipboard(self, page, facts: dict) -> None:
+        """Mint Clipboard: what it is, its shortcut, screenshots, and clearing it."""
+        tint = PAGE_TINTS["clipboard"]
+
+        def open_it() -> None:
+            from mint.ui import clipboard_window
+            self._background("clipboard-open", clipboard_window.open_anywhere)
+        self._hero(page, "Everything you copied", "Text, pictures and files. Pick one to paste it again.", tint,
+                   "doc.on.clipboard.fill", buttons=[("Open the clipboard", 150, open_it, True)])
+        self._shortcut_rows(page, (("clipboard", "Shortcut", False),))
+        page.end("Click the shortcut, then press the keys you want (Esc cancels).")
+        page.section()
+        self._row_popup(page, "screenshot_to", "Screenshots go to", SCREENSHOTS, w=220)
+
+        def clear_clipboard() -> None:
+            from mint.tools import clipboard as clip_tools
+            alert = AppKit.NSAlert.alloc().init()
+            alert.setMessageText_("Clear the clipboard history?")
+            alert.setInformativeText_("Everything you copied in the last 7 days is deleted from this Mac, except pinned "
+                                      "clips. This can't be undone.")
+            alert.addButtonWithTitle_("Clear")
+            alert.addButtonWithTitle_("Cancel")
+            if alert.runModal() != AppKit.NSAlertFirstButtonReturn:
+                return
+
+            def work() -> None:
+                clip_tools._load()
+                clip_tools.delete([h["id"] for h in clip_tools.HISTORY])
+            self._background("clipboard-clear", work)
+        self._row_buttons(page, "History", [("Clear history", 120, clear_clipboard)],
+                          hint="Kept on this Mac for 7 days. Passwords and keys are never kept.")
+        page.end()
 
     MEETING_TINT = (0.2, 0.75, 0.4)
     # The apps shown as tiles at first (the rest: More…), and each one's little picture.
@@ -4559,7 +4753,11 @@ class SettingsWindow:
         body_w = W - SIDEBAR
         self.page_key = page_for(self.page_key)
         title = dict((k, t) for k, t, _ in PAGES)[self.page_key]
-        self._label(content, title, SIDEBAR + PAD, H - 58, body_w - 2 * PAD - 220, h=28, size=20, bold=True)
+        left = 0.0
+        if self.page_key in MINT_APPS:
+            self._back_button(content, SIDEBAR + PAD, H - 56)
+            left = 36.0
+        self._label(content, title, SIDEBAR + PAD + left, H - 58, body_w - 2 * PAD - 220 - left, h=28, size=20, bold=True)
         if self.page_key in ADVANCED_PAGES:
             self._advanced_switch(content, W - PAD - 200, H - 56, 200)
         scroll = AppKit.NSScrollView.alloc().initWithFrame_(AppKit.NSMakeRect(SIDEBAR, 0, body_w, H - 70))
@@ -4576,6 +4774,25 @@ class SettingsWindow:
         content.addSubview_(scroll)
         self._scroll = scroll
         self.window.setContentView_(content)
+
+    def _back_button(self, view, x: float, y: float) -> None:
+        """Before an app's title: back to the page with all of them."""
+        button = AppKit.NSButton.alloc().initWithFrame_(AppKit.NSMakeRect(x, y, 26, 26))
+        button.setBordered_(False)
+        button.setTitle_("")
+        button.setImage_(AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_("chevron.backward", None))
+        button.setContentTintColor_(AppKit.NSColor.secondaryLabelColor())
+        button.setWantsLayer_(True)
+        button.layer().setCornerRadius_(13)
+        button.layer().setBackgroundColor_(_cgc(AppKit.NSColor.labelColor(), 0.08))
+        button.setToolTip_("Back to Mint apps")
+        button.setAccessibilityLabel_("Back to Mint apps")
+        self._on(button, lambda c: self.select("mint_apps"))
+        view.addSubview_(button)
+
+    def _page_mint_apps(self, page, facts: dict) -> None:
+        from mint.ui import settings_apps
+        settings_apps.page(self, page)
 
     # The sidebar: Search, then the pages in groups - or, while something is typed, what it finds.
 
@@ -4631,7 +4848,7 @@ class SettingsWindow:
                 self._label(box, "Nothing found", 20, 8, SIDEBAR - 40, size=12, alpha=0.5)
                 return
         else:
-            entries = [(key, "", title, "") for key, title, _ in PAGES]
+            entries = [(key, "", title, "") for key, title, _ in PAGES if key not in MINT_APPS]
         y = 2.0
         for key, anchor, title, where in entries:
             if not query and key in GROUP_STARTS:
@@ -4641,7 +4858,7 @@ class SettingsWindow:
             item.owner, item.key, item.anchor, item.found = self, key, anchor, bool(query)
             item.setWantsLayer_(True)
             item.layer().setCornerRadius_(7)
-            on = key == self.page_key and not query
+            on = key == side_key(self.page_key) and not query
             if on:
                 item.layer().setBackgroundColor_(_cgc(accent))
             image = AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_(icons.get(key, "gearshape"), None)
@@ -4755,15 +4972,21 @@ def _open_file(path) -> None:
 
 
 _recorder = [None]
+_recorder_done = [None]             # done() of the recording under way
 
 
 def record_keys(modifier_ok: bool, prompt, done) -> None:
     """Main thread. Wait for the next key combination (or, when `modifier_ok`, one modifier key pressed
     and let go on its own, like Right ⌥). prompt(text) shows what to press; done(value) gets the
-    shortcut ("ctrl+option+space", "right_option") or None on Esc. Used by Settings and onboarding."""
-    from mint.tools import fastinput
-    if _recorder[0] is not None:
+    shortcut ("ctrl+option+space", "right_option") or None on Esc. Meanwhile Mint Lite lets go of the window
+    shortcuts: one that a layout has would move this window instead. Used by Settings and onboarding."""
+    from mint.tools import fastinput, windows
+    if _recorder[0] is not None:                                       # another button waited: it shows its keys again
         AppKit.NSEvent.removeMonitor_(_recorder[0])
+        _recorder[0], before = None, _recorder_done[0]
+        before(None)
+    _recorder_done[0] = done
+    windows.pause_shortcuts(True)
     prompt("Press the keys…")
     names = {code: name for name, code in fastinput.KEYS.items()}
     pending = {"modifier": None, "chord": 0}
@@ -4774,7 +4997,11 @@ def record_keys(modifier_ok: bool, prompt, done) -> None:
         if _recorder[0] is not None:
             AppKit.NSEvent.removeMonitor_(_recorder[0])
         _recorder[0] = None
-        done(value)
+        try:
+            done(value)                                                # (kept first, then the shortcuts come back)
+        finally:
+            if _recorder[0] is None:
+                windows.pause_shortcuts(False)
 
     def handle(event):
         kind = event.type()
@@ -4819,7 +5046,12 @@ def record_keys(modifier_ok: bool, prompt, done) -> None:
     _recorder[0] = AppKit.NSEvent.addLocalMonitorForEventsMatchingMask_handler_(mask, handle)
 
 
-def cancel_recording() -> None:
+def cancel_recording(show: bool = False) -> None:
+    """`show`: the page stays, so the button that waited shows its keys again."""
     if _recorder[0] is not None:
         AppKit.NSEvent.removeMonitor_(_recorder[0])
         _recorder[0] = None
+        from mint.tools import windows
+        windows.pause_shortcuts(False)
+        if show:
+            _recorder_done[0](None)

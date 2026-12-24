@@ -8,7 +8,7 @@
 
 A click switches one, the tile says what the Mac really is now (read back, not assumed), and a failure is said in a
 line under the tiles. Right-click: how long to keep awake, or take the tile off the tab. Which tiles show is chosen
-in Settings ▸ Mac switches (mint.tools.switches holds the list and does the work, on a background thread).
+in Settings ▸ Mint apps ▸ Switches (mint.tools.switches holds the list and does the work, on a background thread).
 
 The API the notch uses: view(width) -> (NSView, update), height() for the body, available(), and on_settings /
 on_fold set by the notch. States are read when the tab shows and every LOOK_EVERY s while it does; never otherwise.
@@ -41,7 +41,7 @@ AMBER = (1.0, 0.72, 0.26)
 AWAKE = ((30, "For 30 minutes"), (60, "For 1 hour"), (120, "For 2 hours"), (300, "For 5 hours"),
          (0, "Until I turn it off"))
 
-on_settings = None               # set by the notch: opens Settings ▸ Mac switches
+on_settings = None               # set by the notch: opens Settings ▸ Mint apps ▸ Switches
 on_fold = None                   # set by the notch: folds it (before the screen locks or sleeps)
 _pane = None
 
