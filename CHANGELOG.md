@@ -18,6 +18,7 @@
   sidebar is shorter. The clipboard has a page of its own now: open it, change its shortcut, choose where screenshots go,
   clear the history (it asks first). Search and "open the dictation settings" still take you straight there, "open
   settings" opens Settings, and "open my Mac's settings" means macOS's own.
+- **Fixed: the Notes window opens every time.** Once closed, it would not open again until Mint was restarted.
 
 ## 1.5.4 (2026-12-24)
 

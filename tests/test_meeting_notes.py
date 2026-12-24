@@ -1266,3 +1266,49 @@ def test_a_huge_line_number_is_ignored(world, monkeypatch):
     monkeypatch.setattr(AppHelper, "callAfter", lambda *a, **k: None)
     monkeypatch.setattr(nw, "load_rows", lambda *a, **k: model.rows)
     assert nw.open_notes(folder=str(a), line=float("inf")) not in (False, None)
+
+
+def _open_and_close_notes(monkeypatch, meanwhile=lambda window: None):
+    """Weak references to a Notes window, its page and its delegate, after it was opened, used and closed."""
+    import weakref
+
+    import objc
+    with objc.autorelease_pool():
+        window = nw._state["window"] = nw._make_window()
+        window._loaded([])
+        assert window.win.delegate() is window.target
+        gone = [weakref.ref(window), objc.WeakRef(window.win), objc.WeakRef(window.web)]
+        meanwhile(window)
+        window.win.close()
+        assert nw._state["window"] is None
+        late = window._loaded, window._searched, window._answered, window.live_sync
+        monkeypatch.setattr(window.model, "live_showing", lambda: True)
+        late[0]([])                                              # what was still running ends after the close
+        late[1]("acme", [])
+        late[2](1, {"ok": True, "citations": []})
+        window.render_page()
+        assert window._live_timer is None
+        del window, late
+        monkeypatch.undo()
+    return gone
+
+
+def test_the_notes_window_opens_again_and_a_closed_one_is_gone(world):
+    """Dec 2026: its delegate class was defined anew for each window, which Objective-C refuses. And each closed window
+    held on to its web page, a process of its own."""
+    import gc
+
+    import AppKit
+    from PyObjCTools import AppHelper  # noqa: F401 - (loaded before the windows are counted)
+    before = sum(str(w.title()) == "Notes" for w in AppKit.NSApplication.sharedApplication().windows())
+    gc.collect()
+    gc.disable()                                                 # gone at once, not when Python next cleans up
+    try:
+        for _ in range(3):
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setattr(nw, "load_rows", lambda *a, **k: [])
+                window, win, web = _open_and_close_notes(patch)
+            assert window() is None and win() is None and web() is None
+    finally:
+        gc.enable()
+    assert sum(str(w.title()) == "Notes" for w in AppKit.NSApplication.sharedApplication().windows()) == before
