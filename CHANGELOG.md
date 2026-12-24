@@ -6,6 +6,10 @@
   of your wallpaper. Clocks, calendar, weather, notes, to do, habits, a focus timer, countdowns, birthdays, battery, storage,
   internet use, a calculator, the moon, a photo and more. Drag them where you like; most come in two or three sizes.
   Eight themes or your own mix change all of them at once, and each widget has settings of its own.
+- **Mint Compress, a new Mint app** (Settings ▸ Mint apps ▸ Get more). Pick files in Finder and press ⌃⌥Z: they become one small zip
+  that opens everywhere, or a 7z that is as small as it gets. Pick a zip, 7z or rar and the same shortcut opens it. A zip can have
+  a password (AES-256), a big archive can come in parts, and photos and videos, which no archive makes much
+  smaller, can go in as lighter copies. Your own files are never changed, and nothing is ever written over.
 - **Mint apps, up front.** Mint apps have their own card at the top of the Settings sidebar: the icons of the ones on your Mac,
   and how many more you can add. On their page, **Get more** goes straight to those, and **Make your own** opens the guide.
 - **Pick your apps while setting up.** The welcome window has a new page with the Mint apps as pictures, each with an Add button.

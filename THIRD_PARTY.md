@@ -39,6 +39,9 @@ happened on a day from Wikipedia (CC BY-SA 4.0).
 window the user closed, look twice, keep it when anything is unclear) follow [CloseQuit](https://github.com/MehbubRashid/CloseQuit)
 (MIT, Copyright (c) 2026 MehbubRashid); the code is Mint's own.
 
+**Used, not included:** Mint Compress (`mint-apps/compress`, an app that is added) packs and opens archives with macOS's own copy of
+[libarchive](https://www.libarchive.org) (BSD), the library behind its `tar`. Nothing of it is bundled.
+
 **Adapted:** the way "ask my meetings" (`mint/tools/meeting_ask.py`) fuses word and meaning search by reciprocal rank
 and tidies the answer's `[n]` citations (unknown numbers dropped, runs merged, a pile over many meetings dropped), and its
 prompt rules, are re-implemented from `app/src/main/library/retrieve.ts`, `agentPrompt.ts` and `app/src/shared/citations.ts`

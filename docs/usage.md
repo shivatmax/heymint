@@ -800,6 +800,25 @@ click it to open the chat.
   begin with, which work without a window), Finder, and apps that live in the menu bar. It can also wait 5 seconds or a minute: open a
   window again before that and the app stays. A mail or chat app that has quit brings no notifications: add it to the list if you
   want those. Quit Swift Quit or RedQuits first if you use them.
+- **Mint Compress** (from Get more): pick files or folders in Finder and press ⌃⌥Z. With nothing picked, the same
+  shortcut shows a window to drop files on. The first time, macOS asks if Mint may look at Finder.
+  - **Zip** opens on every computer. **7z** is the smallest: often a third smaller than a zip for a folder of code or documents, less for a
+    single file, and far smaller when the same things are in it many times. Settings can also offer tar.gz and tar.xz.
+  - **Photos and videos** are packed tight already, so no archive makes them much smaller. **Lighter photos and videos** puts copies with
+    less detail in the archive: JPEG and HEIC photos (at most 2560 pixels on the long side) and MOV and MP4 videos (1080p). Small ones, videos that are
+    light already and videos with several sound tracks go in as they are. Your own files are never changed.
+  - **A password** goes on a zip (AES-256). Windows' Explorer and some other apps can't open such a zip; 7-Zip, Keka and Mint Compress do.
+    The names of the files can be read without the password. It is never saved, so don't lose it.
+  - **In parts:** pieces of 10 MB to 4 GB, named .001, .002 and so on. Whoever gets them needs 7-Zip, Keka or Mint Compress: put them in one
+    folder and open the first.
+  - **Opening:** pick a zip, 7z, rar, tar, gz, bz2, xz, cab or lha and press the same shortcut. It opens beside the archive (or in Downloads, if
+    you chose that or nothing can be saved there), in a folder of its own if more than one thing is in it, and never over something that is there. If one of
+    several is broken, the others still open and it says which. A 7z or rar with a password can't be opened yet, and double-clicking an archive
+    in Finder still uses the app you had for it.
+  - It leaves out hidden files that only a Mac uses (.DS_Store), unless you turn that off. Finder's tags and comments, and the second part some
+    very old files have, don't go along in an archive.
+  - Compressed files can go to the Trash by themselves (off at first): only after the archive was read back, every file in it is the same, and
+    nothing changed meanwhile. With lighter copies in it, your files stay.
 - **Hidden files:** Finder reads this only when it starts, so Mint asks Finder to quit and opens it again with the same
   folders (about a second). While Finder is copying it refuses to quit; Mint then changes nothing and says so. If
   Mint may not ask Finder which folders are open, it says they weren't opened again.

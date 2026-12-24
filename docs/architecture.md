@@ -402,6 +402,15 @@ app has others (on the screen, minimised, on another desktop), looks again, and 
 force. `Rules.swift` has the rules alone, so tests try them without a screen; whatever is unclear leaves the app open. It has no timer
 while no window is being closed.
 
+**Mint Compress** (`mint-apps/compress`) does each piece of work in a process of its own (the same program with `--job`): the memory a 7z
+needs is given back when it ends, and an archive made to break things breaks only that. The order goes in as one line of JSON, progress
+comes out as lines, and closing its input cancels it. It uses macOS's `/usr/lib/libarchive.2.dylib`, whose functions are looked up by name
+(the SDK has no header for it). Everything is made in a hidden folder beside the result and moved into place at the end, under a name that
+is free. What comes out of an archive is not trusted: no absolute names, no `..`, no writing through a link, no setuid, the download mark is
+passed on, and any wrong checksum is an error, also where the library only warns or, for gzip, doesn't look. (Two gaps: a file that is stored, not packed, in a rar, and a
+plain tar, which has no checksums; a tar that ends too early is told.) Several parts are read as one by its own reader (`Source`):
+`archive_read_open_filenames` in macOS's version crashes now and then.
+
 Mint stays loaded by default (`unload_after_minutes` 0), so a hover on the notch is answered at once. Asleep, with the
 pointer away, nothing repeats on a short timer: every UI ticker (`gfx.pace`: notch, orb, island, agents bar, sharing
 keeper, the notch views) falls from 30 a second to a calm 1 s and then to `gfx.STANDBY` (30 s) once nothing has
