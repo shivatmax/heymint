@@ -41,6 +41,7 @@ TALLY = {
 def own(monkeypatch, tmp_path, fresh_prefs):  # noqa: F811
     monkeypatch.setenv("MINT_APPS_DIR", str(tmp_path / "apps"))
     monkeypatch.setattr(mint_apps, "_looked", [-1e9])
+    monkeypatch.setattr(mint_apps, "_failed", [-1e9])
     monkeypatch.setattr(mint_apps, "errors", {})
     monkeypatch.setattr(mint_apps, "working", {})
     monkeypatch.setattr(updater, "_get", lambda *a, **k: (_ for _ in ()).throw(OSError("offline")))
@@ -168,6 +169,41 @@ def test_the_list_leaves_out_what_it_cannot_read(monkeypatch):
     assert not mint_apps.look()                                                  # not again so soon
     monkeypatch.setattr(updater, "_get", lambda *a, **k: b"<html>")
     assert not mint_apps.look(0) and list(mint_apps.catalogue()) == ["tally"]    # a bad answer doesn't take the list away
+
+
+def test_offline_it_asks_again_soon(monkeypatch):
+    """A first look without a network must not hide the apps for ten minutes."""
+    now, asked = [1000.0], []
+
+    def get(*_args, **_kw):
+        asked.append(now[0])
+        if len(asked) == 1:
+            raise OSError("offline")
+        return json.dumps({"apps": [{**said(), "file": "tally-1.0.0.zip", "size": 10, "sha256": "a" * 64}]}).encode()
+    monkeypatch.setattr(mint_apps.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(updater, "_get", get)
+    assert not mint_apps.look() and not mint_apps.look(60.0) and len(asked) == 1        # not at once
+    now[0] += mint_apps.LOOK_AGAIN + 1
+    assert mint_apps.look() and len(asked) == 2
+    now[0] += mint_apps.LOOK_AGAIN + 1
+    assert not mint_apps.look() and len(asked) == 2                                      # it is there: every ten minutes
+
+
+def test_one_that_is_going_counts_no_more(monkeypatch):
+    """Whoever hears of the setting (Settings' card, its page) looks while the folder is still there."""
+    place()
+    seen = []
+    monkeypatch.setattr(prefs, "_listeners", [])
+
+    def work() -> None:                      # (as in the app: from a thread, so the listeners are told at once)
+        mint_apps._change("tally", on=True)
+        prefs.on_change(lambda key, value: seen.append(
+            (key, list(mint_apps.installed()), (mint_apps.folder() / "tally").is_dir())))
+        mint_apps.remove("tally")
+    thread = threading.Thread(target=work)
+    thread.start()
+    thread.join(20)
+    assert seen == [("mint_apps", [], True)] and not (mint_apps.folder() / "tally").exists() and mint_apps._going == set()
 
 
 def test_install_update_and_remove(monkeypatch, tmp_path):

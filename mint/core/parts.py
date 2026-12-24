@@ -8,6 +8,7 @@ What people say works either way ("put Chrome on the left", "dark mode"): that i
 from __future__ import annotations
 
 import logging
+import threading
 
 from mint.core import prefs
 
@@ -18,6 +19,7 @@ PREF = "mint_parts"
 
 
 refused: set = set()                                 # Remove was asked for and macOS didn't let it be done
+_lock = threading.Lock()                             # PREF: read, change, write
 DRAG = "windows_drag"                                # in PREF: dragging was on when Mint Windows was removed
 
 
@@ -34,7 +36,8 @@ def has(key: str) -> bool:
 
 
 def _set(key: str, on: bool) -> None:
-    prefs.set(PREF, {**_chosen(), key: on})
+    with _lock:
+        prefs.set(PREF, {**_chosen(), key: on})
 
 
 def add(key: str) -> None:

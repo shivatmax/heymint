@@ -35,6 +35,7 @@ API = 1                                      # what Mint and an app say to each 
 RELEASE = "https://github.com/shivatmax/heymint/releases/download/mint-apps/"
 SIGNED_AS = "io.github.shivatmax.heymint.app."           # + the app's id
 NEEDS = {"accessibility": "Move, close and bring forward your windows", "screen": "Take pictures of your windows"}
+LOOK_AGAIN = 20.0                            # s; after a try that failed
 LOOK_EVERY = 600.0                           # s; the list is asked for again when the page opens, at most this often
 MAX_ZIP, MAX_DISK = 60_000_000, 200_000_000
 OWN_PAGES = {"windows", "switches", "files", "speech", "clipboard", "meetings", "dictation"}
@@ -44,9 +45,11 @@ _VERSION = re.compile(r"\d{1,4}\.\d{1,4}(\.\d{1,4})?")
 
 errors: dict[str, str] = {}                  # id -> why the last try failed, in plain words
 working: dict[str, str] = {}                 # id -> what is being done to it now ("Installing…")
+_going: set[str] = set()                     # being removed: not counted any more, though its folder is still there
 _lock = threading.RLock()                    # the setting: read, change, write
 _folder_locks: dict[str, threading.Lock] = {}
 _looked = [-1e9]                             # when the list was last asked for
+_failed = [-1e9]                             # when it last didn't come
 _index_seen: dict = {}                       # the list as read from its file: {"at": mtime, "apps": {...}}
 
 
@@ -230,7 +233,7 @@ def installed() -> dict[str, App]:
         places = sorted(p for p in folder().iterdir() if _ID.fullmatch(p.name) and p.is_dir())
     except OSError:
         return {}
-    return {app.id: app for app in (_read(place) for place in places) if app is not None}
+    return {app.id: app for app in (_read(place) for place in places if place.name not in _going) if app is not None}
 
 
 def get(ident: str) -> App | None:
@@ -274,7 +277,7 @@ def catalogue() -> dict[str, App]:
 
 def look(every: float = LOOK_EVERY) -> bool:
     """Ask for the list if it wasn't lately (a thread's work: it waits for the network). -> it is different now."""
-    if time.monotonic() - _looked[0] < every:
+    if time.monotonic() - _looked[0] < every or time.monotonic() - _failed[0] < min(every, LOOK_AGAIN):
         return False
     _looked[0] = time.monotonic()
     from mint.app import updater
@@ -283,6 +286,7 @@ def look(every: float = LOOK_EVERY) -> bool:
         fresh = _parse_index(raw)
     except Exception as error:                   # offline, or nothing published yet: the list of last time stands
         log.info("the list of Mint apps: %s", error)
+        _looked[0], _failed[0] = -1e9, time.monotonic()
         return False
     before = catalogue()
     path = _index_file()
@@ -490,19 +494,32 @@ def remove(ident: str) -> None:
     if not _ID.fullmatch(ident or ""):
         return
     with _one_at_a_time(ident):
-        with _lock:
-            every = _chosen()
-            every.pop(ident, None)
-            prefs.set("mint_apps", every)
-        errors.pop(ident, None)
-        from mint.app import lite_client
-        for _ in range(35):                      # its program ends first, so that it doesn't write into a folder that goes
-            lite = lite_client.request("mint_apps", 1.0)
-            now = (lite.get("apps") or {}).get(ident) or {}
-            if not lite.get("ok") or not (now.get("pid") or now.get("ending")):
-                break
-            time.sleep(0.15)
-        shutil.rmtree(folder() / ident, ignore_errors=True)
+        _going.add(ident)                        # (before the setting: who hears of that looks at once)
+        try:
+            _remove(ident)
+        finally:
+            _going.discard(ident)
+
+
+def going(ident: str) -> bool:
+    """Is it being removed now?"""
+    return ident in _going
+
+
+def _remove(ident: str) -> None:
+    with _lock:
+        every = _chosen()
+        every.pop(ident, None)
+        prefs.set("mint_apps", every)
+    errors.pop(ident, None)
+    from mint.app import lite_client
+    for _ in range(35):                      # its program ends first, so that it doesn't write into a folder that goes
+        lite = lite_client.request("mint_apps", 1.0)
+        now = (lite.get("apps") or {}).get(ident) or {}
+        if not lite.get("ok") or not (now.get("pid") or now.get("ending")):
+            break
+        time.sleep(0.15)
+    shutil.rmtree(folder() / ident, ignore_errors=True)
 
 
 def data_folder(ident: str) -> Path:

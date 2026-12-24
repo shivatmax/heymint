@@ -53,8 +53,8 @@ The first launch opens the **welcome window** (Esc closes it for later, *Skip se
 tour…** brings it back). It asks your name and what to call Mint, and what you do. It lets you
 hear and pick a voice. It lists each permission with why it's needed, its live status and an Allow
 button; if macOS asks to quit and reopen Mint, setup comes back at the same page. It offers to let Mint use apps by
-itself (off unless you turn it on). It shows your shortcuts as keys you can click to change, and plays a short tour of the
-main features.
+itself (off unless you turn it on). It shows your shortcuts as keys you can click to change. **Pick your Mint apps** shows the small apps you can add,
+each with an Add button (you can skip it), and a short tour plays the main features.
 
 macOS asks for **Microphone** first. Grant **Accessibility** from the menu bar item
 (needed for clicking, typing, menus and scrolling). **Screen Recording**,
@@ -730,6 +730,8 @@ click it to open the chat.
 | "record my screen with sound / with my voice" | `audio=true` (the Mac's sound, without Mint's voice) / `mic=true` |
 | "stop screen recording" | `screen_record action=stop` (also stops by itself after two hours) |
 
+- **Mint apps have their own card** at the top of the Settings sidebar: the icons of the ones on your Mac, and how many more
+  you can add. **Get more** on its page goes to those; **Make your own** opens the guide for building one.
 - **Mint Windows and Mint Switches are optional:** Settings ▸ Mint apps ▸ Get more ▸ **Install** (or say "install Mint Windows"),
   ready at once and offline. Without them there are no tabs, menu or shortcuts of them; asking by voice works either way.
 - **Switches in the notch** (Mint Switches): the open notch has a Switches tab with these as tiles (dark mode, keep awake, hidden

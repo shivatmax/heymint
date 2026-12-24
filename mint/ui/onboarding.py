@@ -2,7 +2,7 @@
 # Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
 """Onboarding: the first thing a new user sees, and the "Welcome tour…" in the menu bar.
 
-Twelve pages in one window, each fading and springing in:
+Thirteen pages in one window, each fading and springing in:
 
   welcome      Mint's face (it follows your pointer), what Mint is, Get started.
   about        your name, what to call Mint (a new name gets its own wake word), where Mint lives (in the notch
@@ -25,6 +25,9 @@ Twelve pages in one window, each fading and springing in:
                teach the wake word this user's voice (wake_train, about a minute and a half, in the
                background). The voice lock is not part of onboarding: Settings ▸ Voice, if wanted.
   shortcuts    the four keys, as keycaps; click one and press new keys (settings_window.record_keys).
+  extras       optional: the Mint apps - the ones to add, each with its picture from Settings ▸ Mint apps and an Add
+               button, and the ones every Mint has. The list is asked for when the page shows; offline it has the
+               two that come with Mint.
   tour         what Mint does, each as a little live demo drawn here (no clips), one after another.
   done         you're set; three first things to try (a click sends it to Mint).
 
@@ -55,7 +58,7 @@ log = logging.getLogger("mint.ui.onboarding")
 
 W, H = 980, 660
 PAGES = ("welcome", "about", "connect", "jev", "subscribe", "voice", "permissions", "apps", "hear", "shortcuts",
-         "tour", "done")
+         "extras", "tour", "done")
 # The pages before "subscribe" existed: a saved onboarding_page index from then names the same page as now.
 LEGACY_PAGES = ("welcome", "about", "connect", "jev", "voice", "permissions", "hear", "shortcuts", "tour", "done")
 STUDIO = "https://aistudio.google.com/apikey"
@@ -568,6 +571,19 @@ class _OnbClick(AppKit.NSView):
             click()
 
 
+class _OnbPicture(_OnbClick):
+    """A card whose picture moves under the pointer; only its button is for clicking."""
+
+    def resetCursorRects(self):
+        pass
+
+    def mouseDown_(self, event):
+        pass
+
+    def mouseUp_(self, event):
+        pass
+
+
 class _OnbTarget(AppKit.NSObject):
     def initWithOwner_(self, owner):
         self = objc.super(_OnbTarget, self).init()
@@ -618,6 +634,9 @@ class Onboarding:
         self.tour_auto = True
         self.tour_only = False           # just "What I can do" (Settings, the menu): no setup around it
         self.recording = None
+        self.extras_adding: set[str] = set()     # Mint Windows or Switches, being switched on now
+        self.extras_failed: dict[str, str] = {}  # and why that didn't work
+        self.extras_looks = 0                    # how many times the list of apps is being asked for now
         self._ticks = 0
 
     # --- building -------------------------------------------------------------------------------
@@ -842,9 +861,9 @@ class Onboarding:
         view.addSubview_(button)
         return button
 
-    def _card(self, view, x, y, w, h, radius=18, action=None, fill=0.0):
+    def _card(self, view, x, y, w, h, radius=18, action=None, fill=0.0, kind=None):
         """A Liquid Glass card; clickable ones brighten under the pointer."""
-        card = (_OnbClick if action else _OnbFlipped).alloc().initWithFrame_(AppKit.NSMakeRect(x, y, w, h))
+        card = (kind or (_OnbClick if action else _OnbFlipped)).alloc().initWithFrame_(AppKit.NSMakeRect(x, y, w, h))
         card.setWantsLayer_(True)
         layer = card.layer()
         layer.setCornerRadius_(radius)
@@ -1963,6 +1982,173 @@ class Onboarding:
         later.on_click = lambda: answer(False)
         return [note, yes, later]
 
+    # --- the Mint apps ------------------------------------------------------------------------------------------
+
+    def _page_extras(self, page) -> list:
+        self.extras_box = _OnbFlipped.alloc().initWithFrame_(AppKit.NSMakeRect(0, 196, W, 376))
+        page.addSubview_(self.extras_box)
+        items = self._heading(page, "Optional", "Pick your Mint apps.", "Small apps that each do one job, all free. "
+                              "Add what you like now, or any time in Settings ▸ Mint apps.")
+        self._extras_look()
+        return items + [(card, 0.04 * n, 0.95) for n, card in enumerate(self._extras_fill())]
+
+    def _extras_look(self) -> None:
+        """Ask for the list, behind the page."""
+        from mint.tools import mint_apps
+
+        def look() -> None:
+            try:
+                mint_apps.look()
+            finally:
+                AppHelper.callAfter(self._extras_again, True)
+        self.extras_looks += 1
+        threading.Thread(target=look, daemon=True, name="mint-apps-list").start()
+
+    def _extras_again(self, looked: bool = False) -> None:
+        """Main thread: the cards anew if the page still shows and they would say something else now."""
+        self.extras_looks -= looked
+        if self.view is not None and PAGES[self.page] == "extras" and self._extras_now() != self.extras_drawn:
+            self._extras_fill()
+
+    def _extras_now(self) -> tuple:
+        """All that the cards say: (every app with its state, the words of the empty card)."""
+        extras = self._extras()
+        room = 6 if len(extras) <= 6 else 5
+        words = f"{len(extras) - room} more in Settings ▸ Mint apps" if len(extras) > room else \
+            "" if any(extra[5] for extra in extras) else \
+            "Looking for more…" if self.extras_looks else "No more apps right now. Is the Mac online?"
+        return [(extra, self._extra_state(extra[0], extra[5])) for extra in extras[:room]], words
+
+    @staticmethod
+    def _extras() -> list:
+        """What can be added, here already or not: [(page key, name, symbol, colour, one line, the app of the list)]."""
+        from mint.core import parts
+        from mint.tools import mint_apps
+        from mint.ui import settings, settings_apps
+        every = {**mint_apps.catalogue(), **mint_apps.installed()}
+        titles = {key: (title, symbol) for key, title, symbol in settings.PAGES}
+        return [(settings.ADDED + a.id, a.name, a.symbol, a.tint, a.about, a)
+                for a in sorted(every.values(), key=lambda a: a.name)] + \
+            [(key, *titles[key], settings.PAGE_TINTS[key], words, None) for key, words in settings_apps.APPS
+             if key in parts.OPTIONAL]
+
+    def _extras_fill(self) -> list:
+        """-> the cards: three beside each other, two rows at most, and what every Mint has below them."""
+        from mint.core import parts
+        from mint.ui import settings, settings_apps
+        for view in list(self.extras_box.subviews()):
+            view.removeFromSuperview()
+        self.extra_buttons = {}
+        self.extras_drawn = extras, words = self._extras_now()
+        cards = [self._extra_card(80 + n % 3 * 278, 8 + n // 3 * 164, *extra, *state)
+                 for n, (extra, state) in enumerate(extras)]
+        if words:
+            n = len(cards)
+            card = self._card(self.extras_box, 80 + n % 3 * 278, 8 + n // 3 * 164, 264, 150, radius=16)
+            self._label(card, words, 24, 56, 216, size=13, rgb=DIM, lines=2, align=AppKit.NSTextAlignmentCenter)
+            cards.append(card)
+        titles = {key: (title, symbol) for key, title, symbol in settings.PAGES}
+        own = [key for key, _ in settings_apps.APPS if key not in parts.OPTIONAL]
+        if len(cards) > 3:                                    # two rows: a line of small ones
+            x = 80.0
+            for key in own:
+                self._tile(self.extras_box, titles[key][1], settings.PAGE_TINTS[key], x, 340, size=24)
+                name = self._label(self.extras_box, titles[key][0], x + 32, 343, 120, size=13)
+                name.sizeToFit()
+                x += 32 + name.frame().size.width + 22
+            self._label(self.extras_box, "are always there.", x - 8, 343, 160, size=13, rgb=DIM)
+            return cards
+        self._label(self.extras_box, "Always there", 80, 180, 400, size=13, weight=AppKit.NSFontWeightSemibold, rgb=DIM)
+        w = (W - 160 - 14 * (len(own) - 1)) / len(own)
+        for n, key in enumerate(own):
+            card = self._picture(80 + n * (w + 14), 206, w, 130, key, *titles[key], settings.PAGE_TINTS[key])
+            self._label(card, titles[key][0], 14, 100, w - 28, size=14, weight=AppKit.NSFontWeightSemibold, rounded=True)
+            cards.append(card)
+        return cards
+
+    def _picture(self, x, y, w, h, key, name, symbol, rgb):
+        """A card with the app's little scene from Settings ▸ Mint apps on top. -> the card."""
+        from mint.ui import settings_apps
+        card = self._card(self.extras_box, x, y, w, h, radius=16, fill=0.2, kind=_OnbPicture)
+        top = _OnbFlipped.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, w, h))        # (as big as the card: its corners cut)
+        top.setWantsLayer_(True)
+        top.layer().setCornerRadius_(16)
+        top.layer().setMasksToBounds_(True)
+        card.addSubview_(top)
+        scene = settings_apps._band(top, key, symbol, rgb, w)
+        card.on_hover = lambda over: scene is not None and scene.play(over)
+        return card
+
+    def _extra_card(self, x, y, key, name, symbol, rgb, words, app, button, note, tone):
+        card = self._picture(x, y, 264, 150, key, name, symbol, rgb)
+        self._label(card, name, 14, 97, 150, size=15, weight=AppKit.NSFontWeightSemibold, rounded=True)
+        line = self._label(card, note or words, 14, 122, 236, size=12, rgb=tone if note else DIM)
+        line.setToolTip_(note or words)
+        if button == "Added":
+            self._label(card, "✓ Added", 150, 98, 100, size=13, weight=AppKit.NSFontWeightSemibold, rgb=OK,
+                        align=AppKit.NSTextAlignmentRight)
+        elif button.endswith("…"):
+            self._label(card, button, 150, 98, 100, size=13, rgb=DIM, align=AppKit.NSTextAlignmentRight)
+        elif button:
+            w = 60 if button == "Add" else 84
+            pill = self._pill(card, button, 250 - w, 94, w, 26, lambda: self._extra_add(key, app), size=13)
+            pill.setAccessibilityElement_(True)
+            pill.setAccessibilityRole_(AppKit.NSAccessibilityButtonRole)
+            pill.setAccessibilityLabel_(f"{button} {name}")
+            self.extra_buttons[key] = pill
+        return card
+
+    def _extra_state(self, key: str, app) -> tuple:
+        """-> (Add, Try again, Adding…, Removing…, Added or nothing; what to say instead of what it does; its colour)."""
+        from mint.core import parts, permissions
+        from mint.tools import mint_apps
+        red = (0.8, 0.2, 0.18)
+        if app is None:
+            failed = self.extras_failed.get(key, "")
+            return "Added" if parts.has(key) else "Adding…" if key in self.extras_adding else "Try again" if failed else "Add", \
+                "" if parts.has(key) or key in self.extras_adding else failed, red
+        if app.id in mint_apps.working:
+            return "Adding…", "", DIM
+        if mint_apps.going(app.id):
+            return "Removing…", "", DIM
+        if mint_apps.get(app.id) is not None:
+            missing = [permissions.title(kind) for kind in app.needs if self._status(kind) != "allowed"]
+            return "Added", f"Still needs {' and '.join(missing)}" if missing else "", (0.72, 0.38, 0.02)
+        why, failed = mint_apps.why_not(app), mint_apps.errors.get(app.id)
+        if why:
+            return "", why, DIM
+        return ("Try again", f"{failed[:1].upper()}{failed[1:]}".split(". ")[0], red) if failed else ("Add", "", DIM)
+
+    def _extra_add(self, key: str, app) -> None:
+        from mint.core import parts
+        from mint.tools import mint_apps
+        if app is None:
+            if key in self.extras_adding:
+                return
+            self.extras_failed.pop(key, None)
+            self.extras_adding.add(key)
+        else:
+            if app.id in mint_apps.working:
+                return
+            mint_apps.errors.pop(app.id, None)
+            mint_apps.working[app.id] = "Installing…"
+
+        def work() -> None:
+            try:
+                parts.add(key) if app is None else mint_apps.install(app.id)
+            except mint_apps.Refused:
+                pass                                         # (kept in errors: the card says it)
+            except Exception:
+                log.warning("adding %s", key, exc_info=True)
+                (self.extras_failed if app is None else mint_apps.errors)[key if app is None else app.id] = "Something went wrong"
+            finally:
+                self.extras_adding.discard(key)
+                if app is not None:
+                    mint_apps.working.pop(app.id, None)
+                AppHelper.callAfter(self._extras_again)
+        threading.Thread(target=work, daemon=True, name="mint-app-add").start()
+        self._extras_fill()
+
     def _paint_keys(self, key: str, prompt: str = "") -> None:
         card = self.key_cards[key]
         for view in list(card.keys.subviews()):
@@ -2501,6 +2687,10 @@ class Onboarding:
                 self._check_permissions()
             elif PAGES[self.page] == "apps" and self._apps_state() != self.apps_state:
                 self._go(self.page)                 # allowed meanwhile: the page says so
+            elif PAGES[self.page] == "extras":
+                self._extras_again()                # added in Settings, or a permission given: the card says so
+                if self._ticks % 900 == 0 and not self.extras_looks and "online" in self.extras_drawn[1]:
+                    self._extras_look()             # (every half minute until the list is there)
 
     # --- showing --------------------------------------------------------------------------------------------
 

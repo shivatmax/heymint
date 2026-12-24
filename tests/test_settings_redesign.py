@@ -627,9 +627,9 @@ def test_a_stalled_screen_probe_never_holds_general_or_permissions(fresh_prefs, 
             started = time.monotonic()
             doc = win._build_page(_column(), 520).doc
             assert time.monotonic() - started < 1.0, key
-            if key == "storage":                       # a skeleton, or the rows already (the read is quick now)
+            if key == "storage":                       # a skeleton, or rows that say Checking…, or all of them already (the read is quick now)
                 assert any(isinstance(v, settings_window._SettingsSkeleton) for v in _views(doc)) or \
-                    "Screen Recording ✓" in _texts(doc)
+                    {"Screen Recording ✓", "Checking…"} & set(_texts(doc))
             for job in list(win._jobs.values()):
                 assert job["done"].wait(4.0), f"{key}: a permissions read waited on the screen probe"
             words = _texts(win._build_page(_column(), 520).doc)
