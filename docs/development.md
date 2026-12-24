@@ -98,7 +98,8 @@ are registered in `mint/tools/registry.py`. Then try it with `--tool NAME '{...}
 `mint/`: an `app.json` and Swift sources, following [mint-apps/README.md](../mint-apps/README.md). `make try-app APP=<id>`
 builds it and puts it in the installed Mint (which has to be new enough to know added apps); `scripts/mint_apps.py check`
 says what is missing. Merging to `main` publishes it: `.github/workflows/mint-apps.yml` builds and signs the apps whose
-`version` went up and puts them on the release named `mint-apps`. Nothing else is needed, no new Mint.
+`version` went up and puts them on the release named `mint-apps`. Nothing else is needed, no new Mint. Checks of
+an app's own (`mint-apps/<id>/Tests`) run with `python scripts/mint_apps.py test`, also in `make test`.
 
 **Something on screen.** `mint/ui/`: `hud.py` and `orb.py` for the orb, `effects.py` and
 `flourishes.py` for small reactions to tool calls, `emotes.py` for expressions, `motion.py`

@@ -68,6 +68,9 @@ class Scene:
     def __init__(self, stage) -> None:
         self.stage = stage
         self.moves: list = []                    # (layer, at rest, under the pointer): each (frame, colour, radius)
+        self.lines: list = []                    # (layer, at rest, under the pointer, s after the pointer came): each (path, colour)
+        self.blinks: list = []                   # eyes: they close once
+        self.back = 0.0                          # when it is at rest again
 
     def add(self, frame, fill=(1, 1, 1, 0.9), radius: float = 3.0, to=None, to_fill=None, border=None, parent=None):
         layer = Quartz.CALayer.layer()
@@ -81,6 +84,25 @@ class Scene:
             self.moves.append((layer, rest, (to or frame, to_fill or fill, radius)))
         return layer
 
+    def draw(self, path, color=(1, 1, 1, 0.95), width: float = 3.0, to=None, to_color=None, after: float = 0.0, parent=None):
+        """A line with round ends. `to` has the same steps as `path`, so that one becomes the other."""
+        layer = Quartz.CAShapeLayer.layer()
+        layer.setFillColor_(None)
+        layer.setLineWidth_(width)
+        layer.setLineCap_(Quartz.kCALineCapRound)
+        layer.setLineJoin_(Quartz.kCALineJoinRound)
+        (parent or self.stage).addSublayer_(layer)
+        rest = (path, color)
+        self._trace(layer, rest)
+        if to is not None or to_color is not None:
+            self.lines.append((layer, rest, (to or path, to_color or color), after))
+        return layer
+
+    @staticmethod
+    def _trace(layer, state) -> None:
+        layer.setPath_(state[0])
+        layer.setStrokeColor_(Quartz.CGColorCreateSRGB(*state[1]))
+
     @staticmethod
     def _place(layer, state) -> None:
         (x, y, w, h), fill, radius = state
@@ -88,7 +110,8 @@ class Scene:
         layer.setCornerRadius_(min(radius, w / 2, h / 2))
         layer.setBackgroundColor_(Quartz.CGColorCreateSRGB(*fill))
 
-    def play(self, on: bool) -> None:
+    def play(self, on: bool, still: bool = False) -> None:
+        """`still`: at once, as it is in the end (a picture on a page)."""
         from mint.ui import kinetics
         if kinetics.reduce_motion():
             return
@@ -99,6 +122,33 @@ class Scene:
         for layer, rest, hover in self.moves:
             self._place(layer, hover if on else rest)
         Quartz.CATransaction.commit()
+        now = Quartz.CACurrentMediaTime()
+        waits = on and now >= self.back          # (still on its way back: it turns round at once)
+        self.back = now + MOVE if not on else 0.0
+        for layer, rest, hover, after in self.lines:
+            for key in () if still else ("path", "strokeColor"):      # (a path moves only when it is told to)
+                seen = layer.presentationLayer() or layer
+                go = Quartz.CABasicAnimation.animationWithKeyPath_(key)
+                go.setFromValue_(seen.valueForKey_(key))
+                go.setDuration_(MOVE * 0.7)
+                go.setBeginTime_(now + (after if waits else 0.0))
+                go.setFillMode_(Quartz.kCAFillModeBackwards)
+                go.setTimingFunction_(Quartz.CAMediaTimingFunction.functionWithName_(Quartz.kCAMediaTimingFunctionEaseOut))
+                layer.addAnimation_forKey_(go, key)
+            Quartz.CATransaction.begin()
+            Quartz.CATransaction.setDisableActions_(True)
+            self._trace(layer, hover if on else rest)
+            Quartz.CATransaction.commit()
+        for layer in self.blinks:
+            layer.removeAnimationForKey_("blink")      # (the pointer has gone again before it blinked)
+            if not waits or still:
+                continue
+            shut = Quartz.CAKeyframeAnimation.animationWithKeyPath_("transform.scale.y")
+            shut.setValues_([1.0, 0.12, 0.12, 1.0])
+            shut.setKeyTimes_([0.0, 0.35, 0.6, 1.0])
+            shut.setDuration_(0.26)
+            shut.setBeginTime_(now + 0.3)
+            layer.addAnimation_forKey_(shut, "blink")
 
 
 WHITE, SOFT, FAINT = (1, 1, 1, 0.95), (1, 1, 1, 0.62), (1, 1, 1, 0.3)
@@ -182,6 +232,39 @@ def _peek(scene: Scene, rgb) -> None:
         scene.add((4, 17, 12, 2.5), _ink(rgb), 1, to=(5, 30, 17, 3), parent=card)
 
 
+def _path(start, *steps):
+    """A line from `start`: two numbers go straight to a point, four in a bend (the pull, then the point)."""
+    path = Quartz.CGPathCreateMutable()
+    Quartz.CGPathMoveToPoint(path, None, *start)
+    for step in steps:
+        (Quartz.CGPathAddLineToPoint if len(step) == 2 else Quartz.CGPathAddQuadCurveToPoint)(path, None, *step)
+    return path
+
+
+def _shackle(top: float, left_end: float):
+    """The bow of a padlock whose body begins at 33: its right leg always goes in, its left one ends at `left_end`."""
+    return _path((90.5, left_end), (90.5, top + 6.5), (90.5, top, 97, top), (103.5, top, 103.5, top + 6.5), (103.5, 38))
+
+
+def _face(scene: Scene, rgb) -> None:
+    """A face between four corners and a closed padlock: the corners settle, it blinks once, the lock opens, and it smiles."""
+    soft = (*(c * 0.38 + 0.62 for c in rgb), 1)          # (two bars meet: seen through, the corner would show)
+    for right in (False, True):
+        for low in (False, True):
+            for w, h in ((13, 3.5), (3.5, 13)):
+                def spot(inset: float, w=w, h=h, right=right, low=low) -> tuple:
+                    x, y, end = 8 + inset, 4 + inset, 64 - 2 * inset
+                    return (x + (end - w if right else 0), y + (end - h if low else 0), w, h)
+                scene.add(spot(0), soft, 1.7, to=spot(5), to_fill=(1, 1, 1, 1))
+    face = scene.add((21, 14, 38, 44), WHITE, 17)
+    scene.blinks += [scene.add((x, 14, 5, 8), _ink(rgb, 0.8), 2.5, parent=face) for x in (10, 23)]
+    scene.draw(_path((13, 32), (19, 32, 25, 32)), _ink(rgb, 0.8), 3, to=_path((12, 30), (19, 38, 26, 30)), after=0.6, parent=face)
+    scene.draw(_shackle(17, 38), (1, 1, 1, 1), 4, to=_shackle(9, 21), after=0.55)
+    body = scene.add((83, 33, 28, 22), (1, 1, 1, 1), 5)
+    scene.draw(_path((14, 9), (14, 13)), _ink(rgb, 0.8), 3.5, to_color=_ink(rgb, 0), after=0.5, parent=body)
+    scene.draw(_path((8.5, 11.5), (12.5, 15.5), (19.5, 7.5)), _ink(rgb, 0), 3, to_color=_ink(rgb, 0.9), after=0.65, parent=body)
+
+
 SCENES = {"windows": _windows, "switches": _switches, "files": _files, "speech": _speech, "clipboard": _clipboard,
           "meetings": _meetings}
 def _widgets(scene: Scene, rgb) -> None:
@@ -251,7 +334,7 @@ def _drops(scene: Scene, rgb) -> None:
 
 
 ADDED_SCENES = {_sw.ADDED + "peek": _peek, _sw.ADDED + "widgets": _widgets, _sw.ADDED + "quit": _quit,
-                _sw.ADDED + "compress": _compress, _sw.ADDED + "drops": _drops}            # (one without gets its symbol)
+                _sw.ADDED + "compress": _compress, _sw.ADDED + "drops": _drops, _sw.ADDED + "face": _face}       # (one without gets its symbol)
 
 
 # --- the card in the sidebar -------------------------------------------------------------------------------------------------
@@ -679,7 +762,8 @@ def app_facts(key: str) -> dict:
     if app is None or app.folder is None:
         return {}
     lite = lite_client.request("mint_apps", 1.5)
-    allowed = permissions.snapshot(kinds=app.needs, wait=2.0) if app.needs else {}
+    ours = [kind for kind in app.needs if kind not in mint_apps.ITS_OWN]
+    allowed = permissions.snapshot(kinds=ours, wait=2.0) if ours else {}
     return {"helper": bool(lite.get("ok")), "now": (lite.get("apps") or {}).get(app.id) or {}, "allowed": allowed}
 
 
@@ -694,13 +778,16 @@ def app_page(owner, page, facts: dict) -> None:
         _before(owner, page, app)
         return
     says = (facts.get("now") or {}).get("needs") or ()
-    missing = [kind for kind in app.needs if facts.get("allowed", {}).get(kind) in ("ask", "denied")
+    allowed = {**facts.get("allowed", {}), **{kind: "denied" for kind in mint_apps.ITS_OWN if kind in says}}
+    missing = [kind for kind in app.needs if allowed.get(kind) in ("ask", "denied")
                and (kind not in mint_apps.ONCE_USED or kind in says)]
     if missing and mint_apps.is_on(app.id):
         page.section("Needs your OK")
         for kind in missing:
-            owner._perm_row(page, kind, facts["allowed"][kind], mint_apps.NEEDS[kind] + ".", badge=False)
-        page.end(f"macOS asks for {prefs.name()}: its apps use the same permissions.")
+            owner._perm_row(page, kind, allowed[kind], mint_apps.NEEDS[kind] + ".", badge=False)
+        own = [kind for kind in missing if kind in mint_apps.ITS_OWN]
+        page.end(" ".join(([f"macOS asks for {prefs.name()}: its apps use the same permissions."] if own != missing else [])
+                          + ([f"The camera is for {app.name} alone: switch on {app.name} in the list, not {prefs.name()}."] if own else [])))
     for title, note, rows in app.sections:
         page.section(title, icon=(app.symbol, app.tint))
         for row in rows:
@@ -719,7 +806,7 @@ def _scene_card(page, key: str, symbol: str, tint: tuple) -> None:
     page.doc.addSubview_(band)
     scene = _band(band, key, symbol, tint, page.width)
     if scene is not None:
-        scene.play(True)
+        scene.play(True, still=True)
     page.gap(SCENE_H + 12)
 
 

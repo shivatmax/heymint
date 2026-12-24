@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Mint Face ID.** A new small app under Settings ▸ Mint apps ▸ Get more: look at your locked Mac, blink, and it unlocks. Teaching
+  it your face takes about 15 seconds, and you can add other people, or more looks of yourself. The camera is on only while your
+  Mac is locked and awake or you add or try a face, no picture is kept, and nothing is sent. Your faces and your password are locked with this Mac's
+  Secure Enclave. After a few wrong tries, or three days, it wants your password. It is a comfort: Touch ID is safer.
+- **For who makes Mint apps:** an app can ask for the camera, in its own name, and bring Core ML networks.
 - **A shorter Settings sidebar.** Twelve rows became four: General, AI models & agents, Voice, and Appearance & Sound. Voice joins the
   microphone page and the speaking page, with a switch between them. Accounts, Connectors, Shortcuts, Memory, Privacy, Usage and
   Help are blocks at the bottom, always in sight. The apps you pinned are under the four pages.

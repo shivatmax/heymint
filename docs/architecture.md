@@ -421,6 +421,18 @@ was there within a second: `Shelf` sees the old contents return and drops what w
 back (`app.heymint.put-back`), for when all of that fell between two looks. Only after that
 second does the drop show for a text, and only when two things were copied within a minute, until the second of them is forgotten (`Shelf.due`). What is marked concealed, transient or automatic, or comes from another device, is never read.
 
+**Mint Face ID** (`mint-apps/face`) is two programs in one file. The one Mint Lite starts (`FaceID`) keeps the password and types it, and never
+sees a picture; for each look it starts itself again as "the eye" (`Eye.swift`), which has the camera and the networks, never the password,
+answers yes or no as a line of JSON, and ends. So nothing of the camera or the networks is in memory between two looks, and macOS asks for
+the camera in the app's own name, not Mint's (the eye is started as responsible for itself). `Judge` decides from picture to picture (whose
+face, a real one, a blink) and `Rules` when to look and when only the password will do; both do nothing themselves, so `Tests/` tells them
+stories. `Safe` keeps faces and password in one file, sealed for a Secure Enclave key that macOS opens only after Touch ID or the
+password. Anyone who can write files could make such a file, so one counts only if the password in it is this Mac's. The eye is started
+suspended and runs only if the kernel says that it is the same program (its code hash), and checks its own networks against the signature. `Typist` sends keys to loginwindow alone and looks before every one if the lock is still up. While the lock screen is lit it asks
+2.5 times a second if a key was pressed; otherwise the eye is started only to add or try a face, or, without the camera, to
+ask macOS if it may use it by now. The `camera` in an app's `needs` is never Mint's own
+(`mint_apps.ITS_OWN`): the app says when it misses it.
+
 Mint stays loaded by default (`unload_after_minutes` 0), so a hover on the notch is answered at once. Asleep, with the
 pointer away, nothing repeats on a short timer: every UI ticker (`gfx.pace`: notch, orb, island, agents bar, sharing
 keeper, the notch views) falls from 30 a second to a calm 1 s and then to `gfx.STANDBY` (30 s) once nothing has

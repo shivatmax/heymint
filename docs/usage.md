@@ -835,6 +835,25 @@ click it to open the chat.
     macOS may ask once if Mint may look at the folder they go to, usually the Desktop.
   - **Not shown:** what a password app marks as hidden, and what comes from your iPhone's clipboard. Other things that look like a
     password, key or card number show as dots. It is all in memory: nothing is saved. Mint Clipboard (⌃⌥V) is the one that remembers for 7 days.
+- **Mint Face ID** (from Get more): unlocks your Mac when it sees you and you blink. Its window opens the first time; later it is under
+  **Faces and password** on the app's page.
+  - **Set up:** enter your Mac's password once (macOS has no other way in, so Mint Face ID types it for you), then add your face: macOS asks
+    once if Mint Face ID may use the camera; look straight ahead and move your head in a circle, about 15 seconds. **Try it** looks as
+    on the lock screen and unlocks nothing. Add other people the same way; macOS asks for you first.
+  - **Use:** wake your Mac, or press a key on the lock screen, look at it and blink. A small line at the top says what it is waiting
+    for. Typing your password or Touch ID work as always, and Mint Face ID stops looking when you type.
+  - **After each start** macOS asks for Touch ID or your password once: only then can this Mac open the file with your faces.
+  - **It wants your password** after five looks at strangers (a picture of you counts twice), after eight in which it saw a face and couldn't
+    be sure, after three days with only your face, and when you say so: "Lock, and want my password next time" can have a shortcut.
+  - **You changed your Mac's password?** Enter the new one under **Change**. If your Mac or Mint was started again before that, it asks for your
+    faces again too, so that nobody can slip in one of their own.
+  - **Another camera** than the Mac's own works once you added a look with it.
+  - **Not seen well?** More light helps; **Add a look** teaches it glasses, a beard or another light. Without **Wait for a blink** it is a
+    little faster, and much easier to fool with a photo: macOS asks for you before it is switched off.
+  - **How safe is it?** Good against strangers (none of 583,535 tries with other faces got in) and against photos and screens. A Mac's
+    camera can't see depth as an iPhone does: a very good mask, or someone who looks much like you, may get in. Touch ID is safer. What was
+    measured is in [Models/README.md](../mint-apps/face/Models/README.md).
+  - Quit Glance first if you use it, or both will type.
 - **Hidden files:** Finder reads this only when it starts, so Mint asks Finder to quit and opens it again with the same
   folders (about a second). While Finder is copying it refuses to quit; Mint then changes nothing and says so. If
   Mint may not ask Finder which folders are open, it says they weren't opened again.

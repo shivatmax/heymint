@@ -40,9 +40,11 @@ API = 1                                      # what Mint and an app say to each 
 RELEASE = "https://github.com/shivatmax/heymint/releases/download/mint-apps/"
 SIGNED_AS = "io.github.shivatmax.heymint.app."           # + the app's id
 NEEDS = {"accessibility": "Move, close and bring forward your windows", "screen": "Take pictures of your windows",
-         "calendar": "Show your events and birthdays"}
+         "calendar": "Show your events and birthdays",
+         "camera": "Use the camera. macOS asks for it in this app's own name, once"}
 ONCE_USED = ("calendar",)                    # only parts of an app need it: asked for when the app says it misses it
 LOOK_AGAIN = 20.0                            # s; after a try that failed
+ITS_OWN = ("camera",)                        # the app has this permission itself, not Mint: the app says when it misses it
 LOOK_EVERY = 600.0                           # s; the list is asked for again when the page opens, at most this often
 AUTO = "mint_apps_auto_update"               # the setting: new versions go in by themselves
 KEEP_UP_EVERY = 12 * 3600.0                  # s; how old the list may be, for that

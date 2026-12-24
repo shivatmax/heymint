@@ -66,7 +66,7 @@ def brand(kind: str):
         return BRANDS[kind]
     if kind.startswith("perm:"):
         from mint.core import permissions
-        for k, symbol, color, *_ in permissions.ALL:
+        for k, symbol, color, *_ in permissions.ALL + permissions.OF_APPS:
             if k == kind[5:]:
                 return color, ("symbol", symbol)
     return (0.55, 0.58, 0.65), ("symbol", "app.fill")
