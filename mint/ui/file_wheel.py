@@ -8,7 +8,7 @@
      To Word  All actions  Summarise
          └──── Zip ────┘
 
-    wheel.open(paths, point=None)       main thread: at the pointer; no paths: "Choose files…" and "All actions"
+    wheel.open(paths, point=None)       main thread: at the pointer; no paths: "Choose files" and "All actions"
 
 Wedges come from file_ops.wheel_ops (the table in plans/file-wheel.md, the user's own wheel from Settings). Click or
 press 1-6, move with the arrows and press Return, Esc or a click outside closes. An action that needs a value turns the

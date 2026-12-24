@@ -832,9 +832,9 @@ class ReviewWindow:
         box.setAction_("tick:")
         box.setTag_(base)
         box.setToolTip_("Select to do it")
-        text = self._field(row["text"], AppKit.NSMakeRect(44, 11, CARD_W - 44 - 258, 24), base + 1, size=14,
+        text = self._field(row["text"], AppKit.NSMakeRect(44, 11, CARD_W - 44 - 266, 24), base + 1, size=14,
                            weight=AppKit.NSFontWeightMedium)
-        popup = AppKit.NSPopUpButton.alloc().initWithFrame_pullsDown_(AppKit.NSMakeRect(CARD_W - 12 - 238, 9, 112, 26),
+        popup = AppKit.NSPopUpButton.alloc().initWithFrame_pullsDown_(AppKit.NSMakeRect(CARD_W - 12 - 246, 9, 112, 26),
                                                                        False)
         popup.setControlSize_(AppKit.NSControlSizeSmall)
         popup.setFont_(AppKit.NSFont.systemFontOfSize_(12))
@@ -844,7 +844,7 @@ class ReviewWindow:
         popup.setTarget_(self.controller)
         popup.setAction_("targetPicked:")
         popup.setToolTip_("Where it goes")
-        done = self._button("Done", "markDone:", AppKit.NSMakeRect(CARD_W - 12 - 118, 9, 60, 26), "checkmark", small=True)
+        done = self._button("Done", "markDone:", AppKit.NSMakeRect(CARD_W - 12 - 126, 9, 68, 26), "checkmark", small=True)
         done.setTag_(base + 6)
         done.setToolTip_("I did this myself: mark it done")
         skip = self._button("Skip", "skipOne:", AppKit.NSMakeRect(CARD_W - 12 - 54, 9, 54, 26), None, small=True)
@@ -924,7 +924,7 @@ class ReviewWindow:
             text, color = self._status_line(row)
             v["status"].setStringValue_(text)
             v["status"].setTextColor_(color)
-            v["status"].setToolTip_(row.get("quote") or text)
+            v["status"].setToolTip_("\n".join(x for x in (text, row.get("quote")) if x))
             f = v["status"].frame()
             width = CARD_W - 346 - 12 - (78 if row["can_send"] else 0)
             v["status"].setFrame_(AppKit.NSMakeRect(f.origin.x, f.origin.y, width, f.size.height))

@@ -319,7 +319,7 @@ class OrderSheet:
         number.setFont_(AppKit.NSFont.monospacedDigitSystemFontOfSize_weight_(11, AppKit.NSFontWeightMedium))
         number.setTextColor_(AppKit.NSColor.tertiaryLabelColor())
         number.setAlignment_(AppKit.NSTextAlignmentCenter)
-        number.setFrame_(AppKit.NSMakeRect(80, (ROW_H - 14) / 2, 18, 14))
+        number.setFrame_(AppKit.NSMakeRect(75, (ROW_H - 14) / 2, 28, 14))
         view.addSubview_(number)
         name = AppKit.NSTextField.labelWithString_(path.name)
         name.setFont_(AppKit.NSFont.systemFontOfSize_weight_(13, AppKit.NSFontWeightMedium))

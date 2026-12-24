@@ -6,7 +6,7 @@ The open notch's gear (and the small row's settings button) used to pop up a sys
 screen. This one hangs right under the button, unrolls (the list grows downward, its rows slide in one after
 another) and rolls back up when you pick something, click elsewhere, press Esc or the notch folds. It shows the
 same items as the menu it is given (an NSMenu from the HUD's menu factory: titles, check marks, shortcuts,
-separators, disabled rows) and runs the same actions. "Settings…" also folds the open notch: it was opened only
+separators, disabled rows) and runs the same actions. "Settings" also folds the open notch: it was opened only
 to get there.
 """
 
@@ -123,7 +123,7 @@ class NotchMenu:
 
     def show(self, menu, anchor, level: int, on_close=None, on_settings=None) -> None:
         """`anchor`: the button's rect in screen points (the list hangs under it, right edges lined up).
-        `on_settings`: called after "Settings…" runs (the notch folds). `on_close`: when the list is gone."""
+        `on_settings`: called after "Settings" runs (the notch folds). `on_close`: when the list is gone."""
         self.close(animated=False)
         self.rows = entries(menu)
         if not self.rows:

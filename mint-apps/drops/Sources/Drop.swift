@@ -112,7 +112,7 @@ final class Drop {
 
     private func menu() -> NSMenu {
         let menu = NSMenu()
-        for (title, act) in [("Show What You Copied", onClick), ("Forget It All Now", onForget), ("Mint Drops Settings…", onSettings)] {
+        for (title, act) in [("Show What You Copied", onClick), ("Forget It All Now", onForget), ("Mint Drops Settings", onSettings)] {
             menu.addItem(Choice(title) { act?() })
         }
         return menu

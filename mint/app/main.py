@@ -995,7 +995,7 @@ def main() -> int:
         observers.append(NSDistributedNotificationCenter.defaultCenter().addObserverForName_object_queue_usingBlock_(
             "local.mint.open", "talk", __import__("Foundation").NSOperationQueue.mainQueue(),
             lambda _note: presence.fire("wake")))
-        for what, action in (("console", "console_open"), ("sleep", "sleep"),        # the icon's "Open chat…" / "Go to sleep"
+        for what, action in (("console", "console_open"), ("sleep", "sleep"),        # the icon's "Open chat" / "Go to sleep"
                              ("stop", "stop_all"), ("answer", "answer"), ("result", "result")):
             observers.append(NSDistributedNotificationCenter.defaultCenter().addObserverForName_object_queue_usingBlock_(
                 "local.mint.open", what, __import__("Foundation").NSOperationQueue.mainQueue(),

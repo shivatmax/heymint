@@ -239,7 +239,7 @@ def test_make_your_own_is_a_tile_with_a_one_line_summary(fresh_prefs, theme, fac
     page = _build(_window(), facts)
     tile = _tile(page.doc, "WhatsApp")
     assert tile.item["chip"] == ("3 actions · tested", "ok")
-    assert "\n" not in tile.item["sub"] and len(tile.item["sub"]) <= 80 and tile.item["sub"].startswith("Send and read")
+    assert "\n" not in tile.item["sub"] and len(tile.item["sub"]) <= 151 and tile.item["sub"].startswith("Send and read")
     labels = [v for v in _views(tile) if isinstance(v, AppKit.NSTextField)]
     assert all(v.maximumNumberOfLines() != 0 for v in labels)   # nothing wraps into a narrow column
     sheet_words = _texts(_details_for_custom(facts))

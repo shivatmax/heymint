@@ -58,7 +58,7 @@ final class Form: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         for (key, title, choices) in [("look", "Light or dark", [("light", "Light"), ("dark", "Dark")]), ("style", "Background", [("solid", "Solid"), ("glass", "See-through")])] {
             popup(title, [("", "Like the others")] + choices, card[Card.own + key]) { [weak self] in if let self { self.board?.choose(self.view, Card.own + key, $0); self.dress() } }
         }
-        let theme = button("Theme for All…") { [weak self] in self?.close(); self?.board?.openGallery(.theme) }, done = button("Done") { [weak self] in self?.done() }
+        let theme = button("Theme for All") { [weak self] in self?.close(); self?.board?.openGallery(.theme) }, done = button("Done") { [weak self] in self?.done() }
         done.keyEquivalent = "\r"
         let end = NSStackView(views: [theme, NSView(), done])
         end.widthAnchor.constraint(equalToConstant: Form.wide).isActive = true

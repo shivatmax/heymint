@@ -2,7 +2,7 @@
 # Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
 """The notch's Windows tab: one click lays out the window in front, or all the windows of its app.
 
-    (icon) Safari  ·  3 windows here                                      Shortcuts…
+    (icon) Safari  ·  3 windows here                                      Shortcuts
     [▌ ][ ▐][▀ ][▄ ] …  halves, corners, whole screen
     [▌ ][▐ ][ ▌] …      thirds, larger, smaller, centre, put it back, next display
     All 3 Safari windows  [▚][|||][≡][▌:][stack]      Every app  [▚][|||][stack]
@@ -175,7 +175,7 @@ class Pane:
 
     def _settings_tile(self) -> None:
         tile = self._cell(SETTINGS, 88, 20, "Window shortcuts", "Keyboard shortcuts, dragging to an edge, space between windows")
-        label = AppKit.NSTextField.labelWithString_("Shortcuts…")
+        label = AppKit.NSTextField.labelWithString_("Shortcuts")
         label.setFont_(AppKit.NSFont.systemFontOfSize_weight_(11, AppKit.NSFontWeightMedium))
         label.setTextColor_(_white(0.7))
         label.setAlignment_(AppKit.NSTextAlignmentCenter)

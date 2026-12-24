@@ -172,7 +172,7 @@ LABELS = {                                   # what the full Mint is doing (the 
     "error": "Something went wrong", "done": "Done",
 }
 STOP = "Stop what I'm doing"
-ANSWER = "Answer the question…"
+ANSWER = "Answer the question"
 RUNNING = ("working", "speaking", "thinking")   # states with something to stop, whatever the work file says
 HOOKS = ("stop", "answer", "result", "talk", "notes", "record", "clipboard", "files", "window", "window_settings", "pause", "settings", "chat", "sleep", "restart", "log", "report",
          "more_settings", "mic_on", "quit")
@@ -286,7 +286,7 @@ def windows_menu(menu, row) -> None:
         parent.setSubmenu_(sub)
         menu.addItem_(parent)
     menu.addItem_(AppKit.NSMenuItem.separatorItem())
-    row(menu, "Shortcuts and dragging…", "window_settings")
+    row(menu, "Shortcuts and dragging", "window_settings")
 
 
 class MenuBarItem:
@@ -381,14 +381,14 @@ class MenuBarItem:
             self._row(menu, ANSWER, "answer")
         menu.addItem_(sep())
         self._row(menu, f"Talk to {name}", "talk")
-        self._row(menu, "Meeting notes…", "notes")
+        self._row(menu, "Meeting notes", "notes")
         seconds = self.recording()
         if seconds is None:
             self._row(menu, "Record meeting", "record")
         else:
             self._row(menu, f"● Stop recording ({int(seconds) // 60}:{int(seconds) % 60:02d})", "record")
-        self._row(menu, "Clipboard history…", "clipboard")
-        self._row(menu, "File actions…", "files")
+        self._row(menu, "Clipboard history", "clipboard")
+        self._row(menu, "File actions", "files")
         from mint.core import parts
         if parts.has("windows"):
             layouts = AppKit.NSMenu.alloc().initWithTitle_("Windows")
@@ -401,10 +401,10 @@ class MenuBarItem:
             recent_menu(menu, self._row, work["recent"], self.loaded)
         menu.addItem_(sep())
         self._row(menu, "Resume everything" if self.paused() else "Pause everything", "pause")
-        self._row(menu, "Settings…", "settings", ",")
+        self._row(menu, "Settings", "settings", ",")
         more = AppKit.NSMenu.alloc().initWithTitle_("More")
         more.setAutoenablesItems_(False)
-        self._row(more, "Open chat…", "chat")
+        self._row(more, "Open chat", "chat")
         if self.loaded:
             self._row(more, "Go to sleep", "sleep")
             self._row(more, f"Restart {name}", "restart")
@@ -413,8 +413,8 @@ class MenuBarItem:
                 self._row(more, "Usage used:  " + usage, None)
         more.addItem_(sep())
         self._row(more, "Open log", "log")
-        self._row(more, "Report a problem…", "report")
-        self._row(more, "More in Settings…", "more_settings")
+        self._row(more, "Report a problem", "report")
+        self._row(more, "More in Settings", "more_settings")
         parent = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("More", None, "")
         parent.setSubmenu_(more)
         menu.addItem_(parent)

@@ -8,11 +8,11 @@
     [                                      ]
     [ ▢ ▢ ▢  versions: variations, edits    ]      click one to go back to it
     [ Describe a change…                 ↑ ]      Return redraws the picture with the change
-    [ Save…  Another  Improve  Copy  Playground ]
+    [ Save  Another  Improve  Copy  Playground ]
 
 * Type a change and press Return: Image Playground redraws the picture (a shimmer and "Redrawing…" on it
   meanwhile) and the new one joins the versions strip, so earlier ones are a click away.
-* Save… asks where (the Desktop by default, named after the prompt). Another draws the same prompt again,
+* Save asks where (the Desktop by default, named after the prompt). Another draws the same prompt again,
   Improve has Gemini rewrite the prompt with more detail and draws that, Copy puts the picture on the
   clipboard (as Mint's clip), Playground opens it in the Image Playground app (Visual Edit, captions).
 * × , Esc, ⌘W or a click on the face close it. Voice drives the same card through the make_image tool
@@ -50,7 +50,7 @@ SURFACE = (0.035, 0.035, 0.045)
 INK = (1.0, 1.0, 1.0)
 DIM = (0.62, 0.63, 0.68)
 ORANGE = (1.0, 0.62, 0.04)
-TILES = (("save", "Save…", "square.and.arrow.down", "Save a copy (⌘S)"),
+TILES = (("save", "Save", "square.and.arrow.down", "Save a copy (⌘S)"),
          ("another", "Another", "arrow.triangle.2.circlepath", "Draw the same prompt again"),
          ("improve", "Improve", "wand.and.sparkles", "Rewrite the prompt with more detail, then draw it"),
          ("copy", "Copy", "doc.on.doc", "Copy the picture"),

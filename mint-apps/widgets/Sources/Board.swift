@@ -539,7 +539,7 @@ final class Board: NSObject {
             menu.addItem(item)
             return sub
         }
-        line("\(card.kind.name) Settings…") { self.edit(view) }
+        line("\(card.kind.name) Settings") { self.edit(view) }
         for (title, act) in card.extras { line(title) { act() } }
         menu.addItem(.separator())
         if card.kind.sizes.count > 1 {
@@ -552,9 +552,9 @@ final class Board: NSObject {
             line(name, colours, on: card.item.color == key) { self.paint(view, key) }
         }
         menu.addItem(.separator())
-        line("Add Widgets…") { self.openGallery() }
-        line("Theme…") { self.openGallery(.theme) }
-        line("Mint's Settings…") { self.openSettings() }
+        line("Add Widgets") { self.openGallery() }
+        line("Theme") { self.openGallery(.theme) }
+        line("Mint's Settings") { self.openSettings() }
         menu.addItem(.separator())
         line("Remove") { self.remove(view) }
         return menu

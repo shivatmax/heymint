@@ -922,7 +922,7 @@ def _app_list(owner, page, app, row, have: list, keep) -> None:
     here = [(b, path) for b, path in ((b, _app_at(b)) for b in have) if path]
     card, top, x, h = page.row(row.title, row.hint or ("" if here else "None yet."), control_w=110)
     if len(have) < mint_apps.APPS_MOST:
-        button = owner._button(card, "Add…", x, top + (h - 28) / 2, 110, lambda: None)
+        button = owner._button(card, "Add", x, top + (h - 28) / 2, 110, lambda: None)
         button.setAccessibilityLabel_(f"Add to {row.title}")
         owner._on(button, add)
     for bundle, path in here:

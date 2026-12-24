@@ -215,7 +215,7 @@ def test_advanced_rows_show_only_when_asked(fresh_prefs, monkeypatch):
     win = _window()
     for key, technical in (("general", "Ask before deleting or changing"), ("voice", "Echo cancellation")):
         win.page_key = key
-        words = _texts(win._build_page(_column(), 480).doc)
+        words = _texts(_built(win).doc)
         assert technical not in words, key
         assert "Show advanced settings" not in words          # since 6 Dec: the switch at the top only
         assert any(w.startswith("More ") for w in words), key  # the rare rows sit behind a More… row

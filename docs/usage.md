@@ -124,9 +124,9 @@ key, and Mint sends nothing to Composio before that.
 
 1. Get your project API key from Composio (Settings ▸ Project Settings ▸ API Keys; it starts with `ak_`, not
    `uak_`).
-2. Settings ▸ Connectors ▸ **Composio (optional)** ▸ **Add your key…** (or say "set up Composio"). Paste the key into
+2. Settings ▸ Connectors ▸ **Composio (optional)** ▸ **Add your key** (or say "set up Composio"). Paste the key into
    Mint's form, never into the chat. Mint checks it with Composio, then keeps it encrypted in the connector vault.
-3. **Add an app…** (or say "connect HubSpot through Composio"). If the app isn't connected in your Composio account
+3. **Add an app** (or say "connect HubSpot through Composio"). If the app isn't connected in your Composio account
    yet, your browser opens Composio's sign-in for it once. Mint then lists the app's tools and runs one read-only
    call; only if that works does the app appear under Connected, as "HubSpot (via Composio)". If not, Mint says why
    in plain words and adds nothing.
@@ -780,7 +780,7 @@ click it to open the chat.
   - **Theme** (in every widget's menu, on the app's page and next to Add widgets) changes all widgets at once: Wallpaper, Midnight,
     Paper, Glass, Candy, Ocean, Forest and Ink, or your own mix of colour, highlights, light or dark, colourful or quiet cards,
     background, corners and letters.
-  - **Settings of one widget** (three dots ▸ *its name* Settings…): what it shows, for example 12 or 24 hours, how far to look ahead,
+  - **Settings of one widget** (three dots ▸ *its name* Settings): what it shows, for example 12 or 24 hours, how far to look ahead,
     degrees, which calendars, the length of a break; and its own size, colour, light or dark and background, whatever the theme.
   - With the Wallpaper theme the colours come from your wallpaper (a new one is noticed within a few minutes). If macOS keeps the wallpaper in your Desktop, Documents or Downloads folder, iCloud or another disk, Mint doesn't
     look at it, so that macOS has nothing to ask you, and uses its own green.
@@ -1311,8 +1311,8 @@ GPT-6 Luna; you can give any agent other models, and make your own agents.
   models). Keys go to `.env` (mode 600); only their last four characters are ever shown.
 - **Model names:** models are written `provider/model` (as LiteLLM does), e.g.
   `anthropic/claude-sonnet-5-5`, `groq/llama-3.3-70b-versatile`, `ollama/llama3.2:3b`.
-- **Each agent:** a model plus two backups (**Edit…**), thinking none / low / medium, and
-  whether it can use the web or make PDFs. **Add an agent…** makes your own; your own agents
+- **Each agent:** a model plus two backups (**Edit**), thinking none / low / medium, and
+  whether it can use the web or make PDFs. **Add an agent** makes your own; your own agents
   can be removed, the built-in ones only edited.
 - **Backups for every agent:** up to three models tried after an agent's own. Then Gemini
   3.5 Flash and Flash-Lite as the last resort (a switch).
@@ -1430,7 +1430,7 @@ icons are Apple SF Symbols and the apps' own icons. No animation library is used
 ## 13. Customising
 
 From the chat's settings button, the orb's right-click menu, the menu bar item or
-**Settings… (⌘,)**: theme (Mint blue, Aurora, Sunset, Mint, Rose, Mono), position,
+**Settings (⌘,)**: theme (Mint blue, Aurora, Sunset, Mint, Rose, Mono), position,
 face, captions, effects, microphone, spoken replies, voice, speaking style,
 assistant name (a new name trains its own "Hey <name>" wake word), your name and
 "about you".
@@ -1448,7 +1448,7 @@ the assistant, sub-agents and Codex runs (their whole process groups), preview s
 the hidden screen-control engine. The conversation is still saved to memory on the way out,
 and if anything hangs Mint exits anyway after 15 seconds.
 
-- **Settings** (menu bar icon ▸ Settings…, or ⌘, ) ▸ **Quit Mint** at the bottom of every tab
+- **Settings** (menu bar icon ▸ Settings, or ⌘, ) ▸ **Quit Mint** at the bottom of every tab
   (⌘Q while Settings is open). Next to it: **Start Mint when I log in**.
 - The menu bar icon's menu, the orb's right-click menu, or the chat's settings button ▸ **Quit Mint**.
 - Say or type **"quit Mint"**, "turn yourself off", "close Mint", or just "quit". Mint says goodbye and
@@ -1541,7 +1541,7 @@ target is found in the front window), `harness_probe_attrs {"role": "AXRow"}`,
 
 | Problem | Fix |
 |---|---|
-| "Mint lacks Accessibility permission" | Menu bar ▸ Grant Accessibility…, switch Mint on |
+| "Mint lacks Accessibility permission" | Menu bar ▸ Grant Accessibility, switch Mint on |
 | "has not allowed Mint to control that app" | System Settings ▸ Privacy & Security ▸ Automation ▸ Mint |
 | browser: "does not allow JavaScript from Apple Events" | Fine: reading and clicking still work through Accessibility. For `js`, turn it on in Chrome's View ▸ Developer menu |
 | "macOS did not let Mint read it" | System Settings ▸ Privacy & Security ▸ Files and Folders ▸ Mint |

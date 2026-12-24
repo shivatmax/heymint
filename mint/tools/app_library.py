@@ -524,7 +524,7 @@ def all_rows(fresh: bool = False, deep: bool = False) -> list[dict]:
 
 
 def _mark_real(rows: list[dict]) -> None:
-    """An installed app whose real connector is connected is ready, not waiting for "Set up…" - and one whose
+    """An installed app whose real connector is connected is ready, not waiting for "Set up" - and one whose
     connector's last check failed says so (never "Connected" next to a failing Test)."""
     try:
         from mint.tools import hub

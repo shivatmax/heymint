@@ -4,7 +4,7 @@
 
     Finder ▸ right-click ▸ Quick Actions ▸ "Mint File Actions"   (a Quick Action Mint puts in ~/Library/Services)
     ⌃⌥F                                                           (the files selected in Finder; prefs shortcuts.files)
-    the notch shelf ▸ right-click ▸ "Convert & More…"
+    the notch shelf ▸ right-click ▸ "Convert & More"
     "give me the first 3 pages of this PDF", "make this under 1 MB", "turn these into one PDF"   (the transform_file tool)
 
 All open the same small panel (file_panel.py): what can be done with these files, grouped (Convert to, Make smaller,
@@ -151,29 +151,29 @@ OPS: list[Op] = [
        symbol="arrow.down.right.and.arrow.up.left"),
     Op("compress", "Much smaller", "Make smaller", _k("pdf", "image", "video"), {"level": "strong"},
        symbol="arrow.down.right.and.arrow.up.left"),
-    Op("compress", "Under a size…", "Make smaller", _k("pdf", "image", "video"), ask="e.g. 1 MB, 500 KB",
+    Op("compress", "Under a size", "Make smaller", _k("pdf", "image", "video"), ask="e.g. 1 MB, 500 KB",
        ask_key="target", symbol="scalemass"),
     # Pages (PDF)
-    Op("pages", "Keep pages…", "Pages", _k("pdf"), ask="1-3, first 3, last 2, odd, 2,5,7", ask_key="pages",
+    Op("pages", "Keep pages", "Pages", _k("pdf"), ask="1-3, first 3, last 2, odd, 2,5,7", ask_key="pages",
        symbol="doc.on.doc"),
-    Op("remove_pages", "Remove pages…", "Pages", _k("pdf"), ask="e.g. 2, 4-6, last", ask_key="pages",
+    Op("remove_pages", "Remove pages", "Pages", _k("pdf"), ask="e.g. 2, 4-6, last", ask_key="pages",
        symbol="minus.square"),
     Op("split", "Split into pages", "Pages", _k("pdf"), symbol="square.split.2x1"),
     Op("rotate", "Rotate right", "Pages", _k("pdf"), {"degrees": 90}, symbol="rotate.right"),
     Op("merge", "Merge into one PDF", "Pages", _k("pdf", "image"), many=True, symbol="square.stack"),
     # Edit
-    Op("resize", "Resize…", "Edit", _k("image"), ask="50%, 1920, 1080x1080", ask_key="size",
+    Op("resize", "Resize", "Edit", _k("image"), ask="50%, 1920, 1080x1080", ask_key="size",
        symbol="arrow.up.left.and.arrow.down.right"),
     Op("rotate", "Rotate right", "Edit", _k("image"), {"degrees": 90}, symbol="rotate.right"),
     Op("remove_background", "Remove background", "Edit", _k("image"), need="macos14", symbol="person.crop.rectangle"),
     Op("strip", "Remove location & details", "Edit", _k("image", "video"), symbol="location.slash"),
-    Op("trim", "Keep a part…", "Edit", _k("video", "audio"), ask="first 30s, 0:10-0:45, last 1 min",
+    Op("trim", "Keep a part", "Edit", _k("video", "audio"), ask="first 30s, 0:10-0:45, last 1 min",
        ask_key="range", need="ffmpeg", symbol="scissors"),
     Op("mute", "Remove sound", "Edit", _k("video"), need="ffmpeg", symbol="speaker.slash"),
     # Smart
     Op("text", "Copy out the text", "Smart", _k("pdf", "image"), symbol="text.viewfinder"),
     Op("summarize", "Summarise", "Smart", _k("pdf", "document", "slides"), ai=True, symbol="sparkles"),
-    Op("translate", "Translate…", "Smart", _k("pdf", "document"), ask="Hindi, Spanish, French…",
+    Op("translate", "Translate", "Smart", _k("pdf", "document"), ask="Hindi, Spanish, French…",
        ask_key="language", ai=True, symbol="character.bubble"),
     Op("tables", "Tables to Excel", "Smart", _k("pdf", "image", "document"), ai=True, symbol="tablecells"),
     # Files
@@ -256,10 +256,10 @@ WHEEL_DEFAULTS = {
 _STAND_IN = {"convert:jpg": "convert:png", "convert:mp4": "convert:gif", "convert:mp3": "convert:m4a",
              "convert:m4a": "convert:mp3", "convert:png": "convert:jpg"}
 _LABELS = {"text": "Copy text", "compress:medium": "Smaller", "compress:strong": "Much smaller",
-           "compress:target": "Under a size…", "split": "Split pages", "pages": "Keep pages…",
-           "remove_pages": "Remove pages…", "rotate": "Rotate", "summarize": "Summarise", "translate": "Translate…",
+           "compress:target": "Under a size", "split": "Split pages", "pages": "Keep pages",
+           "remove_pages": "Remove pages", "rotate": "Rotate", "summarize": "Summarise", "translate": "Translate",
            "tables": "Tables", "remove_background": "Remove background", "strip": "Strip details",
-           "resize": "Resize…", "trim": "Trim…", "mute": "Remove sound", "zip": "Zip", "unzip": "Unzip"}
+           "resize": "Resize", "trim": "Trim", "mute": "Remove sound", "zip": "Zip", "unzip": "Unzip"}
 
 
 @dataclass(frozen=True)
@@ -269,7 +269,7 @@ class WheelItem:
     full: str                # the whole name, in the centre while the wedge is hovered
     symbol: str              # an SF Symbol
     group: str               # Convert to | Make smaller | Pages | Edit | Smart | Files (the colour)
-    op: str = ""             # what the worker runs ("" for the Choose files… wedge)
+    op: str = ""             # what the worker runs ("" for the Choose files wedge)
     params: dict = field(default_factory=dict)
     ask: str = ""            # needs a value typed in: the hint
     ask_key: str = ""
@@ -359,7 +359,7 @@ def _item(key: str, paths: list[Path], cfg: dict) -> WheelItem | None:
         full = op.label
         if name == "merge":
             only_images = kinds == {"image"}
-            label = "Make one PDF…" if only_images else "Merge…"
+            label = "Make one PDF" if only_images else "Merge"
             full = "Make one PDF" if only_images else "Merge PDFs"
         elif name == "text" and many:
             full = "Copy all text"
@@ -392,11 +392,11 @@ def available_keys(paths: list[Path], cfg: dict | None = None, every_format: boo
 def wheel_ops(paths: list[Path], cfg: dict | None = None) -> list[WheelItem]:
     """The wedges for these files: the user's own wheel for this kind of selection (settings), else the default.
     Actions that don't fit, whose tool is missing or that are AI while AI is off are skipped. At most the number of
-    slots (4-8, default 6). No files: one wedge, "Choose files…". A kind that is switched off: nothing (the wheel
+    slots (4-8, default 6). No files: one wedge, "Choose files". A kind that is switched off: nothing (the wheel
     says so: wheel_blocked)."""
     c = {**SETTINGS, **(cfg if cfg is not None else settings())}
     if not paths:
-        return [WheelItem("choose", "Choose files…", "Choose files…", "folder", "Files")]
+        return [WheelItem("choose", "Choose files", "Choose files", "folder", "Files")]
     if wheel_blocked(paths, c):
         return []
     sel = selection_key(paths)

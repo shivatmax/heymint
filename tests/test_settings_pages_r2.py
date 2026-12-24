@@ -108,7 +108,7 @@ def test_more_meeting_options_open_in_a_sheet_with_the_rest(monkeypatch, recent)
     sheet = built[0]
     words = _texts(sheet.doc)
     assert "Discord" in [t.item["title"] for t in _tiles(sheet.doc)]
-    for expected in ("Add a site…", "Calendar events", "Recording log", "Offer to take notes on calls",
+    for expected in ("Add a site", "Calendar events", "Recording log", "Offer to take notes on calls",
                      "Review action items after a call", "Recording"):
         assert expected in words, expected
     added = []

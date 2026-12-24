@@ -9,7 +9,7 @@
     │ Yesterday         │                                          │
     │ This week         │ [Open in editor] [Play audio] [Review    │
     │ Earlier this month│  items] [Delete meeting]                 │
-    │ [ Older… ]        │                                          │
+    │ [ Older ]        │                                          │
     └───────────────────┴──────────────────────────────────────────┘
 
 The view-model (NotesModel and the functions above it) is plain Python: rows, grouping by day, search, tabs, action
@@ -1061,7 +1061,7 @@ def _make_window():
             self.ask_button = self._button("Ask", "ask", AppKit.NSMakeRect(116, 10, 70, 26))
             self.ask_button.setToolTip_("Answer the question typed above from all your recorded meetings")
             root.addSubview_(self.ask_button)
-            self.older = self._button("Older…", "older", AppKit.NSMakeRect(LIST_W - 96, 10, 84, 26))
+            self.older = self._button("Older", "older", AppKit.NSMakeRect(LIST_W - 96, 10, 84, 26))
             root.addSubview_(self.older)
             divider = AppKit.NSBox.alloc().initWithFrame_(AppKit.NSMakeRect(LIST_W, 0, 1, h))
             divider.setBoxType_(AppKit.NSBoxSeparator)
@@ -1185,7 +1185,7 @@ def _make_window():
             else:
                 self.table.deselectAll_(None)
             self.count.setStringValue_(self.model.summary())
-            self.older.setTitle_("Hide older" if self.model.show_older else "Older…")
+            self.older.setTitle_("Hide older" if self.model.show_older else "Older")
             self.older.setHidden_(not older and not self.model.show_older)
             self.render_page()
 

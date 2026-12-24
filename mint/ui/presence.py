@@ -360,7 +360,7 @@ class Presence:
         self._row(menu, ("Show " if hidden else "Hide ") + prefs.name()
                   + (f"  ({hotkeys.display(key)})" if key else ""), "hide")
         menu.addItem_(AppKit.NSMenuItem.separatorItem())
-        self._row(menu, "Settings…", "open_settings", key=",")
+        self._row(menu, "Settings", "open_settings", key=",")
 
     def _settings_menu(self):
         menu = AppKit.NSMenu.alloc().init()
@@ -386,7 +386,7 @@ class Presence:
                         outcomes.menu_rows(), True)
         menu.addItem_(AppKit.NSMenuItem.separatorItem())
         shortcut = hotkeys.display(prefs.get("shortcuts").get("toggle", ""))
-        self._row(menu, "Open chat…" + (f"   {shortcut}" if shortcut else ""), "console")
+        self._row(menu, "Open chat" + (f"   {shortcut}" if shortcut else ""), "console")
         self._row(menu, "Wake now", "wake")
         self._row(menu, "Go to sleep", "sleep")
         try:
@@ -405,9 +405,9 @@ class Presence:
                 self._row(menu, f"● Stop recording ({seconds // 60}:{seconds % 60:02d})", "meeting:stop")
             else:
                 self._row(menu, "Record meeting", "meeting:start")
-            self._row(menu, "Meeting notes…", "meeting:folder")
+            self._row(menu, "Meeting notes", "meeting:folder")
             clip_key = hotkeys.display(prefs.get("shortcuts").get("clipboard", ""))
-            self._row(menu, "Clipboard…" + (f"  {clip_key}" if clip_key else ""), "clipboard:open")
+            self._row(menu, "Clipboard" + (f"  {clip_key}" if clip_key else ""), "clipboard:open")
         except Exception:
             pass
         try:
@@ -421,13 +421,13 @@ class Presence:
         menu.addItem_(AppKit.NSMenuItem.separatorItem())
         self._add_settings(menu)
         menu.addItem_(AppKit.NSMenuItem.separatorItem())
-        self._row(menu, f"What {prefs.name()} can do…", "onboarding:tour")
-        self._row(menu, "Welcome tour…", "onboarding:show")
-        self._row(menu, "Grant Accessibility…", "grant")
-        self._row(menu, "Forget conversations and memories…", "forget")
+        self._row(menu, f"What {prefs.name()} can do", "onboarding:tour")
+        self._row(menu, "Welcome tour", "onboarding:show")
+        self._row(menu, "Grant Accessibility", "grant")
+        self._row(menu, "Forget conversations and memories", "forget")
         if self.log_path:
             self._row(menu, "Open log", "log")
-        self._row(menu, "Report a problem…", "report:open")
+        self._row(menu, "Report a problem", "report:open")
         menu.addItem_(AppKit.NSMenuItem.separatorItem())
         from mint.app import power
         if power.can_restart():
