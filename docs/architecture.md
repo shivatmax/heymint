@@ -376,8 +376,9 @@ macOS then counts it as part of Mint, so it needs no permissions of its own, and
 of JSON over standard input and output; the app ends when its input closes. Lite holds the shortcuts (Mint's own win) and starts
 a crashed app again after 1, 5 and 20 s, then leaves it off. What was chosen is one setting, `mint_apps`. The app's page in
 Settings is drawn from its `app.json` (`settings_apps.app_page`). The card above the pages in the Settings sidebar
-(`settings_apps.front_card`) counts what is there from the files alone, and pinned apps (setting `mint_apps_pinned`) are rows
-under it (`settings_apps.pins`); the welcome window's `extras` page offers the same apps
+(`settings_apps.front_card`) counts what is there from the files alone. Under it come `settings.SIDE_ROWS` and the pinned apps
+(`settings_apps.pins`, setting `mint_apps_pinned`), which scroll when there are many. At the bottom, always in sight, are the
+blocks: `SIDE_BLOCKS` and `SIDE_FOOT`. `settings.TABS` puts two pages under one name (Voice: Listening and Speaking). The welcome window's `extras` page offers the same apps
 with the same pictures, and asks for the list too. New versions go in from the loop that updates Mint (`updater.start` ▸
 `mint_apps.keep_up`, once a minute, no thread of its own): the list is fetched when the one on disk is 12 hours old, and an app is
 replaced after 3 minutes without input, with nothing being recorded, and only if its program has no child process (a job it

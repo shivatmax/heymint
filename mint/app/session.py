@@ -1480,7 +1480,7 @@ class Mint:
             dictation.talk.feed(pcm)              # hold-to-talk: recorded, sent when the keys are let go
             return
         if wake_train.capturing():
-            wake_train.feed(pcm)                  # Settings ▸ Microphone & voice is recording a take
+            wake_train.feed(pcm)                  # Settings ▸ Voice is recording a take
             return
         if dictation.capturing() or lite_client.dictating():
             # The user is dictating text (dictation.py - here, or in Mint Lite, which owns the key): the words are

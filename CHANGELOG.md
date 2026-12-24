@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A shorter Settings sidebar.** Twelve rows became four: General, AI models & agents, Voice, and Appearance & Sound. Voice joins the
+  microphone page and the speaking page, with a switch between them. Accounts, Connectors, Shortcuts, Memory, Privacy, Usage and
+  Help are blocks at the bottom, always in sight. The apps you pinned are under the four pages.
 - **Nothing is cut off any more.** The tiles in Settings (Connectors, Shortcuts, Skills & Memory) show their whole description and grow
   with it, the voice menu fits its names, and buttons and menu rows no longer end in "…", which looked like missing words. The dots
   stay only where something is going on ("Checking…").

@@ -36,7 +36,7 @@ log = logging.getLogger("mint.tools.setup_guide")
 TTL = 5.0                     # seconds a status is reused
 
 # Settings pages (settings_window.PAGES) by key, used when that module can't be read.
-PAGE_TITLES = {"general": "General", "voice": "Microphone & voice", "speaking": "Speaking",
+PAGE_TITLES = {"general": "General", "voice": "Voice", "speaking": "Voice ▸ Speaking",
                "looks": "Appearance & Sound", "shortcuts": "Shortcuts", "accounts": "Accounts",
                "connectors": "Connectors", "models": "AI models & agents", "brain": "Skills & Memory", "storage": "Permissions & Privacy",
                "usage": "Usage", "help": "Updates & Help"}
@@ -386,6 +386,9 @@ def page_title(key: str) -> str:
         from mint.ui import settings as settings_window
         key = settings_window.page_for(key)
         title = dict((k, t) for k, t, _ in settings_window.PAGES).get(key) or PAGE_TITLES.get(key, key)
+        home = settings_window.side_key(key)
+        if home != key and home in settings_window.TABS:          # one of two pages under one name
+            title = f"{PAGE_TITLES.get(home, home)} ▸ {title}"
         return f"Mint apps ▸ {title}" if key in settings_window.MINT_APPS else title
     except Exception:
         return PAGE_TITLES.get(key, key)

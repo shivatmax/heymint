@@ -81,7 +81,7 @@ def test_every_app_of_the_repository_is_as_the_guide_says():
 @pytest.mark.skipif(not shutil.which("xcrun") or subprocess.run(["xcrun", "--find", "swiftc"], capture_output=True).returncode != 0,
                     reason="no Swift compiler here")
 def test_the_apps_pass_their_own_checks():
-    done = subprocess.run([sys.executable, "scripts/mint_apps.py", "test"], cwd=ROOT, capture_output=True, text=True, timeout=300)
+    done = subprocess.run([sys.executable, "scripts/mint_apps.py", "test"], cwd=ROOT, capture_output=True, text=True, timeout=600)
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
 
 

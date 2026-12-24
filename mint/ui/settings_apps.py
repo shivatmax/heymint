@@ -319,8 +319,8 @@ def _pin_click(owner, key: str) -> None:
     owner.refresh(keep_scroll=True)
 
 
-def pins(owner, box, y: float) -> float:
-    """-> the height the rows take."""
+def pins(owner, box, y: float) -> None:
+    """The pinned apps, one row each."""
     rows = pinned(owner._apps_here)
     for n, (key, name, symbol, rgb) in enumerate(rows):
         item = _sw._SettingsSideItem.alloc().initWithFrame_(AppKit.NSMakeRect(10, y + n * 29, _sw.SIDEBAR - 20, 28))
@@ -338,7 +338,6 @@ def pins(owner, box, y: float) -> float:
         item.setAccessibilityRole_(AppKit.NSAccessibilityButtonRole)
         item.setAccessibilityLabel_(f"{name}, pinned")
         box.addSubview_(item)
-    return len(rows) * 29 + 8 if rows else 0.0
 
 
 def _pin_look(button, on: bool, size: float) -> None:
@@ -357,7 +356,7 @@ def pin_button(owner, view, right: float, y: float) -> None:
     button = owner._button(view, "Pinned" if on else "Pin", right - w, y, w, lambda: _pin_click(owner, key))
     _pin_look(button, on, 11)
     button.setImagePosition_(AppKit.NSImageLeading)
-    button.setToolTip_("Take it out of the sidebar" if on else "Keep it in the sidebar, under Mint apps")
+    button.setToolTip_("Take it out of the sidebar" if on else "Keep it in the sidebar")
     button.setAccessibilityLabel_("Unpin" if on else "Pin to the sidebar")
 
 

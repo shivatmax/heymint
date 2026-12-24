@@ -155,7 +155,7 @@ def test_the_sidebar_is_shorter_and_an_app_has_a_way_back(fresh_prefs, monkeypat
     win.show("clipboard")
     try:
         side = [v for v in win._sidebar_items.subviews() if isinstance(v, settings._SettingsSideItem)]
-        assert [v.key for v in side if v.key in settings.MINT_APPS] == [] and len(side) == 13
+        assert [v.key for v in side if v.key in settings.MINT_APPS] == [] and len(side) == 1 + len(settings.SIDE_ROWS)
         assert [v.key for v in side if v._chosen()] == ["mint_apps"]              # its page is part of that entry
         import AppKit
         back = next(b for b in _all(win.window.contentView(), AppKit.NSButton) if b.toolTip() == "Back to Mint apps")
@@ -164,6 +164,79 @@ def test_the_sidebar_is_shorter_and_an_app_has_a_way_back(fresh_prefs, monkeypat
         assert not [b for b in _all(win.window.contentView(), AppKit.NSButton) if b.toolTip() == "Back to Mint apps"]
     finally:
         win.window.close()
+
+
+def test_every_page_is_reached_from_the_sidebar_and_every_word_in_it_fits(fresh_prefs, monkeypatch, agy):  # noqa: F811
+    """The user, 25 Dec: the sidebar's twelve rows are too much. A few rows, and blocks that are always in sight."""
+    import AppKit
+    _fake_facts(monkeypatch)
+    monkeypatch.setattr(settings.SettingsWindow, "_front", lambda self: None)
+    monkeypatch.setattr(settings.SettingsWindow, "_perm_watch", lambda self, gen: None)
+    win = settings.SettingsWindow({"audio_status": lambda: "ok"})
+    win.show("general")
+    try:
+        def entries():
+            return [v for box in (win._sidebar_items, win._sidebar_foot) for v in box.subviews()
+                    if isinstance(v, settings._SettingsSideItem)]
+        keys = [v.key for v in entries()]
+        assert len(keys) == len(set(keys))
+        tabs = {key for home in settings.TABS for key, _ in settings.TABS[home]}
+        assert set(keys) | tabs | settings.MINT_APPS == {key for key, _, _ in settings.PAGES}
+        for entry in entries():
+            for label in entry.subviews():
+                if isinstance(label, AppKit.NSTextField):
+                    assert label.attributedStringValue().size().width + 4 <= label.frame().size.width, label.stringValue()
+            assert str(entry.accessibilityLabel())
+        for key in [k for k in keys if k != "mint_apps"]:
+            next(v for v in entries() if v.key == key).mouseDown_(None)
+            assert win.page_key == key and [v.key for v in entries() if v._chosen()] == [key]
+        foot = win._sidebar_foot.frame()
+        assert foot.origin.y + foot.size.height == settings.H and foot.origin.y >= 74 + win._side.frame().size.height
+        win._search_field.setStringValue_("wake")
+        win._searched(win._search_field)
+        assert win._sidebar_items.frame().size.height == settings.SIDE_H
+        for query in ("s", "a", "voice"):                               # the longest lists: they scroll, from their top
+            win._side_to(9999.0)
+            win._search_field.setStringValue_(query)
+            win._searched(win._search_field)
+            found = [v for v in win._sidebar_items.subviews() if isinstance(v, settings._SettingsSideItem)]
+            assert len(found) == len(settings.search(query)) and win._side.contentView().bounds().origin.y == 0
+            for entry in found:
+                for label in entry.subviews():
+                    if isinstance(label, AppKit.NSTextField):
+                        assert label.attributedStringValue().size().width + 4 <= label.frame().size.width, label.stringValue()
+        assert {"Voice ▸ Speaking"} <= {str(label.stringValue()) for v in found for label in _all(v, AppKit.NSTextField)}
+        assert [v.key for v in entries()][-7:] == [*settings.SIDE_BLOCKS, *settings.SIDE_FOOT]   # they stay while something is searched
+    finally:
+        win.window.close()
+
+
+def test_voice_is_one_entry_with_a_switch_between_listening_and_speaking(fresh_prefs, monkeypatch, agy):  # noqa: F811
+    import AppKit
+
+    from mint.tools import setup_guide
+    _fake_facts(monkeypatch)
+    monkeypatch.setattr(settings.SettingsWindow, "_front", lambda self: None)
+    monkeypatch.setattr(settings.SettingsWindow, "_perm_watch", lambda self, gen: None)
+    win = settings.SettingsWindow({"audio_status": lambda: "ok"})
+    win.show("speaking")                               # (Mint and older links open it by its own key)
+    try:
+        def switch():
+            return next(v for v in _all(win.window.contentView(), AppKit.NSSegmentedControl) if v.labelForSegment_(0) == "Listening")
+        assert win.page_key == "speaking" and win._side_lit() == "voice" and switch().selectedSegment() == 1
+        assert "Voice" in [str(v.stringValue()) for v in win.window.contentView().subviews() if isinstance(v, AppKit.NSTextField)]
+        assert not [b for b in _all(win.window.contentView(), AppKit.NSButton) if b.toolTip() == "Back to Mint apps"]
+        control = switch()
+        control.setSelectedSegment_(0)
+        control.target().performSelector_withObject_(control.action(), control)
+        assert win.page_key == "voice" and switch().selectedSegment() == 0
+        scroll = win._scroll.frame()
+        assert scroll.origin.y + scroll.size.height <= switch().frame().origin.y             # the page starts below it
+        win.select("general")
+        assert not [v for v in _all(win.window.contentView(), AppKit.NSSegmentedControl) if v.labelForSegment_(0) == "Listening"]
+    finally:
+        win.window.close()
+    assert setup_guide.page_title("speaking") == "Voice ▸ Speaking" and setup_guide.page_title("voice") == "Voice"
 
 
 @pytest.mark.parametrize("changed,key,said", [
@@ -290,7 +363,8 @@ def test_an_app_is_pinned_from_its_page_and_opens_from_the_sidebar(shown):
     assert prefs.get("mint_apps_pinned") == ["speech"]
     (row,) = _pins(win)
     card = _front(win)
-    assert row.frame().origin.y >= card.frame().origin.y + card.frame().size.height
+    pages = [v for v in win._sidebar_items.subviews() if getattr(v, "key", None) in settings.SIDE_ROWS]
+    assert row.frame().origin.y > max(v.frame().origin.y + v.frame().size.height for v in pages)       # under the pages
     assert row._chosen() and not card._chosen()                                                     # one thing is lit
     win.select("meetings")
     assert _front(win)._chosen() and not _pins(win)[0]._chosen()                                    # not pinned: the card is
@@ -335,14 +409,24 @@ def test_only_what_is_on_this_mac_is_pinned(shown):
 
 def test_many_pins_scroll_and_the_sidebar_stays_where_it_was(shown):
     win, added = shown
-    assert win._sidebar_items.frame().size.height == settings.H - 74                                # none: nothing to scroll
-    prefs.set("mint_apps_pinned", [f"app:{ident}" for ident in added])
+    prefs.set("mint_apps_pinned", ["speech", "meetings", "files", "clipboard", "app:a1"])                # five: no scrolling
+    win._fill_sidebar()
+    assert len(_pins(win)) == 5 and win._sidebar_items.frame().size.height == settings.SIDE_H
+    prefs.set("mint_apps_pinned", [])
+    win._fill_sidebar()
+    assert win._sidebar_items.frame().size.height == settings.SIDE_H                                # none: nothing to scroll
+    prefs.set("mint_apps_pinned", [*(f"app:{ident}" for ident in added), "speech"])
     win._fill_sidebar()
     bottom = max(v.frame().origin.y + v.frame().size.height for v in win._sidebar_items.subviews())
-    assert settings.H - 74 < bottom <= win._sidebar_items.frame().size.height
-    win._side.contentView().scrollToPoint_((0, 200))
-    win.select("general")
-    assert win._side.contentView().bounds().origin.y == 200
+    assert settings.SIDE_H < bottom <= win._sidebar_items.frame().size.height
+    win.select("speech")                                                 # its row is out of sight: the list goes there
+    shown_at, row = win._side.contentView().bounds().origin.y, _pins(win)[-1].frame()
+    assert _pins(win)[-1]._chosen() and shown_at <= row.origin.y and row.origin.y + row.size.height <= shown_at + settings.SIDE_H
+    win._side_to(20.0)
+    win.refresh()                                                       # the same page, or one in sight: it stays
+    assert win._side.contentView().bounds().origin.y == 20
+    win.select("looks")
+    assert win._side.contentView().bounds().origin.y == 20
     prefs.set("mint_apps_pinned", [])
     win.select("audio")
     assert win._side.contentView().bounds().origin.y == 0
