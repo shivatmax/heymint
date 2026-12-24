@@ -288,9 +288,82 @@ class MintAppsCard(_sw._SettingsSideItem):
         self.paint()
 
 
+# --- the ones that are pinned: rows of their own under the card -----------------------------------------------------------------
+
+PINNED = "mint_apps_pinned"
+
+
+def pinned(apps: list | None = None) -> list:
+    """The pinned ones that are on this Mac, the first pinned on top: as `here`."""
+    chosen, have = prefs.get(PINNED), {row[0]: row for row in (here() if apps is None else apps)}
+    return [have[key] for key in dict.fromkeys(k for k in chosen if isinstance(k, str)) if key in have] if isinstance(chosen, list) else []
+
+
+def read(owner) -> list:
+    """What is here and what is pinned, once per drawing: the sidebar, the page's title and its tiles all ask."""
+    owner._apps_here = here()
+    owner._pinned = [row[0] for row in pinned(owner._apps_here)]
+    return owner._apps_here
+
+
+def pin(key: str, on: bool) -> None:
+    """(One whose app is gone stays in the list: its row comes back when the app does.)"""
+    chosen = prefs.get(PINNED)
+    keys = [k for k in dict.fromkeys(k for k in chosen if isinstance(k, str)) if k != key] if isinstance(chosen, list) else []
+    prefs.set(PINNED, keys + [key] if on else keys)
+
+
+def _pin_click(owner, key: str) -> None:
+    _sw.cancel_recording()                   # (the page is drawn again: its shortcut field goes)
+    pin(key, key not in getattr(owner, "_pinned", ()))
+    owner.refresh(keep_scroll=True)
+
+
+def pins(owner, box, y: float) -> float:
+    """-> the height the rows take."""
+    rows = pinned(owner._apps_here)
+    for n, (key, name, symbol, rgb) in enumerate(rows):
+        item = _sw._SettingsSideItem.alloc().initWithFrame_(AppKit.NSMakeRect(10, y + n * 29, _sw.SIDEBAR - 20, 28))
+        item.owner, item.key, item.anchor, item.found = owner, key, "", False
+        item.setWantsLayer_(True)
+        item.layer().setCornerRadius_(7)
+        on = item._chosen()
+        if on:
+            item.layer().setBackgroundColor_(_sw._cgc(AppKit.NSColor.controlAccentColor()))
+        _sw._symbol_icon(symbol, rgb)(item, 9, 4, 20)
+        label = owner._label(item, name, 36, 5, _sw.SIDEBAR - 20 - 36 - 4, h=18, size=13)
+        label.setLineBreakMode_(AppKit.NSLineBreakByTruncatingTail)
+        label.setTextColor_(AppKit.NSColor.whiteColor() if on else AppKit.NSColor.labelColor())
+        item.setAccessibilityElement_(True)
+        item.setAccessibilityRole_(AppKit.NSAccessibilityButtonRole)
+        item.setAccessibilityLabel_(f"{name}, pinned")
+        box.addSubview_(item)
+    return len(rows) * 29 + 8 if rows else 0.0
+
+
+def _pin_look(button, on: bool, size: float) -> None:
+    image = AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_("pin.fill" if on else "pin", None)
+    button.setImage_(image.imageWithSymbolConfiguration_(
+        AppKit.NSImageSymbolConfiguration.configurationWithPointSize_weight_(size, AppKit.NSFontWeightSemibold)))
+
+
+def pin_button(owner, view, right: float, y: float) -> None:
+    """At the top of an app's page, ending at `right`: Pin, or Pinned."""
+    key = owner.page_key
+    if key not in {row[0] for row in owner._apps_here}:
+        return                               # not on this Mac (yet): nothing to pin
+    on = key in owner._pinned
+    w = 92 if on else 68
+    button = owner._button(view, "Pinned" if on else "Pin", right - w, y, w, lambda: _pin_click(owner, key))
+    _pin_look(button, on, 11)
+    button.setImagePosition_(AppKit.NSImageLeading)
+    button.setToolTip_("Take it out of the sidebar" if on else "Keep it in the sidebar, under Mint apps")
+    button.setAccessibilityLabel_("Unpin" if on else "Pin to the sidebar")
+
+
 def front_card(owner, box, y: float) -> float:
     """-> the height it takes, with the space below it."""
-    w, apps, more = _sw.SIDEBAR - 20, here(), to_get()
+    w, apps, more = _sw.SIDEBAR - 20, owner._apps_here, to_get()
     card = MintAppsCard.alloc().initWithFrame_(AppKit.NSMakeRect(10, y, w, CARD_H))
     card.owner, card.key, card.anchor, card.found = owner, "mint_apps", "", False
     card.setWantsLayer_(True)
@@ -334,11 +407,15 @@ class MintAppTile(_sw._SettingsTile):
 
     def mouseEntered_(self, event):
         objc.super(MintAppTile, self).mouseEntered_(event)
+        if getattr(self, "pin", None) is not None:
+            self.pin.setHidden_(False)
         if getattr(self, "scene", None) is not None:
             self.scene.play(True)
 
     def mouseExited_(self, event):
         objc.super(MintAppTile, self).mouseExited_(event)
+        if getattr(self, "pin", None) is not None:
+            self.pin.setHidden_(not self.pinned)
         if getattr(self, "scene", None) is not None:
             self.scene.play(False)
 
@@ -370,6 +447,24 @@ def _band(tile, key: str, symbol: str, rgb: tuple, w: float):
     return scene
 
 
+def _tile_pin(owner, tile, key: str, title: str, w: float):
+    """The corner of its picture: shows when it is pinned, or while the pointer is on the tile."""
+    button = AppKit.NSButton.alloc().initWithFrame_(AppKit.NSMakeRect(w - 34, 8, 26, 26))
+    button.setBordered_(False)
+    button.setTitle_("")
+    _pin_look(button, tile.pinned, 12)
+    button.setContentTintColor_(AppKit.NSColor.whiteColor())
+    button.setWantsLayer_(True)
+    button.layer().setCornerRadius_(13)
+    button.layer().setBackgroundColor_(Quartz.CGColorCreateSRGB(0, 0, 0, 0.22))
+    button.setToolTip_("Take it out of the sidebar" if tile.pinned else "Keep it in the sidebar")
+    button.setAccessibilityLabel_(f"{'Unpin' if tile.pinned else 'Pin'} {title}")
+    button.setHidden_(not tile.pinned)
+    owner._on(button, lambda _control: _pin_click(owner, key))
+    tile.addSubview_(button)
+    return button
+
+
 def _tile(owner, page, n: int, key: str, title: str, symbol: str, words: str, rgb: tuple, state: str, on: bool, act=None) -> None:
     """The n-th tile from page.y on. `act`: its corner is a button."""
     w = (page.width - GAP) / 2
@@ -379,6 +474,9 @@ def _tile(owner, page, n: int, key: str, title: str, symbol: str, words: str, rg
     tile.layer().setCornerRadius_(14)
     tile.layer().setMasksToBounds_(True)
     tile.scene = _band(tile, key, symbol, rgb, w)
+    if key in {row[0] for row in owner._apps_here}:
+        tile.pinned = key in owner._pinned
+        tile.pin = _tile_pin(owner, tile, key, title, w)
     chip_w = 0.0
     if state:
         chip_w = min(_sw._text_width(state, 11, bold=True) + 20, w * 0.48)
@@ -400,6 +498,7 @@ def _tile(owner, page, n: int, key: str, title: str, symbol: str, words: str, rg
 
 def page(owner, page) -> None:
     """Settings ▸ Mint apps."""
+    read(owner)
     titles = {key: (title, symbol) for key, title, symbol in _sw.PAGES}
     there, ours = mint_apps.more(), [(key, words) for key, words in APPS if not parts.has(key)]
     room = 100 if there or ours else 0               # (what there is to get is below the fold: a button goes there)

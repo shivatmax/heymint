@@ -154,6 +154,7 @@ DEFAULTS: dict = {
     "window_mac_tiling": [],        # the parts of macOS's own dragging to an edge that were on before window_drag took its place
     "notch_windows": True,          # notch mode: the Windows tab
     # The Mint apps that were added (tools/mint_apps.py): {id: {"on", "version", "auto", "set": {option: value}}}.
+    "mint_apps_pinned": [],             # page keys ("speech", "app:peek"): rows of their own in the Settings sidebar
     "mint_apps_auto_update": True,      # new versions of them go in by themselves ("auto": False = not this one)
     "mint_parts": {},           # Mint's own optional apps that are installed: {"windows": True, "switches": True} (core/parts.py)
     "mint_apps": {},
