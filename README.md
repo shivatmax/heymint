@@ -64,6 +64,22 @@ https://github.com/user-attachments/assets/165b3c07-b49e-4b4e-9660-080de831b36c
 
 <p align="center"><a href="https://hey-mint.pages.dev/"><b>See everything it does</b></a></p>
 
+## Add-ons: take what you want, or make your own
+
+Small apps that stay out of Mint until you click Install, in **Settings ▸ Mint apps ▸ Get more**. They are free, each one is
+reviewed first, and one that is off uses no memory.
+
+| Add-on | What it does |
+|---|---|
+| **Mint Peek** | Your windows as pictures from the Dock, and <kbd>⌥Tab</kbd> through all of them |
+| **Mint Windows** | Halves, corners, thirds and grids: with shortcuts, by dragging to an edge, or from the notch |
+| **Mint Switches** | Dark mode, keep awake, hidden files and more, one click away in the notch |
+
+**Anyone can make one.** An add-on is a folder in [`mint-apps`](mint-apps): one small file that describes it, and your Swift
+code. Mint draws its Settings page for you, and `make try-app APP=your-folder` puts it in your own Mint. Open a pull request, and once
+it is reviewed and merged, everyone can install it. **[Make your first one in five minutes](mint-apps/README.md)**, or
+[suggest one](https://github.com/shivatmax/heymint/issues/new/choose).
+
 ## One app instead of two
 
 | | **Hey Mint** | **OpenAI Skydive** | **Boring Notch** |
@@ -242,7 +258,7 @@ More help: [troubleshooting](https://hey-mint.pages.dev/docs/troubleshooting) ·
 ## Join in
 
 **A ⭐ helps other people find Mint.** Want to change something? Start with [CONTRIBUTING.md](CONTRIBUTING.md) or a
-[good first issue](https://github.com/shivatmax/heymint/labels/good%20first%20issue). `make setup && make demo`
+[good first issue](https://github.com/shivatmax/heymint/labels/good%20first%20issue), or [make an add-on](mint-apps/README.md). `make setup && make demo`
 plays the animations without a key. How it is built: [architecture](docs/architecture.md), [development](docs/development.md),
 [every command](docs/usage.md).
 

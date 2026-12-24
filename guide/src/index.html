@@ -170,6 +170,26 @@
   <div class="crew-act"><button type="button" class="btn" data-show>Put on a show</button><p>Poke them. Press the box to send them home.</p></div>
 </section>
 
+<section class="adds" id="add-ons">
+  <div class="wrap">
+    <div class="cmp-head"><h2 data-in>Add only what you want.</h2>
+      <p class="body" data-in>Add-ons are small apps that stay out of Mint until you click Install. They're free, each one is reviewed first, and one that's off uses no memory.</p></div>
+    <div class="ad-grid">
+      <article class="ad" data-in><div class="ad-pic ad-peek" aria-hidden="true"><div><span><i></i><b></b><b></b></span><span><i></i><b></b></span></div><p><em></em><em class="on"></em><em></em><em></em></p></div>
+        <h3>Mint Peek</h3><p>Rest on an app in the Dock and see its windows as pictures. ⌥Tab goes through all of them.</p></article>
+      <article class="ad" data-in><div class="ad-pic ad-win" aria-hidden="true"><span></span><span></span><span></span></div>
+        <h3>Mint Windows</h3><p>Halves, corners, thirds and grids: with a shortcut, by dragging to an edge, or from the notch.</p></article>
+      <article class="ad" data-in><div class="ad-pic ad-sw" aria-hidden="true"><p class="on">Dark mode<i></i></p><p>Hidden files<i></i></p><p class="on">Keep awake<i></i></p></div>
+        <h3>Mint Switches</h3><p>Dark mode, keep awake, hidden files and more, one click away in the notch.</p></article>
+      <article class="ad ad-make" data-in><div><h3>Make your own.</h3>
+          <p>An add-on is a folder with one small file that describes it, and your Swift code. Mint draws its page in Settings for you. Send it in, and once it's reviewed and merged, everyone can add it.</p>
+          <a class="btn" href="{{repo}}/blob/main/mint-apps/README.md">Make one in five minutes</a></div>
+        <ol><li><b>Describe it</b><code>mint-apps/hello/app.json</code></li><li><b>Write it</b><code>Sources/main.swift</code></li><li><b>Try it in your Mint</b><code>make try-app APP=hello</code></li><li><b>Share it</b>Open a pull request</li></ol></article>
+    </div>
+    <p class="ad-note">In Mint: Settings ▸ Mint apps ▸ Get more. Or say “install Mint Peek”. <a href="docs#more-apps">More about add-ons</a></p>
+  </div>
+</section>
+
 <section class="compare" id="compare">
   <div class="wrap">
     <div class="cmp-head"><h2 data-in>Next to the others.</h2>
@@ -234,7 +254,7 @@
       <details name="faq" data-in><summary>What goes to Google?<i aria-hidden="true"></i></summary><p>Once you wake it: your voice, and a picture of the screen when a request needs one. Also your dictation, unless you keep it on your Mac, and the meetings, documents and videos you ask it to work on. The wake word and the voice lock run on your Mac, and password fields are never read. Google's free tier may use what it gets to improve its models; its paid tier usually doesn't.</p></details>
       <details name="faq" data-in><summary>Why does macOS warn me the first time?<i aria-hidden="true"></i></summary><p>The app isn't notarized by Apple, so macOS asks once. Open Privacy &amp; Security in System Settings and press Open Anyway. Updates after that install themselves, and each one is checked before it goes in.</p></details>
       <details name="faq" data-in><summary>How reliable is it?<i aria-hidden="true"></i></summary><p>On our own test of 70 long, messy tasks, the last full run passed 67. The test is in the repository, so you can run it yourself. It still gets things wrong, which is why it asks first and can undo.</p></details>
-      <details name="faq" data-in><summary>Can I change it?<i aria-hidden="true"></i></summary><p>Please do. It's Python, with a guide to how it's built. Fork it, or open a pull request. The name and the character are ours, the code is everyone's.</p></details>
+      <details name="faq" data-in><summary>Can I change it?<i aria-hidden="true"></i></summary><p>Please do. It's Python, with a guide to how it's built. Fork it, open a pull request, or <a href="{{repo}}/blob/main/mint-apps/README.md">make an add-on</a> that other people can install. The name and the character are ours, the code is everyone's.</p></details>
     </div>
   </div>
 </section>
