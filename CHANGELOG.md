@@ -15,8 +15,11 @@
   **Update apps automatically** in Settings ▸ Mint apps, or only for one app on its own page.
 - **Less memory in the background.** The part of Mint that is always on takes about 40 MB when it starts and stays under
   50 MB after you dictate or open the clipboard, instead of 60 to 70 MB.
-- **For who makes Mint apps:** `app.json` can have a `button` on the app's page, ask for the calendar, and an app can bring
-  checks of its own.
+- **Mint Quit, a new small app under Get more.** Close an app's last window with the red button or ⌘W, and the app quits instead
+  of staying open in the Dock. It asks you to save as always, and leaves an app alone that has a minimised window or one on another
+  desktop, plays sound, is in a call, or is on your list of apps that stay open.
+- **For who makes Mint apps:** `app.json` can have a `button` on the app's page and `apps`, a list of apps the user picks. It can
+  ask for the calendar, and an app can bring checks of its own.
 
 ## 1.7.0 (2026-12-24)
 

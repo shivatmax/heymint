@@ -30,6 +30,8 @@ struct Settings {
     fileprivate(set) var values: [String: Any] = [:]
     func on(_ key: String) -> Bool { values[key] as? Bool ?? false }
     func choice(_ key: String) -> String { values[key] as? String ?? "" }
+    /// The apps of a list, as bundle identifiers.
+    func apps(_ key: String) -> [String] { values[key] as? [String] ?? [] }
 }
 
 @MainActor

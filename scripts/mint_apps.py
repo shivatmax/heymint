@@ -163,10 +163,14 @@ def try_it(ident: str) -> None:
     bundle = build(ident)
     wanted = mint_apps.parse(manifest(ident))
     code = ("import sys; from pathlib import Path; from mint.tools import mint_apps as m; ident, bundle = sys.argv[1:]\n"
-            "m.turn(ident, False); import time; time.sleep(2.5)\n"
-            "import json; app = m.parse(json.loads((Path(bundle) / 'Contents/Resources/app.json').read_text()), Path(bundle))\n"
+            "import json, time\n"
+            "try: app = m.parse(json.loads((Path(bundle) / 'Contents/Resources/app.json').read_text()), Path(bundle))\n"
+            "except ValueError as e: sys.exit(f'The Hey Mint on this Mac is too old for this app ({e}): update it, or run make dev-install.')\n"
+            "m.turn(ident, False); time.sleep(2.5)\n"
             "done = m.put(Path(bundle), app); m._change(ident, version=done.version, on=True, trying=True); print(done.name, done.version, 'is in Mint, on')")
-    subprocess.run([str(RUNTIME / ".venv" / "bin" / "python"), "-c", code, wanted.id, str(bundle)], check=True, cwd=RUNTIME)
+    done = subprocess.run([str(RUNTIME / ".venv" / "bin" / "python"), "-c", code, wanted.id, str(bundle)], cwd=RUNTIME)
+    if done.returncode:
+        raise SystemExit(done.returncode)
 
 
 def main() -> None:

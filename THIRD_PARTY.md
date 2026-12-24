@@ -25,7 +25,8 @@ restart in `meetings.py`), and the window-gone and process-on-the-mic call-end s
 battery and shelf views - follow [boring.notch](https://github.com/TheBoredTeam/boring.notch) by TheBoredTeam
 (GPL-3.0, the same licence as Hey Mint), re-implemented in Python.
 
-**Adapted:** Mint Peek (`mint-apps/peek`, an app that is added, not part of Mint's download) takes window pictures, brings a window
+**Adapted:** Mint Peek (`mint-apps/peek`, an app that is added, not part of Mint's download; the part it shares with the other added
+apps is `mint-apps/kit/Access.swift`) takes window pictures, brings a window
 forward and hears of the Dock and of ⌘Tab's row the way [DockDoor](https://github.com/ejbills/DockDoor) does (Copyright (C) 2024
 Ethan Bills, GPL-3.0, the same licence as Hey Mint), which itself follows [AltTab](https://github.com/lwouis/alt-tab-macos)
 (GPL-3.0); rewritten, much smaller, in Swift.
@@ -33,6 +34,10 @@ Ethan Bills, GPL-3.0, the same licence as Hey Mint), which itself follows [AltTa
 **Ideas:** Mint Widgets (`mint-apps/widgets`, added too) has code and drawings of its own. Its soft shapes and waving progress lines are
 in the manner of Google's Material 3 Expressive. The weather comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), what
 happened on a day from Wikipedia (CC BY-SA 4.0).
+
+**Adapted:** the rules by which Mint Quit (`mint-apps/quit`, an app that is added, not part of Mint's download) leaves an app open (act only on a
+window the user closed, look twice, keep it when anything is unclear) follow [CloseQuit](https://github.com/MehbubRashid/CloseQuit)
+(MIT, Copyright (c) 2026 MehbubRashid); the code is Mint's own.
 
 **Adapted:** the way "ask my meetings" (`mint/tools/meeting_ask.py`) fuses word and meaning search by reciprocal rank
 and tidies the answer's `[n]` citations (unknown numbers dropped, runs merged, a pile over many meetings dropped), and its

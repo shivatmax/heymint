@@ -199,7 +199,27 @@ def _widgets(scene: Scene, rgb) -> None:
     scene.add((80, 42, 32, 28), SOFT, 8, to=(8, 42, 32, 28))
 
 
-ADDED_SCENES = {_sw.ADDED + "peek": _peek, _sw.ADDED + "widgets": _widgets}           # (one without gets its symbol)
+def _quit(scene: Scene, rgb) -> None:
+    """Two apps with a window; one is closed with its red button, and the app's light in the Dock goes out."""
+    def gone(fill) -> tuple:
+        return (*fill[:3], 0)
+    other = scene.add((52, 2, 50, 36), SOFT, 4, to=(36, 8, 50, 36))
+    for n in range(3):
+        scene.add((4 + 5 * n, 4, 3, 3), _ink(rgb), 1.5, parent=other)
+    window = scene.add((18, 12, 54, 38), WHITE, 4, to=(33, 48, 12, 8), to_fill=gone(WHITE))
+    red = (1.0, 0.27, 0.23, 1)
+    scene.add((5, 5, 7, 7), red, 3.5, to=(1, 1, 2, 2), to_fill=gone(red), parent=window)
+    for n in (1, 2):
+        scene.add((5 + 10 * n, 5, 7, 7), _ink(rgb, 0.3), 3.5, to=(1 + 3 * n, 1, 2, 2), to_fill=gone(rgb), parent=window)
+    scene.add((26, 56, 68, 14), (1, 1, 1, 0.28), 5)
+    for n in range(4):
+        scene.add((32 + 16 * n, 58, 8, 8), WHITE if n < 2 else SOFT, 2.5, to_fill=SOFT if n == 0 else None)
+    scene.add((34.5, 67, 3, 2), WHITE, 1, to_fill=gone(WHITE))
+    scene.add((50.5, 67, 3, 2), WHITE, 1)
+
+
+ADDED_SCENES = {_sw.ADDED + "peek": _peek, _sw.ADDED + "widgets": _widgets,
+                _sw.ADDED + "quit": _quit}                                               # (one without gets its symbol)
 
 
 # --- the card in the sidebar -------------------------------------------------------------------------------------------------
@@ -708,8 +728,77 @@ def _option(owner, page, app, row, facts: dict) -> None:
         popup.setAccessibilityLabel_(row.title)
         owner._on(popup, lambda c: keep(values[c.indexOfSelectedItem()]))
         card.addSubview_(popup)
+    elif row.kind == "apps":
+        _app_list(owner, page, app, row, have, keep)
     else:
         _shortcut(owner, page, app, row, have, facts)
+
+
+def _app_at(bundle: str) -> str:
+    """Where an app is on this Mac ("" = it isn't)."""
+    url = AppKit.NSWorkspace.sharedWorkspace().URLForApplicationWithBundleIdentifier_(bundle)
+    return str(url.path()) if url is not None else ""
+
+
+def _app_name(path: str) -> str:
+    name = str(AppKit.NSFileManager.defaultManager().displayNameAtPath_(path))
+    return name[:-4] if name.endswith(".app") else name
+
+
+def _app_picture(path: str):
+    def draw(card, x, y, size) -> None:
+        view = AppKit.NSImageView.alloc().initWithFrame_(AppKit.NSMakeRect(x - 2, y - 2, size + 4, size + 4))
+        view.setImage_(AppKit.NSWorkspace.sharedWorkspace().iconForFile_(path))
+        card.addSubview_(view)
+    return draw
+
+
+def _to_add(have: list) -> list:
+    """[(name, bundle, path)] of the apps that can go in a list: those in the usual folders, and any that is open now."""
+    from mint.tools import connectors
+    found = {bundle: info["path"] for bundle, info in connectors.installed_apps().items()}
+    for app in AppKit.NSWorkspace.sharedWorkspace().runningApplications():
+        if app.activationPolicy() == AppKit.NSApplicationActivationPolicyRegular and app.bundleIdentifier() and app.bundleURL():
+            found.setdefault(str(app.bundleIdentifier()), str(app.bundleURL().path()))
+    return sorted(((_app_name(path), bundle, path) for bundle, path in found.items()
+                   if bundle not in have and bundle != "com.apple.finder" and mint_apps._BUNDLE.fullmatch(bundle)),
+                  key=lambda item: item[0].lower())
+
+
+def _pop(menu, button) -> None:
+    menu.popUpMenuPositioningItem_atLocation_inView_(None, AppKit.NSMakePoint(0, button.frame().size.height + 2), button)
+
+
+def _app_list(owner, page, app, row, have: list, keep) -> None:
+    """Which apps: each on a row of its own, and a button with the others. (One that is no longer on this Mac stays in the
+    list, unseen.)"""
+    def change(new: list) -> None:
+        keep(new)
+        _sw.AppHelper.callAfter(_again, owner, _sw.ADDED + app.id)
+
+    def add(button) -> None:
+        menu = AppKit.NSMenu.alloc().initWithTitle_("")
+        menu.setAutoenablesItems_(False)
+        for name, bundle, path in _to_add(have):
+            item = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(name, "changed:", "")
+            item.setTarget_(owner.target)
+            icon = AppKit.NSWorkspace.sharedWorkspace().iconForFile_(path).copy()
+            icon.setSize_(AppKit.NSMakeSize(16, 16))
+            item.setImage_(icon)
+            owner._handlers[objc.pyobjc_id(item)] = lambda _c, b=bundle: change([*have, b])
+            menu.addItem_(item)
+        _pop(menu, button)
+    here = [(b, path) for b, path in ((b, _app_at(b)) for b in have) if path]
+    card, top, x, h = page.row(row.title, row.hint or ("" if here else "None yet."), control_w=110)
+    if len(have) < mint_apps.APPS_MOST:
+        button = owner._button(card, "Add…", x, top + (h - 28) / 2, 110, lambda: None)
+        button.setAccessibilityLabel_(f"Add to {row.title}")
+        owner._on(button, add)
+    for bundle, path in here:
+        name = _app_name(path)
+        made = owner._row_buttons(page, name, [("Remove", 90, lambda b=bundle: change([o for o in have if o != b]))],
+                                  icon=_app_picture(path))
+        made[0].setAccessibilityLabel_(f"Remove {name}")
 
 
 def _shortcut(owner, page, app, row, have: str, facts: dict) -> None:

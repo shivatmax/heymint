@@ -794,6 +794,12 @@ click it to open the chat.
   - Internet use counts while it is on your desktop: what went over Wi-Fi and cable, with all apps together. After an hour or more
     in which Mint was off, it starts anew from there.
   - What you remove last can be put back from Add widgets.
+- **Mint Quit** (from Get more): close an app's last window with the red button or ⌘W, and the app quits, instead of staying open in
+  the Dock. It quits the normal way, so you are still asked to save, and Cancel keeps it open. Windows that are minimised, hidden or on
+  another desktop count as open. An app that plays sound or is in a call stays, and so do the apps you list (Claude and Docker to
+  begin with, which work without a window), Finder, and apps that live in the menu bar. It can also wait 5 seconds or a minute: open a
+  window again before that and the app stays. A mail or chat app that has quit brings no notifications: add it to the list if you
+  want those. Quit Swift Quit or RedQuits first if you use them.
 - **Hidden files:** Finder reads this only when it starts, so Mint asks Finder to quit and opens it again with the same
   folders (about a second). While Finder is copying it refuses to quit; Mint then changes nothing and says so. If
   Mint may not ask Finder which folders are open, it says they weren't opened again.

@@ -350,7 +350,13 @@ html:not(.js) .ticker{grid-template-columns:minmax(0,1fr)}html:not(.js) .ticker 
 
 /* ---------- add-ons ---------- */
 .adds{padding-top:var(--gap);scroll-margin-top:calc(44px - var(--gap))}
-.ad-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.ad-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+/* three in a row; the last two, or the last four, are wider, so that no row has a hole */
+@media (min-width:861px){
+  .ad{grid-column:span 2}
+  .ad:nth-child(3n+1):nth-last-child(3),.ad:nth-child(3n+1):nth-last-child(3)+.ad,
+  .ad:nth-child(3n+1):nth-last-child(5),.ad:nth-child(3n+1):nth-last-child(5)~.ad:not(.ad-make){grid-column:span 3}
+}
 .ad{background:var(--tile);border-radius:0 0 var(--r) var(--r);padding:0 28px 34px}
 .ad h3{font-size:var(--step-lead);font-weight:800;letter-spacing:-.04em;line-height:1.12;margin:0 0 8px}
 .ad>p{margin:0;max-width:26em;text-wrap:pretty}
@@ -361,6 +367,11 @@ html:not(.js) .ticker{grid-template-columns:minmax(0,1fr)}html:not(.js) .ticker 
 .ad-peek span i{height:7px;width:44%;background:var(--field-mint);border-radius:4px}.ad-peek span b{height:6px;background:var(--win-2);border-radius:4px}
 .ad-peek p{display:flex;gap:9px;margin:0;padding:10px 12px;background:var(--win);border-radius:16px 16px 0 0}
 .ad-peek em{width:34px;height:34px;border-radius:10px;background:var(--tile-2)}.ad-peek em.on{background:var(--field-mint);transform:translateY(-6px)}
+.ad-quit{background:var(--field-pale);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:14px}
+.ad-quit div{width:min(190px,100%);height:112px;background:var(--win);border-radius:0 0 14px 14px;margin-bottom:auto}
+.ad-quit span{display:flex;gap:7px;padding:13px}.ad-quit i{width:13px;height:13px;border-radius:50%;background:var(--win-2)}.ad-quit i:first-child{background:#E5604D}
+.ad-quit p{display:flex;gap:9px;margin:0;padding:10px 12px;background:var(--win);border-radius:16px 16px 0 0}
+.ad-quit em{width:34px;height:34px;border-radius:10px;background:var(--tile-2)}.ad-quit em.on{background:none;box-shadow:inset 0 0 0 2px var(--field-mint)}
 .ad-win{display:grid;grid-template-columns:3fr 2fr;grid-template-rows:1fr 1fr;gap:8px;padding-bottom:22px}
 .ad-win span{background:var(--win);border-radius:0 0 14px 14px}.ad-win span:first-child{grid-row:1/3;background:var(--field-mint)}
 .ad-sw{display:grid;gap:8px;align-content:center}

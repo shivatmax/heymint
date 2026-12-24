@@ -395,6 +395,13 @@ the graphics processor, which kept 40 MB for a few of them. The window with Add 
 same with only the part that is seen (`Page`). A `Theme` is a few chosen parts; it and the card's own choices become the card's
 `Tone`. The options of a kind in `Kinds.swift` make its settings window (`Form`). Its own checks are in `Tests/` (`scripts/mint_apps.py test widgets`).
 
+**Mint Quit** (`mint-apps/quit`) acts only on what the user does: a window's red button, or ⌘W (keys reach it
+only while ⌘ is held). A click in a window's top corner has it ask the app where that button is; an app that draws its own can't
+say, and gets two seconds instead of a moment. Then it looks whether that window has gone and whether the
+app has others (on the screen, minimised, on another desktop), looks again, and then quits the app the way ⌘Q does, never by
+force. `Rules.swift` has the rules alone, so tests try them without a screen; whatever is unclear leaves the app open. It has no timer
+while no window is being closed.
+
 Mint stays loaded by default (`unload_after_minutes` 0), so a hover on the notch is answered at once. Asleep, with the
 pointer away, nothing repeats on a short timer: every UI ticker (`gfx.pace`: notch, orb, island, agents bar, sharing
 keeper, the notch views) falls from 30 a second to a calm 1 s and then to `gfx.STANDBY` (30 s) once nothing has
