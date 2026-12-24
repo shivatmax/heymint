@@ -8,7 +8,7 @@
     <tr><td><code>.env</code></td><td>Your API keys and the <a href="#config-env">environment variables</a>, one <code>NAME=value</code> per line, readable only by you. Settings ▸ AI models &amp; agents ▸ API keys writes it for you.</td></tr>
     <tr><td><code>custom.json</code></td><td>Your accounts, Slack workspaces, aliases and routines (copy <code>custom.example.json</code> to start). Open it from Settings ▸ Updates &amp; Help ▸ Advanced ▸ <em>Edit your own names and routines</em>.</td></tr>
     <tr><td><code>providers.json</code></td><td>The agents' model choices from Settings ▸ AI models &amp; agents: custom OpenAI-compatible endpoints, the Ollama address, backup models.</td></tr></table></div>
-  {{shot settings-sheet-keys 460 | Settings ▸ AI models &amp; agents ▸ <em>Add or remove keys…</em> writes <code>.env</code> for you.}}
+  {{shot settings-sheet-keys 460 | Settings ▸ AI models &amp; agents ▸ <em>Add or remove keys</em> writes <code>.env</code> for you.}}
   <p>The downloaded app keeps these in <code>~/Library/Application Support/Hey Mint</code>; an app built from source with <code>./install.sh</code> keeps them in <code>~/Library/Application Support/Mint</code>. Updating or reinstalling keeps them.</p>
   <p class="note">Keys such as <code>shortcuts.toggle</code> live inside an object in the file: <code>"shortcuts": {"toggle": "cmd+j"}</code>. Values marked <i>empty</i> are <code>""</code> or <code>[]</code>, which means “use the built-in choice” as described.</p>
 </section>
@@ -280,7 +280,7 @@
   <h3>Keys</h3>
   <div class="table"><table><tr><th>Variable</th><th>Default</th><th>What it's for</th></tr>
     {{env GEMINI_API_KEY | Required: Mint's voice and most of its work. Free at <a href="https://aistudio.google.com/apikey">Google AI Studio</a>.}}
-    {{env GEMINI_API_KEY_2 | Optional extra Gemini keys - <code>GEMINI_API_KEY_2</code> to <code>GEMINI_API_KEY_5</code>, added in Settings ▸ AI models &amp; agents ▸ API keys ▸ <em>Add or remove keys…</em>: Google's limits are per key, so each adds its own, and each key covers for the others.}}
+    {{env GEMINI_API_KEY_2 | Optional extra Gemini keys - <code>GEMINI_API_KEY_2</code> to <code>GEMINI_API_KEY_5</code>, added in Settings ▸ AI models &amp; agents ▸ API keys ▸ <em>Add or remove keys</em>: Google's limits are per key, so each adds its own, and each key covers for the others.}}
     {{env OPENAI_API_KEY | Agents on OpenAI models.}}
     {{env ANTHROPIC_API_KEY | Agents on Claude models.}}
     {{env OPENROUTER_API_KEY | Agents on any model OpenRouter offers.}}

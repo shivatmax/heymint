@@ -116,8 +116,8 @@ def test_lite_shows_the_item_when_the_full_mint_is_absent(scratch):
         assert bar.count() == 1 and helper.menubar.shown
         item = bar.items[0]
         assert titles(item)[0] == "Mint is resting - say 'Hey Mint'"
-        assert titles(item)[1:] == ["Talk to Mint", "Meeting notes…", "Record meeting", "Clipboard history…",
-                                    "File actions…", "Pause everything", "Settings…", "More", "Quit Hey Mint"]
+        assert titles(item)[1:] == ["Talk to Mint", "Meeting notes", "Record meeting", "Clipboard history",
+                                    "File actions", "Pause everything", "Settings", "More", "Quit Hey Mint"]
         assert "menubar" in helper.owned()
         assert "menubar" in lite_client.read_owner()["owns"]          # the full Mint reads this and draws none
         assert item.button().image() is not None                        # the face, not a bare glyph
@@ -246,8 +246,8 @@ def test_the_menu_rows_call_the_right_hooks(scratch):
     shown = menubar.MenuBarItem(hooks, bar=bar)
     shown.show()
     item = bar.items[0]
-    for title, hook in (("Talk to Mint", "talk"), ("Record meeting", "record"), ("Clipboard history…", "clipboard"), ("File actions…", "files"),
-                        ("Meeting notes…", "notes"), ("Pause everything", "pause"), ("Settings…", "settings"), ("Quit Hey Mint", "quit")):
+    for title, hook in (("Talk to Mint", "talk"), ("Record meeting", "record"), ("Clipboard history", "clipboard"), ("File actions", "files"),
+                        ("Meeting notes", "notes"), ("Pause everything", "pause"), ("Settings", "settings"), ("Quit Hey Mint", "quit")):
         calls.clear()
         shown.target.fire_(row(item, title))
         assert calls == [hook], title
@@ -551,14 +551,14 @@ def test_the_menu_has_the_useful_rows_of_the_old_one_in_a_more_submenu(scratch):
     shown = menubar.MenuBarItem(hooks, bar=bar)
     shown.show()
     more = row(bar.items[0], "More").submenu()
-    assert [i.title() for i in more.itemArray() if not i.isSeparatorItem()] == ["Open chat…", "Open log", "Report a problem…", "More in Settings…"]
+    assert [i.title() for i in more.itemArray() if not i.isSeparatorItem()] == ["Open chat", "Open log", "Report a problem", "More in Settings"]
     shown.set_state("awake", True)
     shown.fill(bar.items[0].menu)
     more = row(bar.items[0], "More").submenu()
     assert [i.title() for i in more.itemArray() if not i.isSeparatorItem()] == [
-        "Open chat…", "Go to sleep", "Restart Mint", "Open log", "Report a problem…", "More in Settings…"]
-    for title, hook in (("Open chat…", "chat"), ("Go to sleep", "sleep"), ("Open log", "log"),
-                        ("Report a problem…", "report")):
+        "Open chat", "Go to sleep", "Restart Mint", "Open log", "Report a problem", "More in Settings"]
+    for title, hook in (("Open chat", "chat"), ("Go to sleep", "sleep"), ("Open log", "log"),
+                        ("Report a problem", "report")):
         calls.clear()
         shown.target.fire_(next(i for i in more.itemArray() if i.title() == title))
         assert calls == [hook], title
@@ -785,13 +785,13 @@ def test_more_has_restart_usage_and_a_way_into_settings(scratch):
     shown.show()
     names = lambda: [i.title() for i in row(bar.items[0], "More").submenu().itemArray() if not i.isSeparatorItem()]  # noqa: E731
     assert "Restart Mint" not in names() and not any("Claude" in n for n in names())      # resting: neither
-    assert names()[-1] == "More in Settings…"
+    assert names()[-1] == "More in Settings"
     shown.set_state("awake", True)
     shown.fill(bar.items[0].menu)
     assert "Restart Mint" in names() and "Usage used:  Claude 5h 3% · week 36%" in names()
     more = row(bar.items[0], "More").submenu()
     assert not next(i for i in more.itemArray() if i.title().startswith("Usage used")).isEnabled()
-    for title, hook in (("Restart Mint", "restart"), ("More in Settings…", "more_settings")):
+    for title, hook in (("Restart Mint", "restart"), ("More in Settings", "more_settings")):
         calls.clear()
         shown.target.fire_(next(i for i in more.itemArray() if i.title() == title))
         assert calls == [hook]

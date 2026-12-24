@@ -882,7 +882,7 @@ class _GuardCard:
         self.no = _button_like(root, "Don't", self.acts[0], primary=False)
         self.yes = _button_like(root, "Yes, do it", self.acts[1], primary=True)
         self.type_act = MintAgentAct.alloc().initWithFn_(self._type)
-        self.typed = _button_like(root, "Type…", self.type_act, primary=False)
+        self.typed = _button_like(root, "Type", self.type_act, primary=False)
         self.typed.setAccessibilityLabel_("Type yes or no")
         self.hint.setFrame_(self._hint_line())
         self.pending = None

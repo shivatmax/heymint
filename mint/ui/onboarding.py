@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
-"""Onboarding: the first thing a new user sees, and the "Welcome tour…" in the menu bar.
+"""Onboarding: the first thing a new user sees, and the "Welcome tour" in the menu bar.
 
 Thirteen pages in one window, each fading and springing in:
 

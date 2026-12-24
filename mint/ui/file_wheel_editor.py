@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
 """The wheel editor: choose which actions each kind of file gets on the quick wheel (Settings ▸ Mint apps ▸ Files ▸
-"Customize wheel…", the gear on the wheel's centre, or "customize the file wheel").
+"Customize wheel", the gear on the wheel's centre, or "customize the file wheel").
 
     ┌─────────────────────────────────────────────────────────────┐
     │ Customize the wheel                                         │
@@ -366,7 +366,7 @@ class Editor:
             y += 20
             chips = []
             for item in items:
-                title = item.label.replace("Make one PDF…", "Merge…") + (" ✦" if item.ai else "")
+                title = item.label.replace("Make one PDF", "Merge") + (" ✦" if item.ai else "")
                 chip = file_style.make_chip(title, item.symbol, item.group, (lambda k=item.key: self.add_from_menu(k)),
                                             height=26)
                 chip.muted = item.key in used

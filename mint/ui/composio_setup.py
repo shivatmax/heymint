@@ -79,7 +79,7 @@ def show_key(after=None) -> None:
 
     def run():
         result = composio.save_key(value)
-        text = ("Composio is set up. Add an app with Add an app… or say “connect HubSpot through Composio”."
+        text = ("Composio is set up. Add an app with Add an app or say “connect HubSpot through Composio”."
                 if result == "saved" else f"Composio: {composio.for_display(result.removeprefix('not saved: '))}.")
         _note(text)
         if after:

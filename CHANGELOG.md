@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Nothing is cut off any more.** The tiles in Settings (Connectors, Shortcuts, Skills & Memory) show their whole description and grow
+  with it, the voice menu fits its names, and buttons and menu rows no longer end in "…", which looked like missing words. The dots
+  stay only where something is going on ("Checking…").
+
 ## 1.8.0 (2026-12-25)
 
 - **Mint Widgets.** A new small app under Settings ▸ Mint apps ▸ Get more: 22 widgets for your desktop, in soft shapes and the colours

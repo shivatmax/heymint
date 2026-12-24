@@ -588,7 +588,7 @@ def connect(plan: dict, values: dict | None = None, say=None, opener=None) -> tu
         except vault.VaultError:
             return False, hub.KEYCHAIN_WORDS
     if kind in ("oauth", "own_client"):
-        say(f"Opening your browser - sign in to {plan['name']} there and press Allow…")
+        say(f"Opening your browser - sign in to {plan['name']} there and press Allow")
     else:
         say(f"Checking {plan['name']}…")
     words = hub.connect(cid, say=say, opener=opener, again=True)

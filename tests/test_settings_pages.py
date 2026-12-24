@@ -286,13 +286,13 @@ def test_meetings_have_a_hero_call_tiles_and_one_more_row():
     assert {"Zoom", "Google Meet", "Microsoft Teams"} <= {t.item["title"] for t in _tiles(page.doc)}
     assert "More meeting options" in words
     for rare in ("Offer to take notes on calls", "Suggest actions during the call", "Brief me before meetings",
-                 "Add a site…", "Stop recording after the call ends", "Keep the recording", "Recognise voices"):
+                 "Add a site", "Stop recording after the call ends", "Keep the recording", "Recognise voices"):
         assert rare not in words, rare
     assert {"meetings", "meeting_rules"} <= set(win._anchors)
     prefs.set("settings_advanced", True)
     words = _texts(_built(_window(), "meetings").doc)
     for rare in ("Offer to take notes on calls", "Suggest actions during the call", "Brief me before meetings",
-                 "Add a site…", "Calendar events", "Recording log", "Stop recording after the call ends",
+                 "Add a site", "Calendar events", "Recording log", "Stop recording after the call ends",
                  "Keep the recording", "Keep meetings for", "Recognise voices", "Transcribe with"):
         assert rare in words, rare
 

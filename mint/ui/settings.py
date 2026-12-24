@@ -8,7 +8,7 @@ click or a hand edit: listeners in main.py react (audio devices rebuild the engi
 trains its wake word, a new voice or language reconnects, and so on).
 
 Pages
-  General                 "Needs your OK" (important macOS permissions still missing, with Allow…), assistant
+  General                 "Needs your OK" (important macOS permissions still missing, with Allow), assistant
                           name, personality, your name, about you, start at login, Restart and Quit
   Microphone & voice      the microphone test, Train my voice and the voice lock, the wake word and its
                           sensitivity, microphone and speaker, what to do during calls
@@ -22,7 +22,7 @@ Pages
                           connected ones, the ready ones, the apps on this Mac (settings_connectors.py)
   Models & agents         Gemini keys, the agents (providers and backups when advanced)
   Skills & Memory         counts, and the window to edit them
-  Permissions & Privacy   every macOS permission (Allowed / Not allowed, Allow…), the Mint folder,
+  Permissions & Privacy   every macOS permission (Allowed / Not allowed, Allow), the Mint folder,
                           the activity timeline, screen memory
   Usage                   tokens per model: today, 7 days, 30 days
   Updates & Help          version, updates, the guide, reporting a problem, restarting Mint
@@ -42,7 +42,7 @@ Settings shows here at once.
 
 Looks: brand marks (brands.icon_tile - an official logo file, the installed app's icon, or a drawn tile:
 Google's four-colour G, Gemini's sparkle…, the same mark everywhere),
-prominent tinted buttons for the main action of a row (Add key…, Connect…, Allow…), and small coloured status
+prominent tinted buttons for the main action of a row (Add key, Connect, Allow), and small coloured status
 badges (_badge: Set / Not set / Allowed).
 
 Nothing that can wait runs on the main thread: what a page shows from elsewhere (files, CoreAudio,
@@ -917,11 +917,11 @@ class SettingsWindow:
         self._shown_parts: set[str] = set()                 # facts keys the page on screen uses (_part)
         self._anchors: dict[str, float] = {}                # name -> y of a part of the page (_anchor)
         self._reveal = ""                                   # scroll to this anchor once it is built (select)
-        self._opened: set[str] = set()                      # cards opened with Set up… (Telegram, Email)
+        self._opened: set[str] = set()                      # cards opened with Set up (Telegram, Email)
         self._perm_asked: set[str] = set()                  # permissions asked for here (permissions.ask)
         self._perm_seen = None                              # (kinds, statuses) the page on screen shows
         self._perm_busy = False                             # a permissions read is under way
-        self._perm_fast_until = 0.0                         # after an Allow… click: look every second for a while
+        self._perm_fast_until = 0.0                         # after an Allow click: look every second for a while
         self._perm_gen = 0                                  # one watch loop per window
         self._drawn: dict = {}                              # pref key -> the value its control shows
 
@@ -1108,8 +1108,8 @@ class SettingsWindow:
         return _badge(card, words, x + w, top + h / 2, tone, max_w=w)
 
     def _key_row(self, page, title, hint, value, on_add, icon="", test=None, words=None, on_remove=None):
-        """A key or a secret: a badge (Set ••••1234 ✓ / Not set), Add key… (the prominent main action) or
-        Change…, Remove (with `on_remove`, once set) and optionally Test. `value`: the key (only its last four
+        """A key or a secret: a badge (Set ••••1234 ✓ / Not set), Add key (the prominent main action) or
+        Change, Remove (with `on_remove`, once set) and optionally Test. `value`: the key (only its last four
         characters are shown) or a bool. -> the Test button (or None)."""
         badge_w, add_w, test_w, remove_w = 132, 100, 64, 84
         removable = on_remove is not None and bool(value)
@@ -1122,7 +1122,7 @@ class SettingsWindow:
         _badge(card, words + (" ✓" if is_set else ""), x + badge_w, top + h / 2, "ok" if is_set else "warn",
                max_w=badge_w)
         bx = x + badge_w + 10
-        self._button(card, "Change…" if is_set else "Add key…", bx, top + (h - 28) / 2, add_w, on_add,
+        self._button(card, "Change" if is_set else "Add key", bx, top + (h - 28) / 2, add_w, on_add,
                      primary=not is_set)
         bx += add_w + 8
         if removable:
@@ -1234,7 +1234,8 @@ class SettingsWindow:
 
     def _tiles(self, page, items: list, cols: int = 2, tile_h: float = 58.0) -> list:
         """A grid of tiles inside the open card. item: {"title", "sub", "icon" (brand kind or callable), "chip":
-        (text, tone) or None, "rgb": tint or None, "on_click": callable(tile) or None}. -> the tiles."""
+        (text, tone) or None, "rgb": tint or None, "on_click": callable(tile) or None}. Words that don't fit in one line
+        go on in the next, and every tile of that row grows with them (`tile_h` is the least). -> the tiles."""
         gap = 10.0
         if page.card_y:
             line = AppKit.NSBox.alloc().initWithFrame_(AppKit.NSMakeRect(16, page.card_y, page.width - 32, 1))
@@ -1244,9 +1245,24 @@ class SettingsWindow:
         w = (page.width - 32 - gap * (cols - 1)) / cols
         top = page.card_y + 14
         made = []
+
+        def words(item) -> tuple:
+            """(left, text width, title height, description height) of a tile."""
+            left = 12.0 + (ICON + 10 if item.get("icon") else 0)
+            chip = item.get("chip")
+            chip_w = (min(_text_width(chip[0], 11, bold=True) + 20, w * 0.45) + 8) if chip else 0.0
+            text_w = w - left - 10 - chip_w
+            title, sub = str(item.get("title") or ""), str(item.get("sub") or "")
+            title_h = 18.0 if _text_width(title, 13, bold=True) + 5 <= text_w else 34.0
+            sub_h = min(8, max(1, round(_text_height(sub, 11, text_w) / 14))) * 14.0 + 2 if sub else 0.0
+            return left, text_w, title_h, sub_h
+        sizes = [words(item) for item in items]
+        heights = [max([tile_h] + [title_h + sub_h + 20 for _, _, title_h, sub_h in sizes[at:at + cols]])
+                   for at in range(0, len(items), cols)]
         for n, item in enumerate(items):
             r, c = divmod(n, cols)
-            tile = _SettingsTile.alloc().initWithFrame_(AppKit.NSMakeRect(16 + c * (w + gap), top + r * (tile_h + gap),
+            tile_h, (left, text_w, title_h, sub_h) = heights[r], sizes[n]
+            tile = _SettingsTile.alloc().initWithFrame_(AppKit.NSMakeRect(16 + c * (w + gap), top + sum(heights[:r]) + r * gap,
                                                                           w, tile_h))
             tile.setWantsLayer_(True)
             tile.layer().setCornerRadius_(10)
@@ -1257,24 +1273,23 @@ class SettingsWindow:
                 tile.layer().setBorderColor_(_cgc(AppKit.NSColor.separatorColor()))
                 tile.layer().setBorderWidth_(0.5)
             icon = item.get("icon")
-            left = 12.0
             if callable(icon):
                 icon(tile, 12, (tile_h - ICON) / 2, ICON)
-                left += ICON + 10
             elif icon:
                 _icon_tile(tile, 12, (tile_h - ICON) / 2, icon)
-                left += ICON + 10
             chip = item.get("chip")
-            chip_w = (min(_text_width(chip[0], 11, bold=True) + 20, w * 0.45) + 8) if chip else 0.0
-            text_w = w - left - 10 - chip_w
             sub = item.get("sub") or ""
-            title = self._label(tile, item.get("title") or "", left, (tile_h - (34 if sub else 18)) / 2, text_w,
-                                h=18, size=13, bold=True)
-            title.setLineBreakMode_(AppKit.NSLineBreakByTruncatingTail)
+            y = (tile_h - title_h - sub_h) / 2
+            title = self._label(tile, item.get("title") or "", left, y, text_w, h=title_h, size=13, bold=True)
+            lines = [(title, title_h > 18, 2)]
             if sub:
-                small = self._label(tile, sub, left, (tile_h - 34) / 2 + 18, text_w, h=16, size=11, alpha=0.6)
-                small.setLineBreakMode_(AppKit.NSLineBreakByTruncatingTail)
-                small.setToolTip_(sub)
+                small = self._label(tile, sub, left, y + title_h, text_w, h=sub_h, size=11, alpha=0.6)
+                small.setToolTip_(item.get("tooltip") or sub)
+                lines.append((small, sub_h > 16, 8))
+            for text, wraps, most in lines:
+                text.setLineBreakMode_(AppKit.NSLineBreakByWordWrapping if wraps else AppKit.NSLineBreakByTruncatingTail)
+                text.setMaximumNumberOfLines_(most if wraps else 1)
+                text.cell().setTruncatesLastVisibleLine_(True)
             if chip:
                 tile.chip = self._chip(tile, chip[0], w - 10, tile_h / 2, chip[1], max_w=w * 0.45)
             tile.on_click = item.get("on_click")
@@ -1287,7 +1302,7 @@ class SettingsWindow:
             page.card.addSubview_(tile)
             made.append(tile)
         rows = (len(items) + cols - 1) // cols
-        height = rows * tile_h + max(0, rows - 1) * gap + 28 if items else 0
+        height = sum(heights) + max(0, rows - 1) * gap + 28 if items else 0
         page.card_y += height
         if page.shape and items:
             page.shape[-1][1]["rows"].append((height, None))
@@ -1357,7 +1372,7 @@ class SettingsWindow:
         return button
 
     def _anchor(self, page, name: str) -> None:
-        """Remember where `name` starts on this page, for select(page, anchor=name) (a connector's Settings…, the
+        """Remember where `name` starts on this page, for select(page, anchor=name) (a connector's Settings, the
         setup guide) - a section, or a row inside the card being built."""
         self._anchors[name] = page.y + (page.card_y if page.card is not None else 0.0)
 
@@ -1390,7 +1405,7 @@ class SettingsWindow:
         build(page, value)
         _SHAPES[key] = page.shape[start:]
 
-    def _more(self, page, title: str, build, hint: str = "", button: str = "Show…") -> None:
+    def _more(self, page, title: str, build, hint: str = "", button: str = "Show") -> None:
         """Rarely used rows: with All settings on they are built right here (`build(page)` adds rows to the open
         card); otherwise one row - `title`, `hint` naming what is inside - whose button opens them in a sheet."""
         if self._advanced():
@@ -1406,7 +1421,7 @@ class SettingsWindow:
             settings_sheets.open_sheet(self, title, fill)
         self._row_buttons(page, title, [(button, 90, open_sheet)], hint=hint)
 
-    def _rare(self, page, title: str, rows, *args, hint: str = "", button: str = "Show…") -> None:
+    def _rare(self, page, title: str, rows, *args, hint: str = "", button: str = "Show") -> None:
         """_more for rows that live in a method: `rows(owner, page, *args)` adds them to the open card. In a sheet
         `owner` is the sheet itself (its own handlers, so a rebuild of the page behind cannot break them)."""
         self._more(page, title, lambda p: rows(p.owner, p, *args), hint=hint, button=button)
@@ -1415,7 +1430,7 @@ class SettingsWindow:
 
     def _needs_ok_section(self, page, statuses: dict) -> None:
         """General, at the top: the important permissions still missing - what stops working without each, and
-        Allow…. Nothing at all when they are allowed."""
+        Allow. Nothing at all when they are allowed."""
         from mint.core import permissions
         self._perm_seen = ("important", dict(statuses))
         missing = permissions.missing_important(statuses)
@@ -1423,7 +1438,7 @@ class SettingsWindow:
             return
         name = prefs.name()
         page.section("Needs your OK")
-        self._link(page.doc, "All permissions…", page.width - 16, page.title_y, lambda: self.select("storage",
+        self._link(page.doc, "All permissions", page.width - 16, page.title_y, lambda: self.select("storage",
                    anchor="permissions"), max_w=page.width / 3)
         page.card.layer().setBorderColor_(_cgc(AppKit.NSColor.systemOrangeColor(), 0.6))
         page.card.layer().setBorderWidth_(1.0)
@@ -1433,7 +1448,7 @@ class SettingsWindow:
         page.end()
 
     def _permissions_section(self, page, statuses: dict) -> None:
-        """Permissions & Privacy: every permission, Allowed or Not allowed, with Allow… for the missing ones.
+        """Permissions & Privacy: every permission, Allowed or Not allowed, with Allow for the missing ones.
         Checking… for the ones macOS hasn't answered for yet (all of them before the first read is in)."""
         from mint.core import permissions
         self._perm_seen = ("all", dict(statuses)) if statuses else None
@@ -1449,7 +1464,7 @@ class SettingsWindow:
         self._chips_row(page, "Checking…" if unknown == total else f"{allowed} of {total} allowed",
                         [(("Checking…", "info") if unknown else ("All allowed ✓", "ok") if allowed == total else
                           (f"{total - allowed} to allow", "warn"))],
-                        hint=f"What macOS lets {name} do. Allow… asks macOS, or opens the place in System Settings "
+                        hint=f"What macOS lets {name} do. Allow asks macOS, or opens the place in System Settings "
                              f"where you switch {name} on.", icon=_symbol_icon("hand.raised.fill", PAGE_TINTS["storage"]))
         for kind, *_ in permissions.ALL:            # the missing ones, each with its button on the same line
             status = statuses.get(kind, "ask")
@@ -1463,8 +1478,8 @@ class SettingsWindow:
                  f"Input Monitoring, {name} may need a restart (General ▸ Restart).")
 
     def _perm_row(self, page, kind: str, status: str, hint: str, badge: bool = True) -> None:
-        """One permission: its tile, what it is for (or what stops working), a badge, and Allow… / Open
-        Settings… while it is missing."""
+        """One permission: its tile, what it is for (or what stops working), a badge, and Allow / Open
+        Settings while it is missing."""
         from mint.core import permissions
         checking = status == permissions.CHECKING
         words, tone = (("Allowed ✓", "ok") if status == "allowed" else ("Checking…", "info") if checking else
@@ -1472,7 +1487,7 @@ class SettingsWindow:
         badge = badge or checking
         missing = status not in ("allowed", permissions.CHECKING)
         badge_w = (_text_width(words, 11, bold=True) + 20) if badge else 0.0   # as wide as its words: one line
-        title = "Allow…" if status == "ask" else "Open Settings…"
+        title = "Allow" if status == "ask" else "Open Settings"
         button_w = settings_art.button_width(title, 92 if status == "ask" else 132) if missing else 0.0
         gap = 10 if badge and button_w else 0
         card, top, x, h = page.row(permissions.title(kind), hint, control_w=badge_w + gap + button_w,
@@ -1484,7 +1499,7 @@ class SettingsWindow:
                          lambda: self._allow_permission(kind), primary=True)
 
     def _allow_permission(self, kind: str) -> None:
-        """Allow…: macOS's prompt (or the right pane of System Settings); then look again every second for a
+        """Allow: macOS's prompt (or the right pane of System Settings); then look again every second for a
         minute, so the row turns to Allowed as soon as it is."""
         from mint.core import permissions
         permissions.ask(kind, self._perm_asked)
@@ -1689,7 +1704,7 @@ class SettingsWindow:
             status = "Not trained yet"
         self._anchor(page, "voice")                  # the setup guide's "train my voice"
         trained = facts["enrolled"] or facts["stale"]
-        self._row_buttons(page, status, [("Retrain my voice…" if trained else "Train my voice…", 150,
+        self._row_buttons(page, status, [("Retrain my voice" if trained else "Train my voice", 150,
                                           lambda: self._act("train_voice"), not trained)],
                           hint=("The voice model was upgraded - train again (two minutes)." if facts["stale"] else
                                 f"Two minutes in a quiet room. {name} then wakes more surely for you."),
@@ -1720,7 +1735,7 @@ class SettingsWindow:
             plain = facts.get("plain_enrolled")
             self._row_buttons(page, f"Low-power listening: on (trained {facts.get('plain_at', '')})".rstrip()
                               if plain else "Low-power listening: off",
-                              [("Retrain…" if plain else "Set up…", 110, lambda: self._act("train_voice_plain"))],
+                              [("Retrain" if plain else "Set up", 110, lambda: self._act("train_voice_plain"))],
                               hint=f"With the voice lock on, {name} waits for “{active[0]}” using echo cancellation "
                                    "all the time - about a third of a CPU core, a real battery cost. One more short "
                                    "recording (the same two minutes) lets it wait on the plain microphone instead.")
@@ -1985,12 +2000,12 @@ class SettingsWindow:
         status = page.hint
         shown = None
         if self._advanced():                             # filter by female / male: All settings only
-            card, top, x, h = page.row("Show", control_w=250)
-            shown = _menu(settings_art.popup(AppKit.NSMakeRect(x, top + (h - 26) / 2, 250, 26)), VOICE_FILTERS)
+            card, top, x, h = page.row("Show", control_w=280)
+            shown = _menu(settings_art.popup(AppKit.NSMakeRect(x, top + (h - 26) / 2, 280, 26)), VOICE_FILTERS)
             settings_art.fit(shown)
             card.addSubview_(shown)
-        card, top, x, h = page.row("Voice", control_w=250)
-        picker = settings_art.popup(AppKit.NSMakeRect(x, top + (h - 26) / 2, 250, 26))
+        card, top, x, h = page.row("Voice", control_w=280)
+        picker = settings_art.popup(AppKit.NSMakeRect(x, top + (h - 26) / 2, 280, 26))
         card.addSubview_(picker)
         listed: list[str] = []
 
@@ -2038,7 +2053,7 @@ class SettingsWindow:
         self._row_popup(page, "reply_language", "Answer in", LANGUAGES, w=250,
                         hint=f"Automatic: the language you speak. Or make {name} always use one.")
         self._rare(page, "Speaking style", SettingsWindow._speaking_more_rows,
-                   hint="Pace, mood or accent for every voice, and word-by-word captions.", button="Choose…")
+                   hint="Pace, mood or accent for every voice, and word-by-word captions.", button="Choose")
         page.end()
 
     def _speaking_more_rows(self, page) -> None:
@@ -2689,7 +2704,7 @@ class SettingsWindow:
         page.end()
 
         # Apple Shortcuts (the Shortcuts app): `shortcuts list` can be slow, so the keys above never wait for it.
-        self._anchor(page, "shortcuts")                  # the Apple Shortcuts connector's Settings…
+        self._anchor(page, "shortcuts")                  # the Apple Shortcuts connector's Settings
         self._part(page, "apple_shortcuts", self._apple_shortcuts_sections, "Apple Shortcuts")
         self._more_section(page, "Make a new Apple Shortcut by describing it in plain words.")
 
@@ -2884,7 +2899,7 @@ class SettingsWindow:
         if len(theirs) > few:
             rest = theirs[few:80]
             self._more(page, f"{len(theirs) - few} more shortcuts", lambda p: user_rows(p, rest),
-                       hint="The rest of your shortcuts, to switch off or run.", button="Show…")
+                       hint="The rest of your shortcuts, to switch off or run.", button="Show")
         if len(theirs) > 80:
             page.text(f"… and {len(theirs) - 80} more.", size=11, alpha=0.55)
         page.end(f"Switched off, {name} won't run that shortcut when asked. Run here always works.")
@@ -3039,7 +3054,7 @@ class SettingsWindow:
             self._refresh_preview()
         self._on(slider, slots)
         card2.addSubview_(slider)
-        self._button(card2, "Customize wheel…", left, mid + 2, 170, self._customize_wheel, primary=True)
+        self._button(card2, "Customize wheel", left, mid + 2, 170, self._customize_wheel, primary=True)
         for key, title, hint in (("files", "Wheel shortcut", "The wheel at the pointer."),
                                  ("files_all", "Full card shortcut", "Every action in one window.")):
             card, top, x, h = page.row(title, hint, control_w=222,
@@ -3090,7 +3105,7 @@ class SettingsWindow:
         installed = bool(facts.get("installed"))
         self._row_badge(page, "Quick Action", "Installed ✓" if installed else "Not installed",
                         "ok" if installed else "warn", "A small item Mint puts in ~/Library/Services.")
-        self._row_buttons(page, "Try it", [("Open the card…", 130, file_ops.hotkey_all)],
+        self._row_buttons(page, "Try it", [("Open the card", 130, file_ops.hotkey_all)],
                           "Opens the card for what is selected in Finder, or an empty one to drop files on.")
 
     force_dark = None
@@ -3232,13 +3247,13 @@ class SettingsWindow:
                   "in Calendar, all on this Mac. No sign-in with Mint and no extra permissions.", size=12, alpha=0.75)
         status = page.text("Checking…\n ", size=11, alpha=0.6)
         self._row_buttons(page, "Gmail and Calendar", [("Check again", 110, lambda: check()),
-                                                       ("Connect Google…", 150, accounts.open_internet_accounts, True)],
+                                                       ("Connect Google", 150, accounts.open_internet_accounts, True)],
                           hint="Through macOS's Internet Accounts.", icon="google")
-        self._row_buttons(page, "Google Meet (sign in once)", [("Open sign-in…", 150, self._meet_setup, True)],
+        self._row_buttons(page, "Google Meet (sign in once)", [("Open sign-in", 150, self._meet_setup, True)],
                           f"For “start a Google Meet”: {name}'s Meet window has its own Chrome profile. You sign in "
                           "there; Mint never types passwords.", icon="meet")
         self._rare(page, "Share in the call", SettingsWindow._meet_share_rows,
-                   hint="What Mint shares when it starts a Google Meet for you.", button="Choose…")
+                   hint="What Mint shares when it starts a Google Meet for you.", button="Choose")
 
         def check():
             status.setStringValue_("Checking…")
@@ -3469,7 +3484,7 @@ class SettingsWindow:
                  "logged.")
 
     def _email_password_row(self, page, state: dict, hint: str) -> None:
-        """The app-password row (Set / Not set, Add… or Change…), for "Automatic" while Mail is the way in."""
+        """The app-password row (Set / Not set, Add… or Change), for "Automatic" while Mail is the way in."""
         self._key_row(page, "App password", hint, bool(state["password_set"]), lambda: self._email_secret("password"),
                       icon="key")
 
@@ -3673,12 +3688,12 @@ class SettingsWindow:
             self.refresh(keep_scroll=True)
         made = self._row_buttons(page, "Saved in", [("Show in Finder", 120, lambda: (
             AppKit.NSWorkspace.sharedWorkspace().openURL_(AppKit.NSURL.fileURLWithPath_(str(config.storage()))))),
-            ("Change…", 90, lambda: None)], hint=f"{here}\nMeetings, videos, documents and agent work, one folder per kind.",
+            ("Change", 90, lambda: None)], hint=f"{here}\nMeetings, videos, documents and agent work, one folder per kind.",
             icon=_symbol_icon("folder.fill", PAGE_TINTS["storage"]))
         more = made[-1]
         more.setToolTip_("Choose another folder, or go back to the default")
         more.setAccessibilityLabel_("More folder options")
-        self._on(more, lambda c: self._menu_at(c, [("Choose another folder…", choose, False),
+        self._on(more, lambda c: self._menu_at(c, [("Choose another folder", choose, False),
                                                    ("Use the default", default, False)]))
 
     def _privacy_rows(self, page) -> None:
@@ -3833,7 +3848,7 @@ class SettingsWindow:
         rest = [fresh.get(k, r) for k, r in zip(keys, rest)]
         if rest:
             self._call_tiles(page, rest)
-        self._entry_row(page, "Add a site…", "meet.example.com", "Add", lambda text: settings_meetings.add_site(text),
+        self._entry_row(page, "Add a site", "meet.example.com", "Add", lambda text: settings_meetings.add_site(text),
                         hint="A site Mint does not know yet - it is recognised from the browser tab's address.")
         page.end()
         page.section("Calendar events")
@@ -3845,7 +3860,7 @@ class SettingsWindow:
             self._mode_row(page, event["title"], event["mode"],
                            lambda mode, m=event["match"]: settings_meetings.add_event_rule(m, mode),
                            remove=lambda m=event["match"]: settings_meetings.remove_event_rule(m))
-        self._entry_row(page, "Record when the title has…", "standup", "Add",
+        self._entry_row(page, "Record when the title has", "standup", "Add",
                         lambda text: settings_meetings.add_event_rule(text, "auto"))
         card, top, x, h = page.row("Ask first when outsiders are on it", "Even with Always, Mint asks if the event has "
                                    "people from outside your company, so nobody is recorded unaware.", control_w=38)
@@ -3866,7 +3881,7 @@ class SettingsWindow:
                                    "you a question, a private card (not in screen shares) suggests an answer. Text "
                                    "only: Mint never speaks in the call.", control_w=38)
         self._switch(card, x, top + (h - 22) / 2, bool(prefs.get("copilot")), self._copilot_switched)
-        self._row_buttons(page, "Copilot profile", [("Edit Copilot profile…", 170, self._edit_copilot_profile)],
+        self._row_buttons(page, "Copilot profile", [("Edit Copilot profile", 170, self._edit_copilot_profile)],
                           hint="Your name, role and what you work on, so Copilot knows who is being asked.")
         self._row_switch(page, "meeting_review_panel", "Review action items after a call",
                          "A small panel: tick, edit or skip each item, and Mint does them. Nothing is sent before "
@@ -4149,7 +4164,7 @@ class SettingsWindow:
         from mint.app import report
         self._row_buttons(page, "Mint's log", [("Open log", 110, lambda: _open_file(report.LOG))],
                           hint="Every step and any errors, as text. Useful when reporting a problem.")
-        self._row_buttons(page, "Advanced", [("Show…", 90, self._open_advanced)],
+        self._row_buttons(page, "Advanced", [("Show", 90, self._open_advanced)],
                           hint="Editing Mint's settings and routines as text - for troubleshooting.")
 
     def _open_advanced(self) -> None:
@@ -4171,10 +4186,10 @@ class SettingsWindow:
         from mint.app import report
         self._row_buttons(page, "What Mint did", [("Open log", 110, lambda: _open_file(report.LOG))],
                           hint="Every step and any errors, as text. Useful when reporting a problem.")
-        self._row_buttons(page, "Edit settings as text", [("Edit…", 110, self._edit_settings_file)],
+        self._row_buttons(page, "Edit settings as text", [("Edit", 110, self._edit_settings_file)],
                           hint="Every setting on these pages, written out in one file (settings.json). Mint reloads "
                                "it when you save.")
-        self._row_buttons(page, "Edit your own names and routines", [("Edit…", 110, self._edit_custom_file)],
+        self._row_buttons(page, "Edit your own names and routines", [("Edit", 110, self._edit_custom_file)],
                           hint="Spoken shortcuts for your Chrome profiles, Slack workspaces and channels, and your "
                                "own routines (custom.json). Mint reloads it when you save.")
 
@@ -4976,7 +4991,7 @@ class SettingsWindow:
 
     def select(self, key: str, anchor: str = "") -> None:
         """Open a page (old keys work too); `anchor`: scroll to that part of it - and open it if it is a card that
-        starts closed (a connector's Settings… for Telegram). An anchor that moved to another page (ANCHOR_PAGES:
+        starts closed (a connector's Settings for Telegram). An anchor that moved to another page (ANCHOR_PAGES:
         the API keys went from Accounts to AI models & agents) opens that page."""
         cancel_recording()
         self.page_key = page_for(ANCHOR_PAGES.get(anchor, key) if anchor else key)

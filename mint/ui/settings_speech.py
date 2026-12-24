@@ -271,7 +271,7 @@ def page(win, page, facts: dict) -> None:
 
     page.section("How you dictate")
     key = _key_name()
-    win._row_buttons(page, "Dictate key", [("Change…", 90, lambda: win.select("shortcuts"))],
+    win._row_buttons(page, "Dictate key", [("Change", 90, lambda: win.select("shortcuts"))],
                      f"Hold {key} and talk; let go and it's typed where your cursor is.")
     now = facts.get("engine_now")
     if now == "local" and not facts.get("local_ready"):
@@ -306,7 +306,7 @@ def page(win, page, facts: dict) -> None:
     page.section("More")
     win._more(page, "Storage and more", lambda p: _more_rows(p, facts, name),
               "How many dictations to keep, the recordings, speaker labels, meeting transcripts, “um” skipping.",
-              "Show…")
+              "Show")
     page.end()
 
 

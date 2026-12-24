@@ -359,7 +359,7 @@ def open_slack(workspace: str = "", channel: str = "", fallback=None) -> str:
         return "Slack: " + ", ".join(steps) + f"; then {result}"
     return ("Slack: " + ", ".join(steps) + f". FAILED: could not open the {channel} channel: Slack's app "
             "does not expose its channel list, so it can only be reached with the quick switcher, "
-            "which needs Accessibility for Mint. Tell the user to choose Grant Accessibility… in "
+            "which needs Accessibility for Mint. Tell the user to choose Grant Accessibility in "
             "the Mint menu. Say plainly that the channel was not opened.")
 
 

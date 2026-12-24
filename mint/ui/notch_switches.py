@@ -4,7 +4,7 @@
 
     (☾) Dark mode      (☕) Keep awake     (👁) Hidden files   (▭) Hide Dock
         On                  42 min left         Off                 Off
-    ...                                                        (⚙) Choose…
+    ...                                                        (⚙) Choose
 
 A click switches one, the tile says what the Mac really is now (read back, not assumed), and a failure is said in a
 line under the tiles. Right-click: how long to keep awake, or take the tile off the tab. Which tiles show is chosen
@@ -59,7 +59,7 @@ def available() -> bool:
 
 
 def rows(count: int) -> int:
-    """Rows of tiles for `count` switches and the "Choose…" tile."""
+    """Rows of tiles for `count` switches and the "Choose" tile."""
     return (count + 1 + COLS - 1) // COLS
 
 
@@ -188,7 +188,7 @@ class Pane:
             self.tiles, self.keys = {}, keys
             for s in shown:
                 self._tile(s.key, s.title, s.hint)
-            self._tile(CHOOSE, "Choose…", "Pick which switches show here")
+            self._tile(CHOOSE, "Choose", "Pick which switches show here")
         w = (self.w - GAP * (COLS - 1)) / COLS
         for n, key in enumerate(keys):
             r, c = divmod(n, COLS)
@@ -348,7 +348,7 @@ class Pane:
                 add(title, lambda m=minutes: self.awake_for(m))
             menu.addItem_(AppKit.NSMenuItem.separatorItem())
         add("Take off this tab", lambda: (switches.show(key, False), self.build(), gfx.kick()))
-        add("Choose switches…", lambda: self.press(CHOOSE))
+        add("Choose switches", lambda: self.press(CHOOSE))
         return menu
 
     # --- reading the Mac -----------------------------------------------------------------------------------------
