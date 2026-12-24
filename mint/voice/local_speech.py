@@ -481,13 +481,14 @@ def _quiet(module) -> None:
         log.debug("transcribe.cpp log callback", exc_info=True)
 
 
-def _floats(pcm):
-    import numpy as np
+def _floats(pcm) -> bytes:
+    """What the helper reads: 32-bit floats. (Bytes, a dictation, without numpy: Mint Lite keeps no 6 MB for it.)"""
     if isinstance(pcm, (bytes, bytearray, memoryview)):
-        data = bytes(pcm)
-        return np.frombuffer(data[: len(data) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768
+        from mint.voice import loud
+        return loud.float_bytes(bytes(pcm))
+    import numpy as np
     array = np.asarray(pcm)
-    return array.astype(np.float32) / 32768 if array.dtype == np.int16 else array.astype(np.float32)
+    return (array.astype(np.float32) / 32768 if array.dtype == np.int16 else array.astype(np.float32)).tobytes()
 
 
 def pieces(samples, longest: float = PIECE) -> list[tuple[int, int]]:
@@ -702,7 +703,7 @@ class _Worker:
             raise TimeoutError("no helper running")
         if self.stale and not self._drain(0.5):
             raise TimeoutError("the helper is still busy with an earlier preview")
-        data = samples.astype("float32").tobytes()
+        data = bytes(samples)
         try:
             self.proc.stdin.write((json.dumps({"op": "transcribe", "args": args, "n": len(data)}) + "\n").encode())
             self.proc.stdin.write(data)
@@ -750,7 +751,7 @@ class _Worker:
                 if self.stale and not self._drain():
                     self.stop()
                     self._start()
-                data = b"" if samples is None else samples.astype("float32").tobytes()
+                data = b"" if samples is None else bytes(samples)
                 ready = False
                 try:
                     self.proc.stdin.write((json.dumps({"op": op, "args": args, "n": len(data)}) + "\n").encode())

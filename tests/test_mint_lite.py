@@ -1396,3 +1396,60 @@ def test_importing_copilot_pulls_no_models_or_speech_engine():
     done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60, env=env)
     assert done.returncode == 0, done.stderr[-600:]
     assert done.stdout.strip() == "", done.stdout
+
+
+def test_lite_starts_over_once_in_the_memory_saving_mode(monkeypatch):
+    from mint.app import lite
+    seen = []
+    monkeypatch.setattr(lite.os, "execve", lambda *a: seen.append(a))
+    monkeypatch.setattr(lite.sys, "orig_argv", ["/x/python3", "-m", "mint.app.lite", "--flag"])
+    monkeypatch.delenv(lite.SPARE, raising=False)
+    monkeypatch.delenv(lite.AGAIN, raising=False)
+    monkeypatch.setenv("MINT_LITE", "1")
+    lite.spare_memory()
+    [(program, argv, env)] = seen
+    assert program == sys.executable and argv == ["/x/python3", "-m", "mint.app.lite", "--flag"]
+    assert env[lite.SPARE] == "1" and env["MINT_LITE"] == "1"
+    for lost in ((), (lite.SPARE,)):                      # even if macOS took its own variable away: never twice
+        for name in (lite.SPARE, lite.AGAIN):
+            if name not in lost:
+                monkeypatch.setenv(name, env[name])
+        lite.spare_memory()
+        assert len(seen) == 1
+        assert lite.SPARE not in os.environ and lite.AGAIN not in os.environ      # its helpers start as ever
+
+
+def test_lite_goes_on_when_it_cannot_start_over(monkeypatch):
+    from mint.app import lite
+    monkeypatch.delenv(lite.SPARE, raising=False)
+    monkeypatch.delenv(lite.AGAIN, raising=False)
+    monkeypatch.setattr(lite.os, "execve", lambda *a: (_ for _ in ()).throw(OSError("no")))
+    lite.spare_memory()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS")
+def test_lite_really_starts_over_with_the_same_pid_and_command():
+    code = ("import os, sys\nfrom mint.app import lite\n"
+            "print(os.getpid(), sys.argv[1:], 'AGAIN' if os.environ.get(lite.AGAIN) else 'first', flush=True)\n"
+            "lite.spare_memory()\nprint('goes on', lite.SPARE in os.environ, flush=True)")
+    env = {k: v for k, v in os.environ.items() if k not in ("MallocSpaceEfficient", "MINT_LITE_AGAIN")}
+    run = subprocess.Popen([sys.executable, "-c", code, "a b"], stdout=subprocess.PIPE, text=True, cwd=ROOT, env=env)
+    out = run.communicate(timeout=60)[0].splitlines()
+    assert out == [f"{run.pid} ['a b'] first", f"{run.pid} ['a b'] AGAIN", "goes on False"]
+
+
+def test_running_lite_starts_over_before_anything_else(monkeypatch):
+    import runpy
+
+    def again(*a):
+        raise SystemExit("starts over")
+    monkeypatch.setattr(os, "execve", again)
+    monkeypatch.delenv(lite.SPARE, raising=False)
+    monkeypatch.delenv(lite.AGAIN, raising=False)
+    monkeypatch.setattr(sys, "argv", ["lite"])
+
+    def too_late(*a, **k):                                             # main()'s first step: a real Lite never starts here
+        raise AssertionError("main() came first")
+    monkeypatch.setattr(lite_client, "read_owner", too_late)
+    with pytest.raises(SystemExit, match="starts over"):
+        runpy.run_path(lite.__file__, run_name="__main__")

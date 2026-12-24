@@ -1173,6 +1173,23 @@ def log_to_file() -> str:
     return str(path)
 
 
+SPARE, AGAIN = "MallocSpaceEfficient", "MINT_LITE_AGAIN"
+
+
+def spare_memory() -> None:
+    """Start over in the mode macOS runs its own small background services in: its allocator then keeps few freed pages and
+    small gaps (after a dictation 44 MB -> 37, after the first start of an update, which compiles everything, 108 -> 40).
+    macOS reads it before Python begins, so this process replaces itself, once: same pid, same command line. What Lite
+    starts doesn't get it. A macOS that doesn't know it changes nothing."""
+    done = os.environ.pop(AGAIN, None)
+    if os.environ.pop(SPARE, None) is not None or done:
+        return
+    try:
+        os.execve(sys.executable, sys.orig_argv, {**os.environ, SPARE: "1", AGAIN: "1"})
+    except OSError:
+        log.debug("Mint Lite goes on as it is", exc_info=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if "--selftest" in argv:
@@ -1194,4 +1211,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    spare_memory()
     raise SystemExit(main())

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Less memory in the background.** The part of Mint that is always on takes about 40 MB when it starts and stays under
+  50 MB after you dictate or open the clipboard, instead of 60 to 70 MB.
+
 ## 1.7.0 (2026-12-24)
 
 - **Get more Mint apps.** Settings ▸ Mint apps has a new part, **Get more**: small apps that are not on your Mac until you click

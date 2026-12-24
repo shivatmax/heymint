@@ -329,6 +329,14 @@
       "version": "source perf/notch-standby 2026-12-08",
       "how": "prefs.DEFAULTS['unload_after_minutes']; saved values are reset once (migrated_unload_never). Costs the full Mint's memory all day: 290 MB footprint asleep on the live 1.0.1 process"
     },
+    "scratch_lite_after_dictation_mb": {
+      "value": 37.5,
+      "before": 60,
+      "first_start_after_update": 40.2,
+      "budget": "floor(26.6)+15 = 41.6",
+      "version": "source perf/lite-memory 2026-12-24",
+      "how": "scratch Lite with the shipped Python 3.12 (temp HOME, fake status bar, transparent pop-ups), a dictation's sums and 16 pop-ups, then trim; 3 runs 37.5-37.6, empty bytecode cache 40.2. Before (1.7.0): 60-69 when it had compiled files itself, 50 with everything compiled. MallocSpaceEfficient -7.5 (first start -68), no numpy -5.5, no ctypes array classes -4. In the installed app with four added apps: 39 MB fresh, 45 from minute 9 on, 47 (peak 50) after an 18 s dictation, steady; 71 right before with 1.7.0. The step up is macOS's text, keyboard, font and icon parts, kept from the first open window with a text field on: a scratch Lite goes 32.6 -> 43.4 with the first opening of the clipboard window and stays there for the next three"
+    },
     "full_mint_mic_on_wakeups": {
       "value": null,
       "how": "UNMEASURED on this branch (a scratch audio engine would take the live microphone): see full_mint_idle_wakeups_proposal - the 100 ms tap (10 callbacks/s) is most of the mic-on cost"
