@@ -279,6 +279,7 @@ class Lite:
         self.closed = False
         self.meetings = None
         self.windows = None                        # lite_windows.Service: window layouts, their shortcuts, the drag to an edge
+        self.apps = None                           # lite_apps.Service: the Mint apps that were added, a program each
         self.handlers = {"ping": self._ping, "status": self._status, "open_clipboard": self._open_clipboard,
                          "close_clipboard": self._close_clipboard, "face": self._face}
         self.pid_file = lite_client.pid_path()
@@ -556,11 +557,14 @@ class Lite:
             dictation_live,
             local_speech,  # noqa: F401 - imported now: first use is not slower
         )
-        from mint.app import lite_windows
+        from mint.app import lite_apps, lite_windows
         if self.hotkeys_on:
             self.hot = hotkeys.HotKeys()
         self.windows = lite_windows.Service(self.hot, say)
         self.handlers.update(self.windows.handlers())
+        self.apps = lite_apps.Service(self.hot, say)
+        self.windows.added = self.apps             # (their shortcuts come after the layouts')
+        self.handlers.update(self.apps.handlers())
         if self.hotkeys_on:
             self.register()
         prefs.on_change(self._prefs_changed)
@@ -592,6 +596,7 @@ class Lite:
         threading.Thread(target=dictation.expire_audio, daemon=True, name="lite-expire").start()
         self.offer_fn_fix()
         self._on_main(self.windows.start)          # (the window shortcuts, unless Rectangle has them)
+        self._on_main(self.apps.start)
         self._trimmed = time.monotonic() - self.TRIM_EVERY + 45   # the first hand-back after the start-up burst
 
     def register(self) -> None:
@@ -627,7 +632,7 @@ class Lite:
             self.files_pending = [(k, c) for k, c in self.files_pending if not self._register_files_key(k, c)]
             self.files_key_ok = not self.files_pending
         if self.windows is not None:
-            self.windows.register()                # after Mint's own: those win
+            self.windows.register()                # after Mint's own: those win (and then the added apps')
         self.clip_key = key or ""
         self.cancel_retry()
         if not (self.clip_key_ok and self.files_key_ok):
@@ -926,9 +931,12 @@ class Lite:
         if key in ("shortcuts", "file_actions_on"):
             from PyObjCTools import AppHelper
             AppHelper.callAfter(safe(self.register, on_error=self.publish_owns))
-        elif key.startswith("window_") and self.windows is not None:
+        elif (key.startswith("window_") or key == "mint_parts") and self.windows is not None:
             from PyObjCTools import AppHelper
             AppHelper.callAfter(safe(lambda: self.windows.prefs_changed(key)))
+        elif key == "mint_apps" and self.apps is not None:
+            from PyObjCTools import AppHelper
+            AppHelper.callAfter(safe(self.apps.prefs_changed))
 
     # --- requests -----------------------------------------------------------------------------------------------------------
 
@@ -997,6 +1005,8 @@ class Lite:
                 pass
         if self.windows is not None:
             self.windows.stop()
+        if self.apps is not None:
+            self.apps.stop()
         if self.meetings is not None:
             self.meetings.stop()                   # a recording in progress ends properly; its notes follow
         try:

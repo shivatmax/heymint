@@ -26,6 +26,7 @@ def test_the_lists_agree():
 
 
 def test_a_tile_opens_its_app_and_all_of_them_fit_the_window(fresh_prefs, monkeypatch, agy):  # noqa: F811
+    prefs.set("mint_parts", {"windows": True, "switches": True})
     win = _window()
     page = _built(win, "mint_apps")
     tiles = _tiles_of(page)

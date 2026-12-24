@@ -34,7 +34,8 @@ protected; nothing lands there without one.
 2. Fork (or, with write access, branch) from `main`. Name the branch by its kind:
    `feat/…`, `fix/…`, `docs/…`, `perf/…`, `chore/…`.
 3. Put code in the package that matches its job ([architecture](docs/architecture.md#packages));
-   new tools go in `mint/tools/` ([how](docs/development.md#where-new-code-goes)). New source files get the
+   new tools go in `mint/tools/` ([how](docs/development.md#where-new-code-goes)). A small app of its own goes in
+   `mint-apps/` ([how](mint-apps/README.md)): people install it from Settings. New source files get the
    licence header: `python3 scripts/spdx_headers.py` adds it.
 4. `make ci` must pass before you push: it runs everything GitHub's CI checks (licence headers, local-only
    files, ruff, the Swift builds, the tests on Python 3.11-3.13) on your Mac. Keep a pull request to one or

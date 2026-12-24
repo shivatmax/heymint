@@ -15,7 +15,7 @@ import queue
 import threading
 import time
 
-from mint.core import prefs
+from mint.core import parts, prefs
 from mint.tools import windows
 
 log = logging.getLogger("mint.app.lite_windows")
@@ -54,6 +54,7 @@ class Service:
         self.other = False                          # Rectangle runs
         self.paused_until = 0.0                     # Settings is recording a shortcut
         self.drag = None
+        self.added = None                           # lite_apps.Service: the added apps' shortcuts come after these, and wait with them
         self._jobs: queue.SimpleQueue = queue.SimpleQueue()
         self._worker = None
         self._lock = threading.Lock()
@@ -100,13 +101,22 @@ class Service:
     # --- the shortcuts (main thread) ------------------------------------------------------------------------------------
 
     def register(self) -> None:
+        """The layouts' shortcuts, then those of the Mint apps that were added: so a layout always gets its keys, and an app
+        gets them back when the layout lets go."""
+        if self.added is not None:
+            self.added.drop()
+        self._register()
+        if self.added is not None:
+            self.added.register()
+
+    def _register(self) -> None:
         """(Re)register the layouts' shortcuts from the settings; none while Rectangle runs or the switch is off."""
         if self.hot is None:
             return
         self.hot.clear(GROUP)
         self.taken, self.held = [], 0
         self.keys = {key: windows.shortcut(key) for key in windows.BY_KEY}
-        if not prefs.get("window_keys_on") or self.other or time.monotonic() < self.paused_until:
+        if not parts.has("windows") or not prefs.get("window_keys_on") or self.other or time.monotonic() < self.paused_until:
             return
         for key in windows.BY_KEY:
             keys = windows.shortcut(key)
@@ -122,6 +132,8 @@ class Service:
     def pause(self, on: bool) -> None:
         """While Settings waits for a new shortcut, the keys go to it: one a layout has would move the Settings window."""
         self.paused_until = time.monotonic() + PAUSE if on else 0.0
+        if self.added is not None:
+            self.added.paused = on
         self.register()
         if on:                                      # (Settings may be gone before it says that it is done)
             from PyObjCTools import AppHelper
@@ -131,7 +143,7 @@ class Service:
     # --- the drag to an edge (main thread) ------------------------------------------------------------------------------
 
     def sync_drag(self) -> None:
-        want = bool(prefs.get("window_drag")) and not self.other
+        want = parts.has("windows") and bool(prefs.get("window_drag")) and not self.other
         if want and self.drag is None:
             from mint.ui import window_snap
             self.drag = window_snap.Drag(self.run, self._report)
@@ -145,7 +157,18 @@ class Service:
     def start(self) -> None:
         """Main thread, once, in a running Lite (one without shortcuts, as the tests start it, leaves this Mac's windows and
         settings alone)."""
-        if self.hot is None:
+        if self.hot is not None:
+            self.installed()
+
+    def installed(self) -> None:
+        """Mint Windows was installed or removed (or Lite starts): without it nothing is registered or watched."""
+        if not parts.has("windows"):
+            self._unwatch()
+            self.other = False
+            self.register()
+            self.sync_drag()
+            return
+        if self._watch is not None:
             return
         found = windows.take_over()
         if found:
@@ -199,16 +222,21 @@ class Service:
             self.register()
         elif key == "window_drag":
             self.sync_drag()
+        elif key == parts.PREF and self.hot is not None:
+            self.installed()
 
     def stop(self) -> None:
         if self.drag is not None:
             self.drag.stop()
             self.drag = None
+        self._unwatch()
+        self._jobs.put(None)
+
+    def _unwatch(self) -> None:
         watch, self._watch = self._watch, None
         if watch is not None:
             import AppKit
             AppKit.NSWorkspace.sharedWorkspace().removeObserver_forKeyPath_(watch, "runningApplications")
-        self._jobs.put(None)
 
     # --- requests (a socket thread) ----------------------------------------------------------------------------------------
 

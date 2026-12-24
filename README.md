@@ -201,9 +201,17 @@ volume and brightness overlays.
 <details>
 <summary><b>Can it replace Rectangle?</b></summary>
 <br>
-For most people, yes: halves, corners, thirds, the next display, the same shortcuts, dragging to an edge, and all windows
+For most people, yes, with Mint Windows (Settings ▸ Mint apps ▸ Get more ▸ Install): halves, corners, thirds, the next display, the same shortcuts, dragging to an edge, and all windows
 of an app in a grid or side by side. Mint takes over your choices. It has no Todo mode, list of ignored apps or
 <code>rectangle://</code> links.
+</details>
+
+<details>
+<summary><b>Can I add more small apps, or make one?</b></summary>
+<br>
+Yes. Settings ▸ Mint apps ▸ Get more has apps that are there only when you click Install: Mint Windows,
+Mint Switches, and Mint Peek, your windows as pictures from the Dock and ⌥Tab through all of them. An app is a folder in <a href="mint-apps"><code>mint-apps</code></a>:
+follow <a href="mint-apps/README.md">its guide</a>, open a pull request, and it can show up for everyone.
 </details>
 
 <details>

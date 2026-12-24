@@ -130,7 +130,8 @@ LITE_ADDS_MB = 20          # what Lite may add to a bare `import AppKit, Quartz`
 DENY = ("numpy", "PIL", "httpx", "google", "requests", "pydantic", "websockets", "pyaudio")
 # The network stack (urllib.request pulls http.client, email and ssl: ~2 MB of the ~13 MB Lite adds) and difflib (meetings'
 # echo filter) are loaded by the one call that needs them, not at start-up.
-DENY_MODULES = ("urllib.request", "http.client", "ssl", "difflib")
+DENY_MODULES = ("urllib.request", "http.client", "ssl", "difflib",
+                "mint.tools.mint_apps", "zipfile")           # (only with an app that was added)
 
 
 BASELINE = """

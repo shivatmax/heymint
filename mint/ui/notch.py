@@ -39,7 +39,7 @@ import objc
 import Quartz
 from PyObjCTools import AppHelper
 
-from mint.core import prefs
+from mint.core import parts, prefs
 from mint.ui import gfx, kinetics
 from mint.ui.notch_state import NotchState
 
@@ -1768,10 +1768,10 @@ class Notch:
     # --- the Mac's quick switches (notch_switches) and the window layouts (notch_windows) -------------
 
     def _switches_mod(self):
-        return self._mod("notch_switches") if prefs.get("notch_switches") is not False else None
+        return self._mod("notch_switches") if parts.has("switches") and prefs.get("notch_switches") is not False else None
 
     def _windows_mod(self):
-        return self._mod("notch_windows") if prefs.get("notch_windows") is not False else None
+        return self._mod("notch_windows") if parts.has("windows") and prefs.get("notch_windows") is not False else None
 
     def _own_pane(self, name: str, on: bool, body_top: float) -> None:
         """The body of the "switches" or the "windows" tab: a view of its own height, built the first time it shows."""

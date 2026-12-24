@@ -62,7 +62,11 @@ for _ in $(seq 1 200); do
   pgrep -f 'Hey Mint.app/Contents/MacOS/Mint$' >/dev/null || break
   sleep 0.1
 done
-open -g "/Applications/Hey Mint.app" 2>/dev/null || open -g -a "Hey Mint"
+# `open` hands this shell's environment to the app: only what a login has, no keys or settings of a terminal or an agent.
+start() { env -i HOME="$HOME" USER="${USER:-$(id -un)}" LOGNAME="${LOGNAME:-$(id -un)}" SHELL="${SHELL:-/bin/zsh}" TMPDIR="${TMPDIR:-/tmp}" \
+            ${SSH_AUTH_SOCK:+"SSH_AUTH_SOCK=$SSH_AUTH_SOCK"} \
+            PATH=/usr/bin:/bin:/usr/sbin:/sbin "$(command -v open)" -g "$@"; }
+start "/Applications/Hey Mint.app" 2>/dev/null || start -a "Hey Mint"
 for _ in $(seq 1 100); do                    # up to 10 s for the new app to appear
   pgrep -f 'Hey Mint.app/Contents/MacOS/Mint$' >/dev/null && break
   sleep 0.1

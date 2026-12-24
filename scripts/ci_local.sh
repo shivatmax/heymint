@@ -41,6 +41,8 @@ swiftc -O launcher/recorder/*.swift launcher/ear/PlainMic.swift -o /tmp/MintReco
   -Xlinker launcher/recorder/Info.plist || fail "recorder build"
 swiftc -O launcher/screenrec/*.swift -o /tmp/MintScreen -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist \
   -Xlinker launcher/screenrec/Info.plist || fail "screen recorder build"
+step "Mint apps (check and build)"
+.venv/bin/python scripts/mint_apps.py build || fail "Mint apps"
 
 for version in $PYTHONS; do
   venv=".ci/$version"

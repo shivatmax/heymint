@@ -66,7 +66,7 @@ _MODIFIERS = {
 _SYMBOLS = {"cmd": "⌘", "command": "⌘", "shift": "⇧", "option": "⌥", "opt": "⌥", "alt": "⌥",
             "ctrl": "⌃", "control": "⌃"}
 _KEY_SYMBOLS = {"left": "←", "right": "→", "up": "↑", "down": "↓", "return": "↩", "enter": "↩", "delete": "⌫",
-                "backspace": "⌫", "equal": "=", "minus": "-", "comma": ",", "period": ".", "slash": "/"}
+                "backspace": "⌫", "equal": "=", "minus": "-", "comma": ",", "period": ".", "slash": "/", "grave": "`"}
 
 
 def parse(shortcut: str) -> tuple[int, int] | None:

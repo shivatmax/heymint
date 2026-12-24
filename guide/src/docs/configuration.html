@@ -161,6 +161,15 @@
   </table></div>
 </section>
 
+<section id="config-mint-apps" data-group="Configuration">
+  <h2>Mint apps you added</h2>
+  <p>Installed, switched and removed in Settings ▸ Mint apps. See <a href="#more-apps">more Mint apps</a>.</p>
+  <div class="table"><table><tr><th>Setting</th><th>Default</th><th>What it does</th></tr>
+    {{setting mint_parts | Which of Mint Windows and Mint Switches are installed: <code>{"windows": true}</code>.}}
+    {{setting mint_apps | The apps you added: whether each is on, its version, and the options you changed.}}
+  </table></div>
+</section>
+
 <section id="config-windows" data-group="Configuration">
   <h2>Windows</h2>
   <p>In Settings ▸ Mint apps ▸ Windows. Someone who had Rectangle starts with its choices. See <a href="#mac">windows</a>.</p>

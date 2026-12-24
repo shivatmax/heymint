@@ -730,17 +730,19 @@ click it to open the chat.
 | "record my screen with sound / with my voice" | `audio=true` (the Mac's sound, without Mint's voice) / `mic=true` |
 | "stop screen recording" | `screen_record action=stop` (also stops by itself after two hours) |
 
-- **Switches in the notch:** the open notch has a Switches tab with these as tiles (dark mode, keep awake, hidden
+- **Mint Windows and Mint Switches are optional:** Settings ▸ Mint apps ▸ Get more ▸ **Install** (or say "install Mint Windows"),
+  ready at once and offline. Without them there are no tabs, menu or shortcuts of them; asking by voice works either way.
+- **Switches in the notch** (Mint Switches): the open notch has a Switches tab with these as tiles (dark mode, keep awake, hidden
   files, the Dock, the menu bar, desktop icons, Do Not Disturb, mute, Night Shift, screen off, lock). A tile shows what
   the Mac is now, not what was last asked (Do Not Disturb is the exception: macOS keeps it private, so without Full
   Disk Access that tile shows what Mint last set). Right-click a tile to take it off the tab; keep awake has time limits
   there. Settings ▸ Mint apps ▸ Switches chooses the tiles, with more to add (file extensions, True Tone, Stage Manager,
   widgets, natural scrolling, Wi-Fi, screen saver).
-- **Windows:** the usual layouts are in the notch's Windows tab, and all of them (also quarters and sixths of the screen)
+- **Windows** (Mint Windows): the usual layouts are in the notch's Windows tab, and all of them (also quarters and sixths of the screen)
   in the menu bar icon's Windows menu and on shortcuts.
   They act on the window in front. "All windows" layouts take the app's ordinary windows on the display you are using;
   minimised and full screen ones are left alone. "Put it back" (⌃⌥⌫) returns a window to where it was before Mint moved it.
-  - **Shortcuts** (Settings ▸ Mint apps ▸ Windows, off until you switch them on): ⌃⌥ with ← → ↑ ↓ for halves; U I J K for corners;
+  - **Shortcuts** (Settings ▸ Mint apps ▸ Windows; on once it is installed): ⌃⌥ with ← → ↑ ↓ for halves; U I J K for corners;
     D S G for the thirds; E R T for two thirds; ↩ full, C centre, = larger, - smaller, ⌫ back; ⌃⌥⇧↑ full height;
     ⌃⌥⌘← → for the previous and next display. Every layout can have its own, or none. The same shortcut again gives two
     thirds, then a third; or goes on to the next display; or does nothing more (your choice).
@@ -751,6 +753,15 @@ click it to open the chat.
     runs, Mint's shortcuts and dragging wait, because both apps would move the window; they start when it quits. The
     centre third is ⌃⌥S here, not ⌃⌥F, which is Mint's File actions wheel. Not in Mint: Rectangle's Todo mode, its list of
     ignored apps and its `rectangle://` links.
+- **More Mint apps** (Settings ▸ Mint apps ▸ Get more): small programs that aren't part of Mint until you click **Install**,
+  or say "install Mint Peek". Each gets its own page with an on/off switch, its options and **Remove**. One that is off uses no
+  memory. They work with the permissions Mint has; the page says which one is missing.
+- **Mint Peek** (from Get more): rest the pointer on an open app in the Dock and its windows show as pictures. Click one to go
+  there; the two small buttons on a picture close or minimise it. ⌥Tab goes through all windows, the last used first, and ⌥` through
+  the ones of the app you are in: hold ⌥, press Tab again (⇧ goes back) or use the arrow keys, let go to open. Type to find a
+  window by name; Esc closes. While you use ⌘Tab, the windows of the app you are on show under the row. Windows on other
+  desktops show too: you can go to them, but macOS lets no app close them from afar. A window on a desktop you haven't visited
+  for long may show its app's icon instead of a picture. Quit DockDoor or AltTab first if you use them, or both will show.
 - **Hidden files:** Finder reads this only when it starts, so Mint asks Finder to quit and opens it again with the same
   folders (about a second). While Finder is copying it refuses to quit; Mint then changes nothing and says so. If
   Mint may not ask Finder which folders are open, it says they weren't opened again.

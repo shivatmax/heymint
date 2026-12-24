@@ -389,12 +389,14 @@ class MenuBarItem:
             self._row(menu, f"● Stop recording ({int(seconds) // 60}:{int(seconds) % 60:02d})", "record")
         self._row(menu, "Clipboard history…", "clipboard")
         self._row(menu, "File actions…", "files")
-        layouts = AppKit.NSMenu.alloc().initWithTitle_("Windows")
-        layouts.setAutoenablesItems_(False)
-        layouts.setDelegate_(self.windows_target)
-        parent = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Windows", None, "")
-        parent.setSubmenu_(layouts)
-        menu.addItem_(parent)
+        from mint.core import parts
+        if parts.has("windows"):
+            layouts = AppKit.NSMenu.alloc().initWithTitle_("Windows")
+            layouts.setAutoenablesItems_(False)
+            layouts.setDelegate_(self.windows_target)
+            parent = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Windows", None, "")
+            parent.setSubmenu_(layouts)
+            menu.addItem_(parent)
         if work.get("recent"):
             recent_menu(menu, self._row, work["recent"], self.loaded)
         menu.addItem_(sep())

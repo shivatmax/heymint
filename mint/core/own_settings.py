@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from mint.core import prefs
+from mint.core import parts, prefs
 
 FREE, WORDS, SAFER, FIXED = "free", "words", "safer", "fixed"
 
@@ -156,7 +156,19 @@ def _value_words(setting: Setting) -> str:
     return "ON" if value else "OFF"
 
 
+def missing(setting: Setting) -> str:
+    """The app this setting belongs to when that isn't installed (core/parts.py), said for the user; "" = it is there."""
+    part = {"notch_windows": "windows", "notch_switches": "switches"}.get(setting.key, setting.page)
+    if parts.has(part):
+        return ""
+    title_ = parts.OPTIONAL[part]
+    return (f"'{title(setting)}' belongs to {title_}, which isn't installed. Tell the user; if they want it, the mac tool's "
+            f"mint_app installs it (or Settings ▸ Mint apps).")
+
+
 def describe(setting: Setting) -> str:
+    if missing(setting):
+        return missing(setting)
     return (f"{prefs.name()}'s own setting '{title(setting)}' is {_value_words(setting)} ({where(setting)}). Not a "
             "macOS setting: don't look in System Settings.")
 
@@ -193,6 +205,8 @@ def asked_on(setting: Setting, request: str) -> bool:
 def change(setting: Setting, value: str) -> str:
     """Turn a switch on or off by voice, within its level."""
     value = str(value or "").strip().lower()
+    if missing(setting):
+        return f"NOT CHANGED: {missing(setting)}"
     if setting.level == FIXED:
         return (f"NOT CHANGED: '{title(setting)}' is changed in {where(setting)} (it is {_value_words(setting)}). "
                 "Tell the user; open_setup opens it if they want.")

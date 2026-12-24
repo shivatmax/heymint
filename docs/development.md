@@ -94,6 +94,12 @@ arguments dict and returns a short string: that string is what Gemini reads back
 plainly what happened. Bigger families of tools get their own module in `mint/tools/` and
 are registered in `mint/tools/registry.py`. Then try it with `--tool NAME '{...}'`.
 
+**A Mint app people add.** A small app that not everyone needs (or that needs much of its own) goes in `mint-apps/<id>`, not in
+`mint/`: an `app.json` and Swift sources, following [mint-apps/README.md](../mint-apps/README.md). `make try-app APP=<id>`
+builds it and puts it in the installed Mint (which has to be new enough to know added apps); `scripts/mint_apps.py check`
+says what is missing. Merging to `main` publishes it: `.github/workflows/mint-apps.yml` builds and signs the apps whose
+`version` went up and puts them on the release named `mint-apps`. Nothing else is needed, no new Mint.
+
 **Something on screen.** `mint/ui/`: `hud.py` and `orb.py` for the orb, `effects.py` and
 `flourishes.py` for small reactions to tool calls, `emotes.py` for expressions, `motion.py`
 for paths and tricks, `critters.py` for agent creatures, `marks.py` for boxes and highlights.
