@@ -270,6 +270,7 @@ SEARCH = [
     ("clipboard", "", "Mint Clipboard", "clipboard copy copied paste history screenshot screenshots clear shortcut keys"),
     ("mint_apps", "", "Mint apps", "mint apps small apps tools windows switches files dictation clipboard meetings"),
     ("mint_apps", "get_more", "Mint apps ▸ Get more", "get add more install apps add-ons addons extensions store"),
+    ("mint_apps", "apps_auto", "Mint apps ▸ Update apps automatically", "update updates apps automatic automatically version"),
     ("mint_apps", "make_own", "Mint apps ▸ Make your own", "make build create own app develop guide"),
     ("shortcuts", "", "Shortcuts ▸ Keyboard shortcuts", "shortcut shortcuts hotkey keys keyboard"),
     ("shortcuts", "shortcuts", "Shortcuts ▸ Apple Shortcuts", "apple shortcuts"),

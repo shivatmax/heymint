@@ -758,6 +758,11 @@ click it to open the chat.
 - **More Mint apps** (Settings ▸ Mint apps ▸ Get more): small programs that aren't part of Mint until you click **Install**,
   or say "install Mint Peek". Each gets its own page with an on/off switch, its options and **Remove**. One that is off uses no
   memory. They work with the permissions Mint has; the page says which one is missing.
+  - **They update themselves** (on by default): Mint looks for new versions twice a day while it is loaded, and one goes in when
+    nobody has touched the Mac for three minutes, nothing is being recorded and the app has no job running. The app
+    starts again in a second, with its settings and data. Switch it off for all in Settings ▸ Mint apps ▸ **Update apps
+    automatically**, or for one on its page; then its tile says **Update**. A version that wants a permission the old one didn't
+    always waits for you.
 - **Mint Peek** (from Get more): rest the pointer on an open app in the Dock and its windows show as pictures. Click one to go
   there; the two small buttons on a picture close or minimise it. ⌥Tab goes through all windows, the last used first, and ⌥` through
   the ones of the app you are in: hold ⌥, press Tab again (⇧ goes back) or use the arrow keys, let go to open. Type to find a

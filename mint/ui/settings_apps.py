@@ -368,6 +368,12 @@ def page(owner, page) -> None:
                   f"Couldn't install: {failed}" if failed and not doing else app.about, app.tint, doing or why or "Install", False,
                   None if doing or why else functools.partial(get, owner, app.id))
         page.gap((len(there) + len(ours) + 1) // 2 * (TILE_H + GAP))
+    owner._anchor(page, "apps_auto")
+    page.section()
+    owner._row_switch(page, mint_apps.AUTO, "Update apps automatically",
+                      "New versions go in while you're away from the Mac. Each app's page has a switch of its own too.") \
+        .setAccessibilityLabel_("Update apps automatically")
+    page.end()
     owner._anchor(page, "make_own")
     page.section()
     owner._row_buttons(page, "Make your own", [("Open the guide", 120, lambda: _sw._open(GUIDE))],
@@ -635,6 +641,13 @@ def _about(owner, page, app) -> None:
     page.section("About", icon=("info.circle.fill", app.tint))
     page.row(f"{app.name} {app.version}", f"By {app.author}. Free and open source." + (f" {app.credits}" if app.credits else ""))
     if app.folder is not None:
+        if mint_apps.auto():                 # (off for all of them: that switch is on the page before)
+            def updates(on: bool) -> None:
+                mint_apps.set_auto(app.id, on)
+                owner._drawn["mint_apps"] = prefs.get("mint_apps")
+            card, top, x, h = page.row("Update automatically", "A new version goes in while you're away from the Mac.", control_w=38)
+            owner._switch(card, x, top + (h - 22) / 2, mint_apps.auto(app.id), updates).setAccessibilityLabel_("Update automatically")
+
         def gone() -> None:
             owner.select("mint_apps")
 

@@ -36,6 +36,7 @@ collects nothing. What leaves your Mac goes straight from your Mac to the AI ser
 | Downloading a video (when you ask) | Requests for the page and the video, as a browser would; for a signed-in video, your Chrome's cookies for that one site go to that site (kept in a private file, deleted after) | The video's own site |
 | Watching or editing a web video | The video's address | The video site (via yt-dlp) |
 | Opening Settings ▸ Mint apps or the Mint apps page of the welcome window, and adding an app | A request for the list of apps, or for the app, with no data about you | GitHub |
+| Checking for updates of the Mint apps you added (every 12 hours, only if you added one; off with Settings ▸ Mint apps ▸ Update apps automatically) | A request for the list of apps, or for the new version, with no data about you | GitHub |
 | Checking for updates (the downloaded app, at launch and every 12 hours; off with Settings ▸ Automatic updates) | A request for the latest release, with no data about you (GitHub sees your IP address, as with any download) | GitHub |
 
 Read each provider's terms: Google's for the Gemini API, TypeSafe's, and those of any provider you added. Some free tiers

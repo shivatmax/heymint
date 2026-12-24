@@ -8,12 +8,17 @@ publishes them with a list (index.json) on the release named mint-apps. Nothing 
 from a folder. Settings ▸ Mint apps shows the list; Install downloads one app, compares its sha256 with the list and its
 signature with Mint's own, and puts it in Mint's folder. Mint Lite starts it and keeps it running (app/lite_apps.py).
 
-What is chosen (on or off, its options, its shortcuts) is one setting, "mint_apps": {id: {"on", "version", "set": {key: value}}}:
-only what differs from the app's own defaults. Nothing here imports AppKit.
+New versions of the ones that are here go in by themselves, as Mint's own do and from the same loop (app/updater.py ▸
+keep_up): the list is asked for twice a day, and an app is replaced only while nobody is at the Mac and it isn't at work.
+Settings ▸ Mint apps ▸ "Update apps automatically" is for all of them; each one's page has a switch of its own.
+
+What is chosen (on or off, its options, its shortcuts) is one setting, "mint_apps": {id: {"on", "version", "auto", "set": {key:
+value}}}: only what differs from the app's own defaults. Nothing here imports AppKit.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -37,6 +42,9 @@ SIGNED_AS = "io.github.shivatmax.heymint.app."           # + the app's id
 NEEDS = {"accessibility": "Move, close and bring forward your windows", "screen": "Take pictures of your windows"}
 LOOK_AGAIN = 20.0                            # s; after a try that failed
 LOOK_EVERY = 600.0                           # s; the list is asked for again when the page opens, at most this often
+AUTO = "mint_apps_auto_update"               # the setting: new versions go in by themselves
+KEEP_UP_EVERY = 12 * 3600.0                  # s; how old the list may be, for that
+KEEP_UP_AGAIN = (3600.0, 4 * 3600.0, KEEP_UP_EVERY)      # s; after one time that failed, two, more
 MAX_ZIP, MAX_DISK = 60_000_000, 200_000_000
 OWN_PAGES = {"windows", "switches", "files", "speech", "clipboard", "meetings", "dictation"}
 _ID = re.compile(r"[a-z][a-z0-9]{1,23}")
@@ -50,11 +58,17 @@ _lock = threading.RLock()                    # the setting: read, change, write
 _folder_locks: dict[str, threading.Lock] = {}
 _looked = [-1e9]                             # when the list was last asked for
 _failed = [-1e9]                             # when it last didn't come
+_again_at: dict[str, tuple] = {}             # keep_up: {id ("" = the list): (what failed, how often, not before)}
+_swept = [False]                             # keep_up has looked for leftovers
 _index_seen: dict = {}                       # the list as read from its file: {"at": mtime, "apps": {...}}
 
 
 class Refused(RuntimeError):
     """str() is the reason in plain words."""
+
+
+class NotNow(Refused):
+    """Nobody asked for it, and somebody is back at the Mac: nothing failed, it goes in another time."""
 
 
 @dataclass(frozen=True)
@@ -201,7 +215,7 @@ def why_not(app: App) -> str:
     """Why it can't run here ("" = it can)."""
     from mint import __version__
     from mint.app.updater import parse_version
-    trying = _chosen().get(app.id, {}).get("trying") is True        # (its maker put it here: scripts/mint_apps.py try)
+    trying = app.folder is not None and _chosen().get(app.id, {}).get("trying") is True     # (its maker's: scripts/mint_apps.py try)
     if app.api > API or (parse_version(app.mint) > parse_version(__version__) and not trying):
         return "Update Mint first"
     if parse_version(app.macos) > parse_version(platform.mac_ver()[0] or "99"):
@@ -307,6 +321,96 @@ def update_for(app: App) -> App | None:
     from mint.app.updater import newer
     fresh = catalogue().get(app.id)
     return fresh if fresh is not None and newer(fresh.version, app.version) and not why_not(fresh) else None
+
+
+# --- keeping them up to date ----------------------------------------------------------------------------------------------------
+
+def auto(ident: str = "") -> bool:
+    """Do new versions go in by themselves? (`ident`: of this one)"""
+    return prefs.get(AUTO) is not False and (not ident or _chosen().get(ident, {}).get("auto") is not False)
+
+
+def set_auto(ident: str, on: bool) -> None:
+    _change(ident, auto=bool(on))
+
+
+def _wait(key: str, what: str) -> bool:
+    """It failed lately, with the same thing: not yet."""
+    failed, _times, until = _again_at.get(key, ("", 0, 0.0))
+    return failed == what and time.monotonic() < until
+
+
+def _failed_now(key: str, what: str) -> None:
+    failed, times, _until = _again_at.get(key, ("", 0, 0.0))
+    times = times + 1 if failed == what else 1
+    _again_at[key] = (what, times, time.monotonic() + KEEP_UP_AGAIN[min(times, len(KEEP_UP_AGAIN)) - 1])
+
+
+def _list_is_old() -> bool:
+    try:
+        return not 0 <= time.time() - _index_file().stat().st_mtime < KEEP_UP_EVERY       # (every fetch writes it)
+    except OSError:
+        return True
+
+
+def _at_work(ident: str) -> bool:
+    """Has it started a program of its own that still runs (packing a big file)? Then a new version waits. When Mint
+    Lite can't say, it waits too; no Mint Lite, no app that runs."""
+    from mint.app import lite_client
+    lite = lite_client.request("mint_apps", 2.0)
+    if not lite.get("ok"):
+        return lite_client.read_owner() is not None
+    pid = ((lite.get("apps") or {}).get(ident) or {}).get("pid")
+    if not pid:
+        return False
+    try:
+        return subprocess.run(["pgrep", "-P", str(int(pid))], capture_output=True, timeout=10,
+                              stdin=subprocess.DEVNULL).returncode != 1
+    except (OSError, subprocess.SubprocessError):
+        return True
+
+
+def keep_up(away) -> list[str]:
+    """New versions, by themselves: called once a minute by the thread that updates Mint (app/updater.py). `away()`: nobody is at
+    the Mac and nothing is recorded. -> what was updated. One that wants a permission the version here doesn't is left for the
+    Update button."""
+    if not _swept[0]:                            # what a Mint that ended in the middle left (only this thread writes there)
+        _swept[0] = True
+        for left in folder().glob(".*-next"):
+            shutil.rmtree(left, ignore_errors=True)
+    if not prefs.get("mint_apps") or not auto():
+        return []
+    here = {ident: app for ident, app in installed().items() if ident in _chosen() and auto(ident)}      # (not a half-removed one)
+    if not here:
+        return []
+    if _list_is_old() and not _wait("", "list"):
+        try:
+            look(0.0)
+        except OSError as error:                 # it came and couldn't be kept (a full disk)
+            log.info("the list of Mint apps: %s", error)
+        _failed_now("", "list") if _list_is_old() else _again_at.pop("", None)
+    done = []
+    for ident, app in here.items():
+        fresh = update_for(app)
+        if fresh is None or ident in working or set(fresh.needs) - set(app.needs) or _wait(ident, fresh.sha256):
+            continue
+
+        def still(ident=ident) -> bool:          # (asked again when the download is here: that takes a while)
+            return ident in _chosen() and ident not in _going and auto(ident) and away() and not (is_on(ident) and _at_work(ident))
+        if not still():
+            continue
+        try:
+            _update(ident, fresh, still)
+            _again_at.pop(ident, None)
+            done.append(ident)
+        except NotNow:
+            pass
+        except Refused as error:
+            log.info("%s %s didn't go in by itself: %s", ident, fresh.version, error)
+            _failed_now(ident, fresh.sha256)
+            if ident in _going or ident not in _chosen():
+                errors.pop(ident, None)          # removed meanwhile: it isn't one that couldn't be installed
+    return done
 
 
 # --- what the user chose -------------------------------------------------------------------------------------------------------
@@ -423,32 +527,72 @@ def check(bundle: Path, wanted: App) -> App:
 
 def put(bundle: Path, app: App) -> App:
     """Move a checked .app into its place (the old one goes; its data stays). -> the app as installed."""
+    from mint.app import updater
     place = folder() / app.id
     place.mkdir(parents=True, exist_ok=True)
-    old = place / ".old"
+    old, there = place / ".old", list(place.glob("*.app"))
     shutil.rmtree(old, ignore_errors=True)
-    old.mkdir()
-    for before in place.glob("*.app"):
-        os.rename(before, old / before.name)
-    try:
-        os.rename(bundle, place / bundle.name)
-    except OSError:
-        for before in old.iterdir():
-            os.rename(before, place / before.name)
-        raise
-    shutil.rmtree(old, ignore_errors=True)
+    if there == [place / bundle.name] and not updater.exchange(bundle, there[0]):
+        shutil.rmtree(bundle, ignore_errors=True)        # (one step: Mint ending in the middle leaves one of the two)
+    else:
+        old.mkdir()
+        for before in there:
+            os.rename(before, old / before.name)
+        try:
+            os.rename(bundle, place / bundle.name)
+        except OSError:
+            for before in old.iterdir():
+                os.rename(before, place / before.name)
+            raise
+        shutil.rmtree(old, ignore_errors=True)
     done = _read(place)
     if done is None:
         raise Refused("it couldn't be put in Mint's folder")
     return done
 
 
+def _bring(app: App, work: Path) -> Path:
+    """The .app of one of the list, downloaded into `work` and checked."""
+    from mint.core import extras
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    item = extras.Download(f"mint-app-{work.name}", app.name, (RELEASE + app.file,), app.sha256, app.size, str(work / app.file))
+    try:
+        extras.fetch(item)
+    except extras.Unavailable as error:
+        extras.errors.pop(item.name, None)
+        raise Refused("there isn't enough free disk space" if "disk space" in str(error)
+                      else "the download didn't work. Is the Mac online?") from error
+    return check(_unpack(item.path, work / "app"), app).folder
+
+
+@contextlib.contextmanager
+def _trying(ident: str, work: Path):
+    """What goes wrong is kept for its page; nothing is left over."""
+    try:
+        yield
+        errors.pop(ident, None)
+    except NotNow:
+        raise
+    except Refused as error:
+        errors[ident] = str(error)
+        raise
+    except (OSError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
+        log.warning("installing %s", ident, exc_info=True)
+        errors[ident] = "something went wrong; try again"
+        raise Refused(errors[ident]) from error
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def install(ident: str) -> App:
     """Download, check and switch on (or update) one app of the list. A thread's work. Refused says why not."""
     from mint.app import updater
-    from mint.core import extras
+    was_here = get(ident)
     with _one_at_a_time(ident):
         app, have = catalogue().get(ident), get(ident)
+        if have is not None and was_here is not None and have.version != was_here.version:
+            return have                          # Update was pressed while it went in by itself: that was it
         if have is not None and (app is None or why_not(app) or not updater.newer(app.version, have.version)):
             if why_not(have):
                 raise Refused(why_not(have))
@@ -461,44 +605,48 @@ def install(ident: str) -> App:
         working[ident] = "Updating…" if have else "Installing…"
         work = folder() / f".{ident}-new"
         try:
-            shutil.rmtree(work, ignore_errors=True)
-            work.mkdir(parents=True)
-            item = extras.Download(f"mint-app-{ident}", app.name, (RELEASE + app.file,), app.sha256, app.size,
-                                   str(work / app.file))
-            try:
-                extras.fetch(item)
-            except extras.Unavailable as error:
-                extras.errors.pop(item.name, None)
-                raise Refused("there isn't enough free disk space" if "disk space" in str(error)
-                              else "the download didn't work. Is the Mac online?") from error
-            done = put(check(_unpack(item.path, work / "app"), app).folder, app)
-            was = _chosen().get(ident, {})
-            _change(ident, version=done.version, on=was.get("on", True) if have else True, trying=False)
-            errors.pop(ident, None)
+            with _trying(ident, work):
+                done = put(_bring(app, work), app)
+                _change(ident, version=done.version, trying=False,
+                        on=_chosen().get(ident, {}).get("on", True) if have else True)
             log.info("installed %s %s", ident, done.version)
             return done
-        except Refused as error:
-            errors[ident] = str(error)
-            raise
-        except (OSError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
-            log.warning("installing %s", ident, exc_info=True)
-            errors[ident] = "something went wrong; try again"
-            raise Refused(errors[ident]) from error
         finally:
             working.pop(ident, None)
-            shutil.rmtree(work, ignore_errors=True)
+
+
+def _update(ident: str, fresh: App, still) -> None:
+    """Nobody asked for this one (keep_up): it only replaces what is there, and leaves it on or off. While it downloads the app
+    can be updated, removed or switched like any time; what is so when the download is here counts. NotNow, Refused."""
+    from mint.app import updater
+    work = folder() / f".{ident}-next"
+    with _trying(ident, work):
+        ready = _bring(fresh, work)
+        with _one_at_a_time(ident):
+            have = get(ident)
+            if have is None or why_not(fresh) or set(fresh.needs) - set(have.needs) or not updater.newer(fresh.version, have.version):
+                raise NotNow("there is nothing to update")
+            if not still():
+                raise NotNow("somebody is at the Mac")
+            working[ident] = "Updating…"
+            try:
+                done = put(ready, fresh)
+                _change(ident, version=done.version, trying=False)
+            finally:
+                working.pop(ident, None)
+    log.info("%s is %s now, by itself", ident, done.version)
 
 
 def remove(ident: str) -> None:
     """Off this Mac, with its settings and its data. (Mint Lite stops the program when the setting goes.)"""
     if not _ID.fullmatch(ident or ""):
         return
-    with _one_at_a_time(ident):
-        _going.add(ident)                        # (before the setting: who hears of that looks at once)
-        try:
+    _going.add(ident)                            # (first: it is gone from the page at once, and a new version stops coming)
+    try:
+        with _one_at_a_time(ident):
             _remove(ident)
-        finally:
-            _going.discard(ident)
+    finally:
+        _going.discard(ident)
 
 
 def going(ident: str) -> bool:
@@ -519,7 +667,9 @@ def _remove(ident: str) -> None:
         if not lite.get("ok") or not (now.get("pid") or now.get("ending")):
             break
         time.sleep(0.15)
-    shutil.rmtree(folder() / ident, ignore_errors=True)
+    for place in (folder() / ident, folder() / f".{ident}-new"):
+        if place.exists():
+            shutil.rmtree(place, ignore_errors=True)
 
 
 def data_folder(ident: str) -> Path:
