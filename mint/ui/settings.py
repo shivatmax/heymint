@@ -10,10 +10,11 @@ trains its wake word, a new voice or language reconnects, and so on).
 Pages
   General                 "Needs your OK" (important macOS permissions still missing, with Allow), assistant
                           name, personality, your name, about you, start at login, Restart and Quit
-  Microphone & voice      the microphone test, Train my voice and the voice lock, the wake word and its
+  Voice                   two pages under one name, with a switch between them (TABS):
+    Listening             the microphone test, Train my voice and the voice lock, the wake word and its
                           sensitivity, microphone and speaker, what to do during calls
-  Speaking                which of the 30 Gemini voices, speaking style, language, captions
-  Mint apps               (the card above the others) a tile per small app inside Mint (settings_apps.py): Mint
+    Speaking              which of the 30 Gemini voices, speaking style, language, captions
+  Mint apps               (the card on top of the sidebar) a tile per small app inside Mint (settings_apps.py): Mint
                           Windows, Switches, Files, Dictation, Clipboard, Meetings - each opens its own page
   Appearance & Sound      where Mint lives, theme, animation level, effects, sounds and volume
   Shortcuts               keys for the chat, talking, dictation, the clipboard; Apple Shortcuts below
@@ -27,7 +28,7 @@ Pages
   Usage                   tokens per model: today, 7 days, 30 days
   Updates & Help          version, updates, the guide, reporting a problem, restarting Mint
 
-Old page keys still work (ALIASES): "audio" opens Microphone & voice, "apple_shortcuts" Shortcuts,
+Old page keys still work (ALIASES): "audio" opens Voice, "apple_shortcuts" Shortcuts,
 "apps"/"plugins"/"mcp" Connectors, "permissions" and "privacy" Permissions & Privacy (key "storage").
 
 Basic and advanced: each page shows what most people change; the technical rows (a custom wake phrase,
@@ -83,7 +84,9 @@ from mint.voice import voicelock, voices
 log = logging.getLogger("mint.settings")
 
 W, H = 840, 640
-SIDEBAR = 230                 # room for "Permissions & Privacy"
+SIDEBAR = 230
+FOOT_H = 196                  # the blocks at the bottom of the sidebar
+SIDE_H = H - 74 - FOOT_H      # between them and the search field
 PAD = 28                      # the page's side margins
 ROW = 44
 MIN_TEXT_W = 220              # a row's words never get narrower than this: wider controls go on a line of their own
@@ -200,11 +203,10 @@ KEYS = [("GEMINI_API_KEY", "Gemini", "Required - free at aistudio.google.com/api
         ("TYPESAFE_API_KEY", "TypeSafe (Jev)", "Optional - surer clicking and typing in any app", False),
         ("OPENAI_API_KEY", "OpenAI", "Optional - background agents. Other model providers (Claude, Groq, "
                                      "Ollama…) are in Models & agents.", True)]
-# The sidebar, most used first. Keys never change (setup_guide, connectors' settings_page and main.open_settings use
-# them); a page in GROUP_STARTS starts a new group (a small gap above it). "mint_apps" is not in the list: it is the card
-# above it (settings_apps.front_card).
+# Every page. Keys never change (setup_guide, connectors' settings_page and main.open_settings use them). Where the sidebar
+# has them: SIDE_ROWS, SIDE_BLOCKS and SIDE_FOOT; "mint_apps" is the card on top (settings_apps.front_card).
 PAGES = [("general", "General", "gearshape"), ("models", "AI models & agents", "cpu"),
-         ("voice", "Microphone & voice", "mic"), ("speaking", "Speaking", "person.wave.2"),
+         ("voice", "Voice", "mic"), ("speaking", "Speaking", "person.wave.2"),
          ("mint_apps", "Mint apps", "square.grid.2x2"),
          ("windows", "Mint Windows", "rectangle.split.2x1"), ("switches", "Mint Switches", "switch.2"),
          ("files", "Mint Files", "doc.badge.gearshape"), ("speech", "Mint Dictation", "waveform"),
@@ -217,10 +219,17 @@ PAGES = [("general", "General", "gearshape"), ("models", "AI models & agents", "
          ("brain", "Skills & Memory", "brain"),
          ("storage", "Permissions & Privacy", "hand.raised"), ("usage", "Usage", "chart.bar"),
          ("help", "Updates & Help", "questionmark.circle")]
-GROUP_STARTS = {"looks", "accounts", "brain"}
+# The sidebar (the user, 25 Dec: twelve rows are too much): a few rows and the pinned apps under them, which scroll when there
+# are many; at the bottom, always in sight, blocks two by two and a line of three. A block has room for one short word; its page and what a screen reader says have the whole name.
+SIDE_ROWS = ("general", "models", "voice", "looks")
+SIDE_BLOCKS = ("accounts", "connectors", "shortcuts", "brain")
+SIDE_FOOT = ("storage", "usage", "help")
+SIDE_NAMES = {"brain": "Memory", "storage": "Privacy", "help": "Help"}
+# Two pages under one name in the sidebar, with a switch between them on top: (key, what the switch says).
+TABS = {"voice": (("voice", "Listening"), ("speaking", "Speaking"))}
 # The small apps inside Mint: not in the sidebar but tiles on its "Mint apps" page (settings_apps, which has their order).
 MINT_APPS = {"windows", "switches", "files", "speech", "clipboard", "meetings"}
-# Pages that were merged into another: show("audio") opens Microphone & voice, and so on.
+# Pages that were merged into another: show("audio") opens Voice, and so on.
 ALIASES = {"mint apps": "mint_apps", "clipboard history": "clipboard", "window": "windows", "window layouts": "windows", "rectangle": "windows", "mac switches": "switches", "mac": "switches", "quick switches": "switches",
            "dictation": "speech", "transcription": "speech", "audio": "voice", "apple_shortcuts": "shortcuts", "apps": "connectors", "integrations": "connectors",
            "plugins": "connectors", "mcp": "connectors", "permissions": "storage",
@@ -238,7 +247,7 @@ ANCHOR_PAGES = {"keys": "models", "model_keys": "models", "plans": "models", "br
 # earlier one wins.
 SEARCH = [
     ("general", "", "General ▸ Name and personality", "name assistant personality your name about you"),
-    ("general", "", "General ▸ Start at login, hidden until needed", "login start behaviour hidden quit restart"),
+    ("general", "", "General ▸ Start at login", "login start behaviour hidden until needed quit restart"),
     ("general", "", "General ▸ Safety: ask before deleting", "guard safety ask before delete confirm"),
     ("models", "keys", "AI models & agents ▸ API keys", "api key keys gemini openai anthropic groq openrouter xai "
                                                         "typesafe jev ollama endpoint provider"),
@@ -250,22 +259,22 @@ SEARCH = [
     ("models", "", "AI models & agents ▸ Agents", "agents agent astra luna sage helpers"),
     ("models", "claude_code", "AI models & agents ▸ Your coding apps",
      "coding apps terminal hooks notch pop-ups claude code codex"),
-    ("voice", "", "Microphone & voice ▸ Microphone test", "microphone mic test input"),
-    ("voice", "voice", "Microphone & voice ▸ Your voice", "train voice lock enrol"),
-    ("voice", "", "Microphone & voice ▸ Wake word", "wake word hey phrase sensitivity"),
-    ("voice", "", "Microphone & voice ▸ Microphone and speaker", "speaker output device headphones echo"),
-    ("speaking", "", "Speaking ▸ Voice", "voice voices speaking style"),
-    ("speaking", "", "Speaking ▸ Language", "language translate hindi english"),
-    ("speaking", "", "Speaking ▸ Replies", "replies captions subtitles"),
+    ("voice", "", "Voice ▸ Microphone test", "microphone mic test input listening"),
+    ("voice", "voice", "Voice ▸ Your voice", "train voice lock enrol microphone mic listening"),
+    ("voice", "", "Voice ▸ Wake word", "wake word hey phrase sensitivity microphone mic listening"),
+    ("voice", "", "Voice ▸ Microphone and speaker", "speaker output device headphones echo mic listening"),
+    ("speaking", "", "Voice ▸ Speaking ▸ Voice", "voice voices speaking style"),
+    ("speaking", "", "Voice ▸ Speaking ▸ Language", "language translate hindi english"),
+    ("speaking", "", "Voice ▸ Speaking ▸ Replies", "replies captions subtitles"),
     ("speech", "", "Mint Dictation", "dictation dictate transcription fn key words spell history"),
     ("looks", "", "Appearance & Sound ▸ View", "theme orb notch look appearance motion animation colour"),
     ("looks", "", "Appearance & Sound ▸ Sounds", "sound sounds volume"),
-    ("switches", "", "Mint Switches ▸ Which switches the notch shows",
+    ("switches", "", "Mint Switches ▸ Switches in the notch",
      "mac switch switches toggle toggles dark light mode keep awake caffeine hidden files dock menu bar desktop icons "
      "widgets night shift true tone stage manager do not disturb mute sound lock screen off saver wifi natural scrolling "
      "extensions show hide"),
-    ("windows", "", "Mint Windows ▸ Halves, corners, all windows of an app",
-     "window windows layout layouts snap snapping tile tiling half halves third thirds corner maximise maximize rectangle "
+    ("windows", "", "Mint Windows ▸ Halves and corners",
+     "window windows all of an app layout layouts snap snapping tile tiling half halves third thirds corner maximise maximize rectangle "
      "magnet drag edge side by side grid stack cascade gap space display resize arrange"),
     ("clipboard", "", "Mint Clipboard", "clipboard copy copied paste history screenshot screenshots clear shortcut keys"),
     ("mint_apps", "", "Mint apps", "mint apps small apps tools windows switches files dictation clipboard meetings"),
@@ -275,7 +284,7 @@ SEARCH = [
     ("shortcuts", "", "Shortcuts ▸ Keyboard shortcuts", "shortcut shortcuts hotkey keys keyboard"),
     ("shortcuts", "shortcuts", "Shortcuts ▸ Apple Shortcuts", "apple shortcuts"),
     ("files", "", "Mint Files ▸ File actions", "file files wheel finder pdf convert"),
-    ("accounts", "google", "Accounts ▸ Google: Gmail, Calendar and Meet", "google gmail calendar meet mail"),
+    ("accounts", "google", "Accounts ▸ Gmail, Calendar, Meet", "google gmail calendar meet mail"),
     ("accounts", "telegram", "Accounts ▸ Telegram", "telegram phone remote"),
     ("accounts", "email", "Accounts ▸ Email control", "email control remote"),
     ("connectors", "add", "Connectors", "connector connectors apps mcp integration slack linear notion zepto"),
@@ -353,7 +362,14 @@ SECTION_ICONS = {
 
 def side_key(key: str) -> str:
     """The sidebar entry a page belongs to."""
-    return "mint_apps" if key in MINT_APPS or key.startswith(ADDED) else key
+    if is_app(key):
+        return "mint_apps"
+    return next((home for home, tabs in TABS.items() if key in dict(tabs)), key)
+
+
+def is_app(key: str) -> bool:
+    """A page of one of the small apps (they are opened from the page with all of them)."""
+    return key in MINT_APPS or key.startswith(ADDED)
 
 
 ADDED = "app:"                  # a page of a Mint app that is (or can be) added: "app:<id>" (settings_apps.app_page)
@@ -508,6 +524,29 @@ class _SettingsSideItem(AppKit.NSView):
     def accessibilityPerformPress(self):
         self.mouseDown_(None)
         return True
+
+
+class _SettingsSideBlock(_SettingsSideItem):
+    """A page as a small block: its symbol over a short name."""
+
+    @objc.python_method
+    def paint(self, over: bool = False) -> None:
+        on, white = self._chosen(), AppKit.NSColor.whiteColor()
+        self.layer().setBackgroundColor_(_cgc(AppKit.NSColor.controlAccentColor()) if on
+                                         else _cgc(AppKit.NSColor.labelColor(), 0.11 if over else 0.055))
+        self.glyph.setContentTintColor_(white if on else _rgb(page_tint(self.key)))
+        self.name.setTextColor_(white if on else AppKit.NSColor.labelColor())
+
+    def mouseEntered_(self, event):
+        self.paint(True)
+
+    def mouseExited_(self, event):
+        self.paint()
+
+    def viewDidChangeEffectiveAppearance(self):          # light or dark while the window is open
+        objc.super(_SettingsSideBlock, self).viewDidChangeEffectiveAppearance()
+        if getattr(self, "name", None) is not None:
+            self.effectiveAppearance().performAsCurrentDrawingAppearance_(self.paint)
 
 
 class _SettingsSkeleton(_SettingsFlipped):
@@ -1691,7 +1730,7 @@ class SettingsWindow:
                 "status": status() if status else ""}
 
     def _page_voice(self, page, facts: dict) -> None:
-        """Microphone & voice: one test, one training, the wake word, the devices, and calls."""
+        """Voice: one test, one training, the wake word, the devices, and calls."""
         name = prefs.name()
         active = facts.get("active") or [f"Hey {name}"]
         self._mic_test_section(page, active[0])      # the hero card: stays open for the voice rows below
@@ -1728,7 +1767,7 @@ class SettingsWindow:
         page.end()
 
     def _voice_more_rows(self, page, facts: dict, active: list) -> None:
-        """Microphone & voice ▸ More voice options (a sheet, or inline with All settings): the rare rows of every
+        """Voice ▸ More voice options (a sheet, or inline with All settings): the rare rows of every
         card above, then a wake phrase of the user's own (its card stays open for the caller to close)."""
         name = prefs.name()
         if facts["enrolled"]:
@@ -1747,7 +1786,7 @@ class SettingsWindow:
         self._wake_section(page, active)
 
     def _voice_lock_rows(self, page, facts: dict) -> None:
-        """Microphone & voice ▸ More voice lock options."""
+        """Voice ▸ More voice lock options."""
         self._row_popup(page, "lock_strictness", "Voice lock strictness", STRICTNESS, w=220,
                         hint="Misses you often: train again where you sit, or choose Relaxed. Someone else gets "
                              "through: choose Strict.")
@@ -2057,12 +2096,12 @@ class SettingsWindow:
         page.end()
 
     def _speaking_more_rows(self, page) -> None:
-        """Speaking ▸ Speaking style: how every voice says it, and the captions."""
+        """Voice ▸ Speaking ▸ Speaking style: how every voice says it, and the captions."""
         self._style_rows(page)
         self._row_switch(page, "word_animation", "Word-by-word captions")
 
     def _style_rows(self, page) -> None:
-        """Speaking ▸ Speaking style: how every voice says it (a short line, or a preset)."""
+        """Voice ▸ Speaking ▸ Speaking style: how every voice says it (a short line, or a preset)."""
         card, top, x, h = page.row("Style", "Pace, mood, accent - for every voice.", control_w=350)
         self._style_field = self._text(card, "speaking_style", x, top + (h - 24) / 2, 250, "e.g. warm and calm",
                                        settle=3.0)
@@ -2090,7 +2129,7 @@ class SettingsWindow:
         return found
 
     def _devices_section(self, page, facts: dict) -> None:
-        """Microphone & voice ▸ Microphone and speaker. `facts` from _facts_voice (CoreAudio, read off the main
+        """Voice ▸ Microphone and speaker. `facts` from _facts_voice (CoreAudio, read off the main
         thread)."""
         page.section("Microphone and speaker")
         self._row_popup(page, "input_device", "Microphone", facts["inputs"], w=230)
@@ -2098,7 +2137,7 @@ class SettingsWindow:
         page.end("Changes apply at once; the microphone restarts in about a second.")
 
     def _mic_more_rows(self, page) -> None:
-        """Microphone & voice ▸ More microphone options."""
+        """Voice ▸ More microphone options."""
         self._row_switch(page, "bluetooth_mic", "Listen with AirPods' mic",
                          "Off: with AirPods or other Bluetooth earbuds, “Hey Mint” is heard by the Mac's own "
                          "microphone, so your earbuds keep their full sound. On: their mic (calls-quality sound "
@@ -2107,7 +2146,7 @@ class SettingsWindow:
                         hint="Automatic: off with headphones, on with speakers.")
 
     def _calls_section(self, page, facts: dict) -> None:
-        """Microphone & voice ▸ Calls and meetings: one choice for the two prefs it is made of - share_mic (make
+        """Voice ▸ Calls and meetings: one choice for the two prefs it is made of - share_mic (make
         way for a call at all) and listen_in_calls (while making way, still listen for the wake word)."""
         name = prefs.name()
         phrase = (facts.get("active") or [f"Hey {name}"])[0]
@@ -2134,7 +2173,7 @@ class SettingsWindow:
         page.end()
 
     def _call_apps_rows(self, page, facts: dict) -> None:
-        """Microphone & voice ▸ Other call apps."""
+        """Voice ▸ Other call apps."""
         users = facts["mic_users"]
         self._seen = users
         self.mic_users = page.text("Using the microphone now: " + ", ".join(sorted({u["name"] for u in users}))
@@ -4808,7 +4847,10 @@ class SettingsWindow:
         self.page_key = page_for(self.page_key)
         title = page_title(self.page_key)
         left = 0.0
-        if side_key(self.page_key) != self.page_key:
+        tabs = TABS.get(side_key(self.page_key))
+        if tabs:
+            title = page_title(side_key(self.page_key))
+        if is_app(self.page_key):
             from mint.ui import settings_apps
             self._back_button(content, SIDEBAR + PAD, H - 56)
             left = 36.0
@@ -4816,7 +4858,11 @@ class SettingsWindow:
         self._label(content, title, SIDEBAR + PAD + left, H - 58, body_w - 2 * PAD - (300 if left else 220) - left, h=28, size=20, bold=True)
         if self.page_key in ADVANCED_PAGES:
             self._advanced_switch(content, W - PAD - 200, H - 56, 200)
-        scroll = AppKit.NSScrollView.alloc().initWithFrame_(AppKit.NSMakeRect(SIDEBAR, 0, body_w, H - 70))
+        body_h = H - 70
+        if tabs:
+            self._tabs(content, tabs, SIDEBAR + PAD, H - 98, body_w - 2 * PAD - 4)
+            body_h -= 38
+        scroll = AppKit.NSScrollView.alloc().initWithFrame_(AppKit.NSMakeRect(SIDEBAR, 0, body_w, body_h))
         scroll.setHasVerticalScroller_(True)
         scroll.setAutohidesScrollers_(True)
         scroll.setDrawsBackground_(False)
@@ -4825,11 +4871,23 @@ class SettingsWindow:
         doc.addSubview_(column)
         page = self._build_page(column, body_w - 2 * PAD - 4)
         column.setFrame_(AppKit.NSMakeRect(PAD, 8, body_w - 2 * PAD, page.y))
-        doc.setFrame_(AppKit.NSMakeRect(0, 0, body_w, max(page.y + 24, H - 70)))
+        doc.setFrame_(AppKit.NSMakeRect(0, 0, body_w, max(page.y + 24, body_h)))
         scroll.setDocumentView_(doc)
         content.addSubview_(scroll)
         self._scroll = scroll
         self.window.setContentView_(content)
+
+    def _tabs(self, view, tabs, x: float, y: float, w: float) -> None:
+        """Two pages under one name: which one shows."""
+        switch = AppKit.NSSegmentedControl.segmentedControlWithLabels_trackingMode_target_action_(
+            [name for _, name in tabs], AppKit.NSSegmentSwitchTrackingSelectOne, None, None)
+        switch.setFrame_(AppKit.NSMakeRect(x, y, w, 26))
+        switch.setSegmentDistribution_(AppKit.NSSegmentDistributionFillEqually)
+        keys = [key for key, _ in tabs]
+        switch.setSelectedSegment_(keys.index(self.page_key))
+        switch.setAccessibilityLabel_("Part of this page")
+        self._on(switch, lambda c: self.select(keys[c.selectedSegment()]))
+        view.addSubview_(switch)
 
     def _back_button(self, view, x: float, y: float) -> None:
         """Before an app's title: back to the page with all of them."""
@@ -4858,7 +4916,8 @@ class SettingsWindow:
         from mint.ui import settings_apps
         settings_apps.app_page(self, page, facts)
 
-    # The sidebar: Search, then the pages in groups - or, while something is typed, what it finds.
+    # The sidebar: Search, the Mint apps card, a few rows, blocks, and three blocks that stay at the bottom - or, while
+    # something is typed, what it finds.
 
     def _search_box(self, view) -> None:
         """The search field at the top of the sidebar. Kept across rebuilds (so typing in it carries on)."""
@@ -4888,6 +4947,7 @@ class SettingsWindow:
                 return
         self._query = query
         self._fill_sidebar()
+        self._side_to(0.0)
 
     def _open_result(self, key: str, anchor: str) -> None:
         self._query = ""
@@ -4899,19 +4959,32 @@ class SettingsWindow:
         """What is below the search field. It scrolls when many apps are pinned, and stays where it was."""
         before = getattr(self, "_side", None)
         y = before.contentView().bounds().origin.y if before is not None else 0.0
-        side = self._side = AppKit.NSScrollView.alloc().initWithFrame_(AppKit.NSMakeRect(0, 74, SIDEBAR, H - 74))
+        side = self._side = AppKit.NSScrollView.alloc().initWithFrame_(AppKit.NSMakeRect(0, 74, SIDEBAR, SIDE_H))
         side.setHasVerticalScroller_(True)
         side.setAutohidesScrollers_(True)
         side.setScrollerStyle_(AppKit.NSScrollerStyleOverlay)
         side.setDrawsBackground_(False)
         side.setVerticalScrollElasticity_(AppKit.NSScrollElasticityNone)
-        self._sidebar_items = _SettingsFlipped.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, SIDEBAR, H - 74))
+        self._sidebar_items = _SettingsFlipped.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, SIDEBAR, SIDE_H))
         side.setDocumentView_(self._sidebar_items)
         view.addSubview_(side)
+        foot = self._sidebar_foot = _SettingsFlipped.alloc().initWithFrame_(AppKit.NSMakeRect(0, H - FOOT_H, SIDEBAR, FOOT_H))
+        view.addSubview_(foot)
         self._fill_sidebar()
-        most = self._sidebar_items.frame().size.height - (H - 74)
-        if y > 0 and most > 0:
-            side.contentView().scrollToPoint_(AppKit.NSMakePoint(0, min(y, most)))
+        lit, was = self._side_lit(), self.__dict__.get("_side_was")
+        self._side_was = lit
+        if lit != was and not str(getattr(self, "_query", "") or "").strip():       # another page: its row is in sight
+            row = next((v.frame() for v in self._sidebar_items.subviews() if getattr(v, "key", None) == lit), None)
+            if row is not None and not y <= row.origin.y <= y + SIDE_H - row.size.height:
+                y = row.origin.y - (SIDE_H - row.size.height) / 2
+        self._side_to(y)
+
+    def _side_to(self, y: float) -> None:
+        """Scroll the sidebar's list there, or as far as it goes."""
+        side = self._side
+        y = max(0.0, min(y, self._sidebar_items.frame().size.height - SIDE_H))
+        if side.contentView().bounds().origin.y != y:
+            side.contentView().scrollToPoint_(AppKit.NSMakePoint(0, y))
             side.reflectScrolledClipView_(side.contentView())
 
     def _side_lit(self) -> str:
@@ -4926,31 +4999,35 @@ class SettingsWindow:
         settings_apps.read(self)
         self._fill_side(box)
         bottom = max((v.frame().origin.y + v.frame().size.height for v in box.subviews()), default=0.0)
-        box.setFrameSize_(AppKit.NSMakeSize(SIDEBAR, max(H - 74, bottom + 12)))
+        box.setFrameSize_(AppKit.NSMakeSize(SIDEBAR, max(SIDE_H, bottom + 4)))
+        if bottom + 4 > SIDE_H:
+            self._side.flashScrollers()                    # many are pinned: there is more below
 
     def _fill_side(self, box) -> None:
-        for view in list(box.subviews()):
+        foot = self._sidebar_foot
+        for view in [*box.subviews(), *foot.subviews()]:
             view.removeFromSuperview()
+        line = AppKit.NSBox.alloc().initWithFrame_(AppKit.NSMakeRect(12, 0, SIDEBAR - 24, 1))
+        line.setBoxType_(AppKit.NSBoxSeparator)
+        foot.addSubview_(line)
+        self._blocks(foot, SIDE_BLOCKS, 10.0)
+        self._blocks(foot, SIDE_FOOT, 134.0, cols=3, h=50.0)
         accent = AppKit.NSColor.controlAccentColor()
         query = str(getattr(self, "_query", "") or "").strip()
         icons = dict((k, i) for k, _, i in PAGES)
         if query:
             found = search(query)
-            entries = [(key, anchor, label.split(" ▸ ")[-1] if " ▸ " in label else label,
-                        label.split(" ▸ ")[0] if " ▸ " in label else "") for key, anchor, label in found]
+            entries = [(key, anchor, label.rpartition(" ▸ ")[2], label.rpartition(" ▸ ")[0]) for key, anchor, label in found]
             if not entries:
                 self._label(box, "Nothing found", 20, 8, SIDEBAR - 40, size=12, alpha=0.5)
                 return
         else:
-            entries = [(key, "", title, "") for key, title, _ in PAGES if key not in MINT_APPS and key != "mint_apps"]
+            entries = [(key, "", page_title(key), "") for key in SIDE_ROWS]
         y = 2.0
         if not query:
             from mint.ui import settings_apps
             y += settings_apps.front_card(self, box, y)
-            y += settings_apps.pins(self, box, y)
         for key, anchor, title, where in entries:
-            if not query and key in GROUP_STARTS:
-                y += 10
             tall = bool(where)
             item = _SettingsSideItem.alloc().initWithFrame_(AppKit.NSMakeRect(10, y, SIDEBAR - 20, 40 if tall else 28))
             item.owner, item.key, item.anchor, item.found = self, key, anchor, bool(query)
@@ -4975,6 +5052,35 @@ class SettingsWindow:
             item.setAccessibilityLabel_(f"{where} {title}".strip())
             box.addSubview_(item)
             y += (44 if tall else 29)
+        if not query:
+            settings_apps.pins(self, box, y + 6)
+
+    def _blocks(self, box, keys, y: float, cols: int = 2, h: float = 54.0) -> None:
+        """Pages as blocks beside each other."""
+        gap, icons = 8.0, {k: i for k, _, i in PAGES}
+        w = (SIDEBAR - 20 - gap * (cols - 1)) / cols
+        for n, key in enumerate(keys):
+            row, col = divmod(n, cols)
+            block = _SettingsSideBlock.alloc().initWithFrame_(AppKit.NSMakeRect(10 + col * (w + gap), y + row * (h + gap), w, h))
+            block.owner, block.key, block.anchor, block.found = self, key, "", False
+            block.setWantsLayer_(True)
+            block.layer().setCornerRadius_(10)
+            glyph = AppKit.NSImageView.alloc().initWithFrame_(AppKit.NSMakeRect((w - 20) / 2 if cols > 2 else 11, 8, 20, 20))
+            glyph.setImage_(AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_(icons[key], None))
+            glyph.setImageScaling_(AppKit.NSImageScaleProportionallyUpOrDown)
+            block.addSubview_(glyph)
+            side = 0.0 if cols > 2 else 9.0
+            name = self._label(block, SIDE_NAMES.get(key, page_title(key)), side, h - 21, w - 2 * side, h=16,
+                               size=11 if cols > 2 else 12)
+            if cols > 2:
+                name.setAlignment_(AppKit.NSTextAlignmentCenter)
+            block.glyph, block.name = glyph, name
+            block.paint()
+            block.setToolTip_(page_title(key))
+            block.setAccessibilityElement_(True)
+            block.setAccessibilityRole_(AppKit.NSAccessibilityButtonRole)
+            block.setAccessibilityLabel_(page_title(key))
+            box.addSubview_(block)
 
     def _advanced_switch(self, view, x: float, y: float, w: float):
         """Top right of a page: Essentials | All settings - the "settings_advanced" pref, for every page."""
@@ -5047,7 +5153,7 @@ class SettingsWindow:
         self.window = None
         self._handlers.clear()              # they hold the closed page's controls
         self._ended_handlers.clear()
-        self._scroll = self._side = self._sidebar_items = self._search_field = self._advanced_control = None
+        self._scroll = self._side = self._sidebar_items = self._sidebar_foot = self._search_field = self._advanced_control = None
         self._query = ""
         self._free_wanted, self._free_waiting, self._typed_at = [], False, -1e9     # a reopened window starts clean
         from mint.ui import settings_sheets

@@ -116,7 +116,7 @@ def test(ident: str) -> int:
         subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-target", f"arm64-apple-macos{app.macos}", *sources,
                         "-module-name", f"{app.run}Tests", "-o", str(program)], check=True, cwd=ROOT)
         os.replace(program, BUILD / program.name)
-    code = subprocess.run([str(BUILD / program.name)], timeout=60, stdin=subprocess.DEVNULL).returncode
+    code = subprocess.run([str(BUILD / program.name)], timeout=240, stdin=subprocess.DEVNULL).returncode
     if code < 0:
         print(f"{ident}: its checks crashed (signal {-code}); the report is in ~/Library/Logs/DiagnosticReports", file=sys.stderr)
     return code

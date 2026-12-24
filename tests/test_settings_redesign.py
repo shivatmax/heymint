@@ -570,6 +570,11 @@ def test_search_finds_the_page(query, page):
     assert found and found[0][0] == page, found[:3]
 
 
+@pytest.mark.parametrize("query", ["microphone sensitivity", "mic wake word", "microphone phrase", "mic lock", "listening"])
+def test_the_voice_page_is_still_found_by_its_old_name(query):
+    assert settings_window.search(query)[0][0] == "voice"
+
+
 def test_search_with_nothing_typed_finds_nothing():
     assert settings_window.search("") == [] and settings_window.search("   ") == []
 
@@ -582,7 +587,7 @@ def test_sidebar_search_lists_results_and_opens_one(fresh_prefs, monkeypatch, ag
     win.show("general")
     try:
         groups = [v for v in win._sidebar_items.subviews() if isinstance(v, settings_window._SettingsSideItem)]
-        assert len(groups) == len(settings_window.PAGES) - len(settings_window.MINT_APPS)
+        assert len(groups) == 1 + len(settings_window.SIDE_ROWS)
         win._search_field.setStringValue_("wake")
         win._searched(win._search_field)
         found = [v for v in win._sidebar_items.subviews() if isinstance(v, settings_window._SettingsSideItem)]
@@ -591,7 +596,7 @@ def test_sidebar_search_lists_results_and_opens_one(fresh_prefs, monkeypatch, ag
         found[0].mouseDown_(None)
         assert win.page_key == "voice" and str(win._search_field.stringValue()) == ""
         assert len([v for v in win._sidebar_items.subviews()
-                    if isinstance(v, settings_window._SettingsSideItem)]) == len(settings_window.PAGES) - len(settings_window.MINT_APPS)
+                    if isinstance(v, settings_window._SettingsSideItem)]) == 1 + len(settings_window.SIDE_ROWS)
     finally:
         win.window.close()
 

@@ -175,7 +175,7 @@ def test_merged_pages_keep_their_old_keys():
     (settings_page="apple_shortcuts") still land there."""
     keys = [key for key, _, _ in settings_window.PAGES]
     assert not {"audio", "apple_shortcuts"} & set(keys)
-    assert dict((k, t) for k, t, _ in settings_window.PAGES)["voice"] == "Microphone & voice"
+    assert dict((k, t) for k, t, _ in settings_window.PAGES)["voice"] == "Voice"
     assert dict((k, t) for k, t, _ in settings_window.PAGES)["accounts"] == "Accounts"
     assert dict((k, t) for k, t, _ in settings_window.PAGES)["connectors"] == "Connectors"
     assert dict((k, t) for k, t, _ in settings_window.PAGES)["storage"] == "Permissions & Privacy"

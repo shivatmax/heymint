@@ -733,7 +733,7 @@ click it to open the chat.
 - **Mint apps have their own card** at the top of the Settings sidebar: the icons of the ones on your Mac, and how many more
   you can add. **Get more** on its page goes to those; **Make your own** opens the guide for building one.
 - **Pin an app** (the **Pin** button at the top of its page, or the pin on its tile): it gets a row of its own in the Settings sidebar,
-  right under Mint apps, and opens with one click. Works for Dictation, Meetings and every other app on your Mac; Pinned takes it out.
+  under the pages, and opens with one click. Works for Dictation, Meetings and every other app on your Mac; Pinned takes it out.
 - **Mint Windows and Mint Switches are optional:** Settings ▸ Mint apps ▸ Get more ▸ **Install** (or say "install Mint Windows"),
   ready at once and offline. Without them there are no tabs, menu or shortcuts of them; asking by voice works either way.
 - **Switches in the notch** (Mint Switches): the open notch has a Switches tab with these as tiles (dark mode, keep awake, hidden
@@ -1545,7 +1545,7 @@ target is found in the front window), `harness_probe_attrs {"role": "AXRow"}`,
 | "has not allowed Mint to control that app" | System Settings ▸ Privacy & Security ▸ Automation ▸ Mint |
 | browser: "does not allow JavaScript from Apple Events" | Fine: reading and clicking still work through Accessibility. For `js`, turn it on in Chrome's View ▸ Developer menu |
 | "macOS did not let Mint read it" | System Settings ▸ Privacy & Security ▸ Files and Folders ▸ Mint |
-| The menu says "Microphone off - Hey Mint can't hear you" | The microphone setting is off (Settings ▸ Microphone & voice). The menu's **Turn microphone on** row switches it on; the Ear and Mint follow at once. While Mint is resting and you hover the notch, the little face that appears beside it is a grey ring with a slash instead of the mint face while it is off |
+| The menu says "Microphone off - Hey Mint can't hear you" | The microphone setting is off (Settings ▸ Voice). The menu's **Turn microphone on** row switches it on; the Ear and Mint follow at once. While Mint is resting and you hover the notch, the little face that appears beside it is a grey ring with a slash instead of the mint face while it is off |
 | The menu says "Paused - automations off" and the icon is dimmed | **Pause everything** is on; **Resume everything** in the same menu turns automations back on |
 | "Mint is hidden and the microphone is off" | Both "Hidden until needed" and the microphone are off, so nothing shows and nothing listens (the notch keeps a small grey ring so you can see Mint is there): turn the microphone on from the menu, or click the notch |
 | Mint "restarts" every few minutes | It does not crash: if you chose a time in Settings ▸ **Free memory when asleep** (`unload_after_minutes`; the default is **Never** since 1.0.2, which keeps Mint loaded so the notch answers a hover at once, at about 250-330 MB of memory), after that idle time it frees its memory and the Ear reloads it on the next wake word (mint.log: "reloaded ... had unloaded itself"). Hovering the notch (resting the pointer on it for a moment) or clicking it brings Mint back too. It stays loaded while Settings or any Mint window is open and for 5 minutes after the last one closed. An install or update stops the Ear with SIGTERM; mint.log says `[ear] quitting: SIGTERM (an install ...)` |
