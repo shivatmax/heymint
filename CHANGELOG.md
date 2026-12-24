@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.9.0 (2026-12-25)
+
 - **Mint Face ID.** A new small app under Settings ▸ Mint apps ▸ Get more: look at your locked Mac, blink, and it unlocks. Teaching
   it your face takes about 15 seconds, and you can add other people, or more looks of yourself. The camera is on only while your
   Mac is locked and awake or you add or try a face, no picture is kept, and nothing is sent. Your faces and your password are locked with this Mac's
