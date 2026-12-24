@@ -819,6 +819,20 @@ click it to open the chat.
     very old files have, don't go along in an archive.
   - Compressed files can go to the Trash by themselves (off at first): only after the archive was read back, every file in it is the same, and
     nothing changed meanwhile. With lighter copies in it, your files stay.
+- **Mint Drops** (from Get more): copy two things within a minute (a screenshot is one too) and a small mint drop hangs at the top of the
+  screen, until the second of them is forgotten. One copy alone brings no drop; ⌃⌥B shows it all the same. The number on the drop is how
+  many things are there. Click it for the last two minutes (1, 5 or 10 in its settings): texts, links, colours, pictures, files and screenshots.
+  - **Click one** and it is pasted where you were typing. **For several**, click the circle on each (or ⇧-click), then Paste: they go in
+    in the order of their numbers. Texts are pasted together, one below the other; pictures go one by one. If you go to another app
+    meanwhile, it stops.
+  - **⌃⌥B** opens it for the keyboard: 1 to 9 paste, the arrows move, Space picks, ⌘A picks all, Return pastes, Esc closes.
+  - The list closes by itself when the first thing on it is due to be forgotten (up to a minute later while you use it), and when the
+    screen locks.
+  - **Drag the drop** to where you like it. Right-click it to forget everything at once, or for its settings.
+  - **Screenshots** that macOS saves as a file show when the small preview in the corner is gone; ⌃⇧⌘4 (to the clipboard) shows at once.
+    macOS may ask once if Mint may look at the folder they go to, usually the Desktop.
+  - **Not shown:** what a password app marks as hidden, and what comes from your iPhone's clipboard. Other things that look like a
+    password, key or card number show as dots. It is all in memory: nothing is saved. Mint Clipboard (⌃⌥V) is the one that remembers for 7 days.
 - **Hidden files:** Finder reads this only when it starts, so Mint asks Finder to quit and opens it again with the same
   folders (about a second). While Finder is copying it refuses to quit; Mint then changes nothing and says so. If
   Mint may not ask Finder which folders are open, it says they weren't opened again.

@@ -411,6 +411,14 @@ passed on, and any wrong checksum is an error, also where the library only warns
 plain tar, which has no checksums; a tar that ends too early is told.) Several parts are read as one by its own reader (`Source`):
 `archive_read_open_filenames` in macOS's version crashes now and then.
 
+**Mint Drops** (`mint-apps/drops`) keeps what was copied in memory, for minutes. macOS tells nobody of a copy, so it is the one app with a
+timer: it reads the clipboard's change count every 0.8 s, every 3 s when no key or pointer moved for a minute, and never while the screen is
+off or locked (9 MB, 0 % CPU). Saved screenshots come from a watch on their folder, known by macOS's own mark on the file
+(`kMDItemIsScreenCapture`), so in any language. A tool that borrows the clipboard for a paste (dictation, Mint's or another's) puts back what
+was there within a second: `Shelf` sees the old contents return and drops what was in between. Mint also marks what it puts
+back (`app.heymint.put-back`), for when all of that fell between two looks. Only after that
+second does the drop show for a text, and only when two things were copied within a minute, until the second of them is forgotten (`Shelf.due`). What is marked concealed, transient or automatic, or comes from another device, is never read.
+
 Mint stays loaded by default (`unload_after_minutes` 0), so a hover on the notch is answered at once. Asleep, with the
 pointer away, nothing repeats on a short timer: every UI ticker (`gfx.pace`: notch, orb, island, agents bar, sharing
 keeper, the notch views) falls from 30 a second to a calm 1 s and then to `gfx.STANDBY` (30 s) once nothing has

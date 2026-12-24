@@ -98,7 +98,11 @@ def _board_items(board) -> list[dict]:
         return out
 
 
+PUT_BACK = "app.heymint.put-back"      # on what Mint puts back: not a new copy (Mint Drops looks for it, mint-apps/drops)
+
+
 def _put_items(board, items: list[dict]) -> None:
+    """What was on the clipboard before Mint borrowed it."""
     board.clearContents()
     made = []
     for kinds in items:
@@ -107,6 +111,7 @@ def _put_items(board, items: list[dict]) -> None:
             item.setData_forType_(data, kind)
         made.append(item)
     if made:
+        made[0].setData_forType_(AppKit.NSData.dataWithBytes_length_(b"1", 1), PUT_BACK)
         board.writeObjects_(made)
 
 
@@ -121,10 +126,14 @@ class _Clipboard:
         # Borrowed again before the last restore: what is there now is Mint's own paste, not the user's.
         mine = _borrowed["count"] is not None and self.board.changeCount() == _borrowed["count"]
         self.saved = _borrowed["items"] if mine else _board_items(self.board)
+        self.found = self.board.changeCount()
         return self
 
     def __exit__(self, *exc) -> None:
         ours, saved = self.board.changeCount(), self.saved
+        if ours == self.found:             # nothing was written: what is there may be a copy the user made just now
+            BOARD_LOCK.release()
+            return
         _borrowed.update(count=ours, items=saved)
 
         def restore():

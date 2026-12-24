@@ -399,6 +399,14 @@ html:not(.js) .ticker{grid-template-columns:minmax(0,1fr)}html:not(.js) .ticker 
 .ad-zip div{position:relative;width:min(230px,100%);height:88px;border-radius:0 0 24px 24px;background:var(--black)}
 .ad-zip b{position:absolute;left:22px;right:22px;top:24px;height:14px;background:repeating-linear-gradient(90deg,var(--field-mint) 0 8px,transparent 8px 16px) 0 0/100% 5px no-repeat,repeating-linear-gradient(90deg,transparent 0 8px,var(--field-mint) 8px 16px) 0 100%/100% 5px no-repeat}
 .ad-zip em{position:absolute;right:34px;top:20px;width:16px;height:38px;border-radius:5px 5px 8px 8px;background:var(--field-sun)}
+.ad-drop{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding-bottom:22px}
+.ad-drop::before{content:"";width:132px;height:22px;flex:none;border-radius:0 0 14px 14px;background:var(--black)}
+.ad-drop>i{width:30px;height:30px;border-radius:0 50% 50% 50%;transform:rotate(45deg);background:var(--field-mint)}
+.ad-drop p{display:flex;gap:10px;width:100%;max-width:300px;margin:0}
+.ad-drop span{flex:1;min-width:0;height:84px;border-radius:0 0 14px 14px;background:var(--win);padding:16px 12px;display:grid;gap:9px;align-content:start;position:relative}
+.ad-drop span b{height:7px;border-radius:4px;background:var(--tile-2)}.ad-drop span b+b{width:62%}
+.ad-drop .shot{background:linear-gradient(var(--field-sun) 0 0) 50% 14px/calc(100% - 24px) 40px no-repeat,var(--win)}
+.ad-drop .on::after{content:"";position:absolute;right:-6px;top:-8px;width:22px;height:22px;border-radius:50%;background:var(--field-mint);border:4px solid var(--black);box-sizing:border-box}
 .ad-make{grid-column:1/-1;background:var(--field-deep);color:var(--on-deep);display:grid;grid-template-columns:5fr 6fr;gap:32px clamp(28px,5vw,80px);padding:44px 40px 48px}
 .ad-make h3{font-size:var(--step-head);letter-spacing:-.05em;line-height:.95}.ad-make div p{margin:18px 0 28px;max-width:32em}
 .wrap .ad-make .btn{background:var(--field-mint);color:var(--on-field)}
