@@ -72,6 +72,7 @@ reviewed first, and one that is off uses no memory.
 | Add-on | What it does |
 |---|---|
 | **Mint Peek** | Your windows as pictures from the Dock, and <kbd>⌥Tab</kbd> through all of them |
+| **Mint Quit** | Close an app's last window and the app quits, instead of staying open in the Dock |
 | **Mint Windows** | Halves, corners, thirds and grids: with shortcuts, by dragging to an edge, or from the notch |
 | **Mint Switches** | Dark mode, keep awake, hidden files and more, one click away in the notch |
 | **Mint Widgets** | 22 soft widgets on your desktop: calendar, clocks, weather, notes, to do, focus timer and more, with themes |
@@ -227,8 +228,8 @@ of an app in a grid or side by side. Mint takes over your choices. It has no Tod
 <summary><b>Can I add more small apps, or make one?</b></summary>
 <br>
 Yes. Settings ▸ Mint apps ▸ Get more has apps that are there only when you click Install: Mint Windows,
-Mint Switches, Mint Peek (your windows as pictures from the Dock, and ⌥Tab through all of them), and Mint Widgets,
-22 soft widgets on your desktop that take their colours from your wallpaper. An app is a folder in <a href="mint-apps"><code>mint-apps</code></a>:
+Mint Switches, Mint Peek (your windows as pictures from the Dock, and ⌥Tab through all of them), Mint Widgets (22 soft
+widgets on your desktop, in the colours of your wallpaper) and Mint Quit (close an app's last window and the app quits). An app is a folder in <a href="mint-apps"><code>mint-apps</code></a>:
 follow <a href="mint-apps/README.md">its guide</a>, open a pull request, and it can show up for everyone.
 </details>
 

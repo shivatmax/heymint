@@ -12,13 +12,9 @@ import ApplicationServices
 
 // --- functions without a header --------------------------------------------------------------------------------------------
 
-@_silgen_name("_AXUIElementGetWindow") private func _AXUIElementGetWindow(_ element: AXUIElement, _ id: inout CGWindowID) -> AXError
 @_silgen_name("CGSMainConnectionID") private func CGSMainConnectionID() -> UInt32
 @_silgen_name("CGSHWCaptureWindowList")
 private func CGSHWCaptureWindowList(_ connection: UInt32, _ windows: UnsafePointer<UInt32>, _ count: UInt32, _ options: UInt32) -> Unmanaged<CFArray>?
-@_silgen_name("CGSCopySpacesForWindows")
-private func CGSCopySpacesForWindows(_ connection: UInt32, _ mask: UInt64, _ windows: CFArray) -> Unmanaged<CFArray>?
-@_silgen_name("CGSCopyManagedDisplaySpaces") private func CGSCopyManagedDisplaySpaces(_ connection: UInt32) -> Unmanaged<CFArray>?
 
 private struct Serial { var high: UInt32 = 0, low: UInt32 = 0 }
 @_silgen_name("GetProcessForPID") private func GetProcessForPID(_ pid: pid_t, _ serial: UnsafeMutablePointer<Serial>) -> OSStatus
@@ -28,47 +24,6 @@ private typealias PostRecord = @convention(c) (UnsafeMutableRawPointer, UnsafeMu
 private let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
 private let setFront = dlsym(skyLight, "_SLPSSetFrontProcessWithOptions").map { unsafeBitCast($0, to: SetFront.self) }
 private let postRecord = dlsym(skyLight, "SLPSPostEventRecordTo").map { unsafeBitCast($0, to: PostRecord.self) }
-
-// --- Accessibility, in short -------------------------------------------------------------------------------------------------
-
-extension AXUIElement {
-    static func app(_ pid: pid_t) -> AXUIElement {
-        let element = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(element, 0.3)          // an app that hangs must not hold the others
-        return element
-    }
-
-    func get(_ name: String) -> CFTypeRef? {
-        var value: CFTypeRef?
-        return AXUIElementCopyAttributeValue(self, name as CFString, &value) == .success ? value : nil
-    }
-
-    func text(_ name: String) -> String? { get(name) as? String }
-    func flag(_ name: String) -> Bool { get(name) as? Bool ?? false }
-    func list(_ name: String) -> [AXUIElement] { get(name) as? [AXUIElement] ?? [] }
-
-    func element(_ name: String) -> AXUIElement? {
-        guard let value = get(name), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
-        return (value as! AXUIElement)
-    }
-
-    /// On the screen, from the top left of the main display.
-    var frame: CGRect? {
-        var point = CGPoint.zero, size = CGSize.zero
-        guard let at = get(kAXPositionAttribute), let big = get(kAXSizeAttribute),
-              CFGetTypeID(at) == AXValueGetTypeID(), CFGetTypeID(big) == AXValueGetTypeID(),
-              AXValueGetValue(at as! AXValue, .cgPoint, &point), AXValueGetValue(big as! AXValue, .cgSize, &size) else { return nil }
-        return CGRect(origin: point, size: size)
-    }
-
-    var windowID: CGWindowID? {
-        var id: CGWindowID = 0
-        return _AXUIElementGetWindow(self, &id) == .success && id != 0 ? id : nil
-    }
-
-    @discardableResult func press(_ action: String = kAXPressAction) -> Bool { AXUIElementPerformAction(self, action as CFString) == .success }
-    @discardableResult func set(_ name: String, _ value: CFTypeRef) -> Bool { AXUIElementSetAttributeValue(self, name as CFString, value) == .success }
-}
 
 // --- one window ----------------------------------------------------------------------------------------------------------------
 
@@ -117,23 +72,12 @@ enum Windows {
         return (mine.first { real.contains($0.id) } ?? mine[0]).id
     }
 
-    /// The desktops on screen now, one per display.
-    private static func current() -> Set<UInt64> {
-        let displays = CGSCopyManagedDisplaySpaces(CGSMainConnectionID())?.takeRetainedValue() as? [[String: Any]] ?? []
-        return Set(displays.compactMap { (($0["Current Space"] as? [String: Any])?["id64"] as? NSNumber)?.uint64Value })
-    }
-
-    private static func elsewhere(_ id: CGWindowID, _ current: Set<UInt64>) -> Bool {
-        let spaces = CGSCopySpacesForWindows(CGSMainConnectionID(), 7, [NSNumber(value: id)] as CFArray)?.takeRetainedValue() as? [NSNumber] ?? []
-        return !spaces.isEmpty && current.isDisjoint(with: spaces.map(\.uint64Value))
-    }
-
     /// The windows of these apps, the front one first; the ones not on this desktop last.
     static func of(_ apps: [NSRunningApplication], _ which: Which) -> [Window] {
         let all = seen(.optionAll)
         let order = Dictionary(all.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         let onScreen = Set(all.filter(\.onScreen).map(\.id))
-        let here = current()
+        let here = Desktops.current()
         var found = [[Window]](repeating: [], count: apps.count)
         let lock = NSLock()
         DispatchQueue.concurrentPerform(iterations: apps.count) { n in
@@ -154,7 +98,7 @@ enum Windows {
             }
             if which.spaces {
                 for window in mine.values where !reached.contains(window.id) && !window.onScreen && !window.title.isEmpty
-                    && elsewhere(window.id, here) {
+                    && Desktops.elsewhere(window.id, here) {
                     windows.append(Window(id: window.id, app: app, title: window.title, frame: window.frame, minimized: false, visible: false, element: nil))
                 }
             }

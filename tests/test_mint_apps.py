@@ -74,7 +74,7 @@ def test_every_app_of_the_repository_is_as_the_guide_says():
         import mint_apps as tool
     finally:
         sys.path.pop(0)
-    assert "peek" in tool.every()
+    assert {"peek", "quit"} <= set(tool.every())
     assert {ident: tool.problems(ident) for ident in tool.every() if tool.problems(ident)} == {}
 
 
@@ -98,6 +98,8 @@ def test_the_apps_pass_their_own_checks():
     ({"settings": [{"title": "A", "rows": [{"key": "a", "type": "text", "title": "A", "default": ""}]}]}, "type"),
     ({"settings": [{"title": "A", "rows": [{"key": "a", "type": "button", "title": "A", "label": "Go", "command": "none"}]}]}, "command"),
     ({"settings": [{"title": "A", "rows": [{"key": "a", "type": "button", "title": "A", "command": "open"}]}]}, "label"),
+    ({"settings": [{"title": "A", "rows": [{"key": "a", "type": "apps", "title": "A", "default": "com.apple.TextEdit"}]}]}, "default"),
+    ({"settings": [{"title": "A", "rows": [{"key": "a", "type": "apps", "title": "A", "default": ["Text Edit"]}]}]}, "bundle"),
     ({"settings": [{"title": "A", "rows": [{"key": "a", "type": "switch", "title": "A", "default": True}] * 2}]}, "same key")])
 def test_what_app_json_may_not_say(change, word):
     mint_apps.parse(said())
@@ -130,6 +132,37 @@ def test_options_have_defaults_and_keep_only_what_was_changed():
     assert mint_apps.values(app) == {"live": True, "unit": "words"} and not mint_apps.is_on("tally")
     prefs.set("mint_apps", ["broken"])
     assert mint_apps.values(app) == {"live": True, "unit": "words"}
+
+
+STAY = {"title": "Stay", "rows": [{"key": "stay", "type": "apps", "title": "Stay open", "default": ["com.apple.TextEdit"]}]}
+
+
+def test_a_list_of_apps_keeps_what_was_chosen():
+    app = place(said(settings=[STAY]))
+    assert mint_apps.values(app) == {"stay": ["com.apple.TextEdit"]}
+    mint_apps.set_value(app, "stay", ["com.apple.TextEdit", "com.example.notes"])
+    assert mint_apps.values(app)["stay"] == ["com.apple.TextEdit", "com.example.notes"]
+    mint_apps.set_value(app, "stay", [])                          # none at all is a choice too
+    assert mint_apps.values(app)["stay"] == [] and prefs.get("mint_apps")["tally"]["set"] == {"stay": []}
+    mint_apps.set_value(app, "stay", ["com.apple.TextEdit"])
+    assert prefs.get("mint_apps")["tally"]["set"] == {}
+    two = place(said(settings=[{**STAY, "rows": [{**STAY["rows"][0], "default": ["a.one", "b.two"]}]}]))
+    mint_apps.set_value(two, "stay", ["b.two"])
+    mint_apps.set_value(two, "stay", ["b.two", "a.one"])          # taken out and added again: the same list, in another order
+    assert prefs.get("mint_apps")["tally"]["set"] == {}
+    prefs.set("mint_apps", {"tally": {"on": True, "set": {"stay": ["a b", 3, None, "x.y", "x.y"]}}})
+    assert mint_apps.values(app)["stay"] == ["x.y"]
+    prefs.set("mint_apps", {"tally": {"on": True, "set": {"stay": "com.apple.TextEdit"}}})
+    assert mint_apps.values(app)["stay"] == ["com.apple.TextEdit"]
+
+
+@pytest.mark.skipif(not shutil.which("swiftc"), reason="no Swift compiler")
+def test_the_rules_of_mint_quit(tmp_path):
+    built = subprocess.run(["swiftc", "-Onone", str(ROOT / "mint-apps/quit/Sources/Rules.swift"), str(ROOT / "tests/fixtures/quit_rules.swift"),
+                            "-o", str(tmp_path / "rules")], capture_output=True, text=True, timeout=300)
+    assert built.returncode == 0, built.stderr[-2000:]
+    done = subprocess.run([str(tmp_path / "rules")], capture_output=True, text=True, timeout=30)
+    assert done.stdout.strip() == "ok" and done.returncode == 0, done.stdout
 
 
 # --- the list and installing -------------------------------------------------------------------------------------------------------
@@ -969,6 +1002,38 @@ def test_a_button_on_the_page_gives_its_command_and_the_calendar_waits_until_it_
     assert came.wait(3) and asked == [("mint_app", {"id": "tally", "do": "open"})]
     facts["now"]["needs"] = ["calendar"]
     assert "Needs your OK" in _words(built()) and "Show your events and birthdays." in _words(built())
+
+
+def test_apps_are_added_to_a_list_and_taken_out(monkeypatch, tmp_path, agy):  # noqa: F811
+    import AppKit
+    monkeypatch.setattr(settings_apps, "_look", lambda owner: None)
+    monkeypatch.setattr(settings_apps, "_again", lambda owner, *keys: None)
+    monkeypatch.setattr(settings_apps._sw.AppHelper, "callAfter", lambda *a: None)
+    monkeypatch.setattr(settings_apps, "app_facts", lambda key: {"helper": True, "allowed": {}, "now": {}})
+    text = "/System/Applications/TextEdit.app"
+    where = {"com.apple.TextEdit": text, "com.example.notes": "/System/Applications/Notes.app"}
+    monkeypatch.setattr(settings_apps, "_app_at", lambda bundle: where.get(bundle, ""))
+    monkeypatch.setattr("mint.tools.connectors.installed_apps", lambda: {b: {"path": p} for b, p in where.items()})
+    app = place(said(settings=[STAY]))
+    mint_apps.turn("tally", True)
+    mint_apps.set_value(app, "stay", ["com.apple.TextEdit", "com.gone.app"])
+    assert "com.example.notes" in {b for _n, b, _p in settings_apps._to_add(["com.apple.TextEdit"])}
+    assert not {"com.apple.TextEdit", "com.apple.finder"} & {b for _n, b, _p in settings_apps._to_add(["com.apple.TextEdit"])}
+    win = _window()
+
+    def button(label):
+        return next(b for b in _all(_built(win, "app:tally").doc, AppKit.NSButton) if str(b.accessibilityLabel()) == label)
+    assert "TextEdit" in _words(_built(win, "app:tally")) and "gone" not in _words(_built(win, "app:tally"))
+    chosen = []
+    monkeypatch.setattr(settings_apps, "_pop", lambda menu, button: chosen.append(menu))
+    add = button("Add to Stay open")
+    add.target().changed_(add)
+    item = next(i for i in chosen[0].itemArray() if str(i.title()) == "Notes")
+    item.target().changed_(item)
+    assert mint_apps.values(app)["stay"] == ["com.apple.TextEdit", "com.gone.app", "com.example.notes"]
+    out = button("Remove TextEdit")
+    out.target().changed_(out)
+    assert mint_apps.values(app)["stay"] == ["com.gone.app", "com.example.notes"]
 
 
 def test_settings_finds_an_added_app_and_never_opens_one_that_is_gone(monkeypatch, tmp_path):

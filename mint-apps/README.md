@@ -9,6 +9,7 @@ You can make one. When your pull request is merged, GitHub builds it, signs it, 
 |---|---|
 | [`peek`](peek) | Mint Peek: windows as pictures from the Dock, ⌥Tab through all windows |
 | [`widgets`](widgets) | Mint Widgets: 22 soft widgets for the desktop, coloured from the wallpaper |
+| [`quit`](quit) | Mint Quit: close an app's last window and the app quits |
 | [`kit`](kit) | Not an app: the code every app shares |
 
 ## Make one in five minutes
@@ -108,7 +109,7 @@ with 0 or 1), run by `python scripts/mint_apps.py test hello` and by Mint's test
 | `needs` | `"accessibility"` (move, close, read windows), `"screen"` (pictures of the screen), `"calendar"` (events; Mint asks for it only once your app says it `needs` it), or nothing. Ask for as little as you can |
 | `run` | The program's name |
 | `commands` | What it can be asked to do: by a shortcut, or by voice ("Mint, *say hello* with Mint Hello") |
-| `settings` | Sections with rows: `switch` (true or false), `choice` (`options`: `[value, words]` pairs), `shortcut` (gives a `command`), `button` (a `label`, gives a `command`) |
+| `settings` | Sections with rows: `switch` (true or false), `choice` (`options`: `[value, words]` pairs), `shortcut` (gives a `command`), `button` (a `label`, gives a `command`), `apps` (a list of apps the user picks: bundle identifiers; from Mint 1.8.0, so say `"mint": "1.8.0"`) |
 
 Mint keeps the settings, records the shortcuts and holds them. Your app is told: `mint.settings` at the start, `changed` after
 that, `run` for a command.
@@ -118,6 +119,9 @@ that, `run` for a command.
 - `Mint.run { … }`, `MintApp`: start, settings, commands, the end. `mint.status("Watching", needs: ["screen"])` puts words on
   the app's page; `mint.data` is a folder of your own; `mint.openSettings()` opens the page; `mint.log("…")` writes to Mint's log
   (never what the user has on the screen).
+- `settings.on("key")`, `.choice("key")`, `.apps("key")`: what the user chose.
+- `Access.swift`: for apps that need `"accessibility"`, short ways to read and press what is on the screen, and which desktop a
+  window is on.
 - `Look`, `GlassPanel`, `label`: Mint's look for a floating panel that doesn't take the place of the app in front.
 
 An app runs as part of Mint: it has the permissions Mint was given, and none of its own. It ends when Mint ends, and when a new

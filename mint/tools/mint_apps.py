@@ -52,6 +52,8 @@ OWN_PAGES = {"windows", "switches", "files", "speech", "clipboard", "meetings", 
 _ID = re.compile(r"[a-z][a-z0-9]{1,23}")
 _KEY = re.compile(r"[a-z][a-z0-9_]{0,31}")
 _VERSION = re.compile(r"\d{1,4}\.\d{1,4}(\.\d{1,4})?")
+_BUNDLE = re.compile(r"[A-Za-z0-9._-]{1,155}")
+APPS_MOST = 200                              # apps in one list
 
 errors: dict[str, str] = {}                  # id -> why the last try failed, in plain words
 working: dict[str, str] = {}                 # id -> what is being done to it now ("Installing…")
@@ -77,7 +79,7 @@ class NotNow(Refused):
 class Row:
     """One option on the app's page."""
     key: str
-    kind: str                                # switch | choice | shortcut | button
+    kind: str                                # switch | choice | shortcut | button | apps
     title: str
     default: object
     hint: str = ""
@@ -166,7 +168,12 @@ def _row(data, commands) -> Row:
         if data.get("command") not in commands:
             raise ValueError(f"{key}: a button names one of the app's commands")
         return Row(key, kind, title, None, hint, command=data["command"], label=_text(data, "label", 16))
-    raise ValueError(f"{key}: type is switch, choice, shortcut or button")
+    if kind == "apps":
+        default = _list(data, "default", APPS_MOST)
+        if not all(isinstance(b, str) and _BUNDLE.fullmatch(b) for b in default):
+            raise ValueError(f"{key}: apps are bundle identifiers, such as com.apple.TextEdit")
+        return Row(key, kind, title, tuple(dict.fromkeys(default)), hint)
+    raise ValueError(f"{key}: type is switch, choice, shortcut, button or apps")
 
 
 def parse(data, folder: Path | None = None) -> App:
@@ -463,7 +470,16 @@ def value(app: App, key: str):
         return have if isinstance(have, bool) else row.default
     if row.kind == "choice":
         return have if have in [v for v, _ in row.options] else row.default
+    if row.kind == "apps":
+        have = have if isinstance(have, (list, tuple)) else row.default
+        return list(dict.fromkeys(b for b in have if isinstance(b, str) and _BUNDLE.fullmatch(b)))[:APPS_MOST]
     return have if isinstance(have, str) else row.default
+
+
+def _is_default(row: Row, new) -> bool:
+    if row.kind == "apps":                       # (in any order)
+        return isinstance(new, (list, tuple)) and len(new) == len(row.default) and all(b in new for b in row.default)
+    return new == row.default
 
 
 def set_value(app: App, key: str, new) -> None:
@@ -477,12 +493,11 @@ def set_value(app: App, key: str, new) -> None:
                 if other.kind == "shortcut" and other.key != key and hotkeys.parse(value(app, other.key)) == hotkeys.parse(new):
                     chosen[other.key] = ""
         chosen[key] = new
-        _change(app.id, set={k: v for k, v in chosen.items()
-                             if any(r.key == k and r.default != v for r in app.rows)})
+        _change(app.id, set={k: v for k, v in chosen.items() if any(r.key == k and not _is_default(r, v) for r in app.rows)})
 
 
 def values(app: App) -> dict:
-    """What the app is told: its switches and choices."""
+    """What the app is told: its switches, choices and lists of apps."""
     return {row.key: value(app, row.key) for row in app.rows if row.kind not in ("shortcut", "button")}
 
 
