@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.8.0 (2026-12-25)
+
 - **Mint Widgets.** A new small app under Settings ▸ Mint apps ▸ Get more: 22 widgets for your desktop, in soft shapes and the colours
   of your wallpaper. Clocks, calendar, weather, notes, to do, habits, a focus timer, countdowns, birthdays, battery, storage,
   internet use, a calculator, the moon, a photo and more. Drag them where you like; most come in two or three sizes.
