@@ -82,7 +82,7 @@ from mint.voice import voicelock, voices
 
 log = logging.getLogger("mint.settings")
 
-W, H = 840, 600
+W, H = 840, 640
 SIDEBAR = 230                 # room for "Permissions & Privacy"
 PAD = 28                      # the page's side margins
 ROW = 44
@@ -270,7 +270,7 @@ SEARCH = [
     ("clipboard", "", "Mint Clipboard", "clipboard copy copied paste history screenshot screenshots clear shortcut keys"),
     ("mint_apps", "", "Mint apps", "mint apps small apps tools windows switches files dictation clipboard meetings"),
     ("mint_apps", "get_more", "Mint apps ▸ Get more", "get add more install apps add-ons addons extensions store"),
-    ("mint_apps", "apps_auto", "Mint apps ▸ Update apps automatically", "update updates apps automatic automatically version"),
+    ("mint_apps", "", "Mint apps ▸ Pin an app", "pin unpin favourite favorite sidebar shortcut app quick"),
     ("mint_apps", "make_own", "Mint apps ▸ Make your own", "make build create own app develop guide"),
     ("shortcuts", "", "Shortcuts ▸ Keyboard shortcuts", "shortcut shortcuts hotkey keys keyboard"),
     ("shortcuts", "shortcuts", "Shortcuts ▸ Apple Shortcuts", "apple shortcuts"),
@@ -289,6 +289,7 @@ SEARCH = [
                                                                                  "screen memory remember see my screen while I talk"),
     ("usage", "", "Usage", "usage tokens limits cost"),
     ("help", "", "Updates & Help", "update updates version help log report"),
+    ("mint_apps", "apps_auto", "Mint apps ▸ Update apps automatically", "update updates apps automatic automatically version"),
 ]
 # Pages with rows that only "All settings" shows: they get the Essentials | All settings switch at the top.
 ADVANCED_PAGES = {"general", "voice", "speaking", "looks", "shortcuts", "files", "accounts", "connectors", "models",
@@ -302,7 +303,7 @@ def _pref_changed(key: str, value) -> None:
     for window in list(_WINDOWS):
         if key in window._drawn:
             AppHelper.callAfter(window._redraw_if_stale)
-        if key in ("mint_apps", "mint_parts") and hasattr(window, "_fill_sidebar"):    # added or removed: the card counts them on every page
+        if key in ("mint_apps", "mint_parts", "mint_apps_pinned") and hasattr(window, "_fill_sidebar"):    # added or removed: the card counts them on every page
             AppHelper.callAfter(window._fill_sidebar)
 
 
@@ -487,7 +488,7 @@ class _SettingsSideItem(AppKit.NSView):
 
     @objc.python_method
     def _chosen(self) -> bool:
-        return not getattr(self, "found", False) and getattr(self, "key", None) == side_key(self.owner.page_key)
+        return not getattr(self, "found", False) and getattr(self, "key", None) == self.owner._side_lit()
 
     def mouseEntered_(self, event):
         if self.layer() is not None and not self._chosen():                                  # (not the chosen one)
@@ -4785,9 +4786,7 @@ class SettingsWindow:
         items = _SettingsFlipped.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, SIDEBAR, H))
         side.addSubview_(items)
         self._search_box(items)
-        self._sidebar_items = _SettingsFlipped.alloc().initWithFrame_(AppKit.NSMakeRect(0, 74, SIDEBAR, H - 74))
-        items.addSubview_(self._sidebar_items)
-        self._fill_sidebar()
+        self._side_scroll(items)
 
         # The page: its title, then a scrolling column of cards.
         body_w = W - SIDEBAR
@@ -4795,9 +4794,11 @@ class SettingsWindow:
         title = page_title(self.page_key)
         left = 0.0
         if side_key(self.page_key) != self.page_key:
+            from mint.ui import settings_apps
             self._back_button(content, SIDEBAR + PAD, H - 56)
             left = 36.0
-        self._label(content, title, SIDEBAR + PAD + left, H - 58, body_w - 2 * PAD - 220 - left, h=28, size=20, bold=True)
+            settings_apps.pin_button(self, content, W - PAD - (210 if self.page_key in ADVANCED_PAGES else 0), H - 57)
+        self._label(content, title, SIDEBAR + PAD + left, H - 58, body_w - 2 * PAD - (300 if left else 220) - left, h=28, size=20, bold=True)
         if self.page_key in ADVANCED_PAGES:
             self._advanced_switch(content, W - PAD - 200, H - 56, 200)
         scroll = AppKit.NSScrollView.alloc().initWithFrame_(AppKit.NSMakeRect(SIDEBAR, 0, body_w, H - 70))
@@ -4879,10 +4880,40 @@ class SettingsWindow:
             self._search_field.setStringValue_("")
         self.select(key, anchor=anchor)
 
+    def _side_scroll(self, view) -> None:
+        """What is below the search field. It scrolls when many apps are pinned, and stays where it was."""
+        before = getattr(self, "_side", None)
+        y = before.contentView().bounds().origin.y if before is not None else 0.0
+        side = self._side = AppKit.NSScrollView.alloc().initWithFrame_(AppKit.NSMakeRect(0, 74, SIDEBAR, H - 74))
+        side.setHasVerticalScroller_(True)
+        side.setAutohidesScrollers_(True)
+        side.setScrollerStyle_(AppKit.NSScrollerStyleOverlay)
+        side.setDrawsBackground_(False)
+        side.setVerticalScrollElasticity_(AppKit.NSScrollElasticityNone)
+        self._sidebar_items = _SettingsFlipped.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, SIDEBAR, H - 74))
+        side.setDocumentView_(self._sidebar_items)
+        view.addSubview_(side)
+        self._fill_sidebar()
+        most = self._sidebar_items.frame().size.height - (H - 74)
+        if y > 0 and most > 0:
+            side.contentView().scrollToPoint_(AppKit.NSMakePoint(0, min(y, most)))
+            side.reflectScrolledClipView_(side.contentView())
+
+    def _side_lit(self) -> str:
+        """The sidebar entry that is lit: a pinned app's own, else the one its page belongs to."""
+        return self.page_key if self.page_key in getattr(self, "_pinned", ()) else side_key(self.page_key)
+
     def _fill_sidebar(self) -> None:
         box = getattr(self, "_sidebar_items", None)
         if box is None:
             return
+        from mint.ui import settings_apps
+        settings_apps.read(self)
+        self._fill_side(box)
+        bottom = max((v.frame().origin.y + v.frame().size.height for v in box.subviews()), default=0.0)
+        box.setFrameSize_(AppKit.NSMakeSize(SIDEBAR, max(H - 74, bottom + 12)))
+
+    def _fill_side(self, box) -> None:
         for view in list(box.subviews()):
             view.removeFromSuperview()
         accent = AppKit.NSColor.controlAccentColor()
@@ -4901,6 +4932,7 @@ class SettingsWindow:
         if not query:
             from mint.ui import settings_apps
             y += settings_apps.front_card(self, box, y)
+            y += settings_apps.pins(self, box, y)
         for key, anchor, title, where in entries:
             if not query and key in GROUP_STARTS:
                 y += 10
@@ -4909,7 +4941,7 @@ class SettingsWindow:
             item.owner, item.key, item.anchor, item.found = self, key, anchor, bool(query)
             item.setWantsLayer_(True)
             item.layer().setCornerRadius_(7)
-            on = key == side_key(self.page_key) and not query
+            on = key == self._side_lit() and not query
             if on:
                 item.layer().setBackgroundColor_(_cgc(accent))
             image = AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_(icons.get(key, "gearshape"), None)
@@ -5000,7 +5032,7 @@ class SettingsWindow:
         self.window = None
         self._handlers.clear()              # they hold the closed page's controls
         self._ended_handlers.clear()
-        self._scroll = self._sidebar_items = self._search_field = self._advanced_control = None
+        self._scroll = self._side = self._sidebar_items = self._search_field = self._advanced_control = None
         self._query = ""
         self._free_wanted, self._free_waiting, self._typed_at = [], False, -1e9     # a reopened window starts clean
         from mint.ui import settings_sheets

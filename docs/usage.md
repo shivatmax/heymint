@@ -732,6 +732,8 @@ click it to open the chat.
 
 - **Mint apps have their own card** at the top of the Settings sidebar: the icons of the ones on your Mac, and how many more
   you can add. **Get more** on its page goes to those; **Make your own** opens the guide for building one.
+- **Pin an app** (the **Pin** button at the top of its page, or the pin on its tile): it gets a row of its own in the Settings sidebar,
+  right under Mint apps, and opens with one click. Works for Dictation, Meetings and every other app on your Mac; Pinned takes it out.
 - **Mint Windows and Mint Switches are optional:** Settings ▸ Mint apps ▸ Get more ▸ **Install** (or say "install Mint Windows"),
   ready at once and offline. Without them there are no tabs, menu or shortcuts of them; asking by voice works either way.
 - **Switches in the notch** (Mint Switches): the open notch has a Switches tab with these as tiles (dark mode, keep awake, hidden

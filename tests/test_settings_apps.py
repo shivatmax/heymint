@@ -245,3 +245,127 @@ def test_clearing_the_clipboard_asks_first(fresh_prefs, monkeypatch, agy):  # no
     answer[0] = AppKit.NSAlertFirstButtonReturn
     clear.target().performSelector_withObject_(clear.action(), clear)
     assert ran == ["clipboard-clear"]
+
+
+def _pins(win) -> list:
+    return [v for v in win._sidebar_items.subviews() if isinstance(v, settings._SettingsSideItem) and v.key in getattr(win, "_pinned", ())]
+
+
+def _button(view, says: str):
+    from AppKit import NSButton
+    return next((b for b in _all(view, NSButton) if str(b.accessibilityLabel()) == says), None)
+
+
+def _press(win, button) -> None:
+    win._changed(button)
+
+
+@pytest.fixture
+def shown(fresh_prefs, monkeypatch, agy):  # noqa: F811
+    from types import SimpleNamespace
+
+    from mint.tools import mint_apps
+    _fake_facts(monkeypatch)
+    monkeypatch.setattr(settings.SettingsWindow, "_front", lambda self: None)
+    monkeypatch.setattr(settings.SettingsWindow, "_perm_watch", lambda self, gen: None)
+    added = {f"a{n}": SimpleNamespace(id=f"a{n}", name=f"Mint A{n}", symbol="sparkles", tint=(0.4, 0.5, 0.9), about="", words="")
+             for n in range(20)}
+    monkeypatch.setattr(mint_apps, "installed", lambda: added)
+    monkeypatch.setattr(mint_apps, "more", list)
+    monkeypatch.setattr(mint_apps, "look", lambda: False)
+    win = settings.SettingsWindow({"audio_status": lambda: "ok"})
+    win.show("general")
+    yield win, added
+    win.window.close()
+
+
+def test_an_app_is_pinned_from_its_page_and_opens_from_the_sidebar(shown):
+    win, _added = shown
+    assert not _pins(win) and _button(win.window.contentView(), "Pin to the sidebar") is None      # (General is no app)
+    win.select("speech")
+    pin = _button(win.window.contentView(), "Pin to the sidebar")
+    switch = win._advanced_control.frame()
+    assert pin.frame().origin.x + pin.frame().size.width <= switch.origin.x                         # beside it, not under it
+    _press(win, pin)
+    assert prefs.get("mint_apps_pinned") == ["speech"]
+    (row,) = _pins(win)
+    card = _front(win)
+    assert row.frame().origin.y >= card.frame().origin.y + card.frame().size.height
+    assert row._chosen() and not card._chosen()                                                     # one thing is lit
+    win.select("meetings")
+    assert _front(win)._chosen() and not _pins(win)[0]._chosen()                                    # not pinned: the card is
+    _press(win, _button(win.window.contentView(), "Pin to the sidebar"))
+    assert [r.key for r in _pins(win)] == ["speech", "meetings"]                                    # in the order they were pinned
+    win.select("general")
+    _pins(win)[0].mouseDown_(None)
+    assert win.page_key == "speech"
+    _press(win, _button(win.window.contentView(), "Unpin"))
+    assert prefs.get("mint_apps_pinned") == ["meetings"] and _front(win)._chosen()
+
+
+def test_a_tile_pins_and_shows_it(shown):
+    win, _added = shown
+    win.select("mint_apps")
+    tile = next(t for t in _all(win.window.contentView(), settings_apps.MintAppTile) if str(t.accessibilityLabel()).startswith("Mint Dictation"))
+    assert tile.pin.isHidden()
+    tile.mouseEntered_(None)
+    assert not tile.pin.isHidden()
+    tile.mouseExited_(None)
+    assert tile.pin.isHidden()
+    _press(win, tile.pin)
+    assert win.page_key == "mint_apps" and prefs.get("mint_apps_pinned") == ["speech"]               # the page stays
+    tile = next(t for t in _all(win.window.contentView(), settings_apps.MintAppTile) if str(t.accessibilityLabel()).startswith("Mint Dictation"))
+    tile.mouseExited_(None)
+    assert not tile.pin.isHidden() and str(tile.pin.accessibilityLabel()) == "Unpin Mint Dictation"
+
+
+def test_only_what_is_on_this_mac_is_pinned(shown):
+    win, added = shown
+    for wrong in (None, "speech", [1, None, "general", "speech", "speech", "app:gone", "app:a1"]):
+        prefs.set("mint_apps_pinned", wrong)
+        win._fill_sidebar()
+        assert [r.key for r in _pins(win)] == (["speech", "app:a1"] if isinstance(wrong, list) else [])
+    del added["a1"]
+    win._fill_sidebar()
+    assert [r.key for r in _pins(win)] == ["speech"]
+    settings_apps.pin("meetings", True)
+    win._fill_sidebar()
+    assert [r.key for r in _pins(win)] == ["speech", "meetings"]
+
+
+def test_many_pins_scroll_and_the_sidebar_stays_where_it_was(shown):
+    win, added = shown
+    assert win._sidebar_items.frame().size.height == settings.H - 74                                # none: nothing to scroll
+    prefs.set("mint_apps_pinned", [f"app:{ident}" for ident in added])
+    win._fill_sidebar()
+    bottom = max(v.frame().origin.y + v.frame().size.height for v in win._sidebar_items.subviews())
+    assert settings.H - 74 < bottom <= win._sidebar_items.frame().size.height
+    win._side.contentView().scrollToPoint_((0, 200))
+    win.select("general")
+    assert win._side.contentView().bounds().origin.y == 200
+    prefs.set("mint_apps_pinned", [])
+    win.select("audio")
+    assert win._side.contentView().bounds().origin.y == 0
+
+
+def test_pin_ends_a_shortcut_recording(shown, monkeypatch):
+    """Pin draws the page again: a recording left running would take the next keys typed anywhere in Mint."""
+    win, _added = shown
+    win.select("speech")
+    ended = []
+    monkeypatch.setattr(settings, "cancel_recording", lambda: ended.append(1))
+    _press(win, _button(win.window.contentView(), "Pin to the sidebar"))
+    assert ended == [1]
+
+
+def test_a_pin_comes_back_with_its_app(shown):
+    """However the app went (Settings, by voice, while an update runs): its row goes with it and returns with it."""
+    win, added = shown
+    prefs.set("mint_apps_pinned", ["speech", "app:a1", "meetings"])
+    a1 = added.pop("a1")
+    settings_apps.pin("speech", False)
+    win._fill_sidebar()
+    assert [r.key for r in _pins(win)] == ["meetings"]
+    added["a1"] = a1
+    win._fill_sidebar()
+    assert [r.key for r in _pins(win)] == ["app:a1", "meetings"]

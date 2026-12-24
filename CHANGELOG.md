@@ -13,8 +13,12 @@
 - **Mint Drops, a new Mint app** (Settings ▸ Mint apps ▸ Get more). Copy two things within a minute, screenshots too, and a small mint
   drop hangs at the top of the screen. Click it to see what you copied in the last two minutes, with previews. Click one thing to paste it, or
   pick several and paste them in your order. ⌃⌥B opens it for the keyboard. Nothing is saved: it is all forgotten after two minutes.
+- **Mint Quit, a new small app under Get more.** Close an app's last window with the red button or ⌘W, and the app quits instead
+  of staying open in the Dock. It asks you to save as always, and leaves an app alone that has a minimised window or one on another
+  desktop, plays sound, is in a call, or is on your list of apps that stay open.
 - **Mint apps, up front.** Mint apps have their own card at the top of the Settings sidebar: the icons of the ones on your Mac,
-  and how many more you can add. On their page, **Get more** goes straight to those, and **Make your own** opens the guide.
+  and how many more you can add. **Pin** the ones you use most, on their page or tile, and they are in the sidebar right under
+  it: Dictation or Meetings, one click away. On the Mint apps page, **Get more** goes straight to the ones you can add, and **Make your own** opens the guide.
 - **Pick your apps while setting up.** The welcome window has a new page with the Mint apps as pictures, each with an Add button.
   Skip it if you like: they are in Settings any time.
 - **Mint apps update themselves.** Like Mint itself: it looks twice a day, and a new version goes in while you're away from the
@@ -22,9 +26,6 @@
   **Update apps automatically** in Settings ▸ Mint apps, or only for one app on its own page.
 - **Less memory in the background.** The part of Mint that is always on takes about 40 MB when it starts and stays under
   50 MB after you dictate or open the clipboard, instead of 60 to 70 MB.
-- **Mint Quit, a new small app under Get more.** Close an app's last window with the red button or ⌘W, and the app quits instead
-  of staying open in the Dock. It asks you to save as always, and leaves an app alone that has a minimised window or one on another
-  desktop, plays sound, is in a call, or is on your list of apps that stay open.
 - **For who makes Mint apps:** `app.json` can have a `button` on the app's page and `apps`, a list of apps the user picks. It can
   ask for the calendar, and an app can bring checks of its own.
 
