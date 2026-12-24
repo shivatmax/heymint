@@ -930,20 +930,13 @@ def _show(query, date, key=None, source=None) -> None:
         log.exception("Notes window")
 
 
-def _make_window():
-    import AppKit
-    import Foundation
+def _target_class():
+    """The window's delegate and target, defined once: Objective-C class names are global, and a second definition (the
+    window closed and opened again) is an error."""
+    if "target" in _state:
+        return _state["target"]
     import objc
     from Foundation import NSObject
-    try:                                     # tell PyObjC the shape of WebKit's completion block (as data_view does)
-        objc.registerMetaDataForSelector(
-            b"WKWebView", b"evaluateJavaScript:completionHandler:",
-            {"arguments": {3: {"callable": {"retval": {"type": b"v"},
-                                            "arguments": {0: {"type": b"^v"}, 1: {"type": b"@"}, 2: {"type": b"@"}}}}}})
-    except Exception:
-        log.debug("javascript block metadata", exc_info=True)
-    W, H = 1020, 700
-    LIST_W = 300
 
     class MintNotesTarget(NSObject):
         def initWithOwner_(self, owner):
@@ -987,8 +980,27 @@ def _make_window():
             self.owner.source_picked(int(sender.tag()))
 
         def windowWillClose_(self, note):
-            self.owner.live_stop()
             _state["window"] = None
+            owner, self.owner = self.owner, None
+            if owner is not None:
+                owner.let_go()
+    _state["target"] = MintNotesTarget
+    return MintNotesTarget
+
+
+def _make_window():
+    import AppKit
+    import Foundation
+    import objc
+    try:                                     # tell PyObjC the shape of WebKit's completion block (as data_view does)
+        objc.registerMetaDataForSelector(
+            b"WKWebView", b"evaluateJavaScript:completionHandler:",
+            {"arguments": {3: {"callable": {"retval": {"type": b"v"},
+                                            "arguments": {0: {"type": b"^v"}, 1: {"type": b"@"}, 2: {"type": b"@"}}}}}})
+    except Exception:
+        log.debug("javascript block metadata", exc_info=True)
+    W, H = 1020, 700
+    LIST_W = 300
 
     class NotesWindow:
         def __init__(self) -> None:
@@ -998,6 +1010,7 @@ def _make_window():
             self._pending: tuple | None = None
             self._search_later = Debouncer(self._search_work)
             self._live_timer = None
+            self.closed = False
             self._build()
 
         # --- building
@@ -1013,7 +1026,7 @@ def _make_window():
             import os
             win.setSharingType_(AppKit.NSWindowSharingReadOnly if os.environ.get("MINT_CAPTURE")
                                 else AppKit.NSWindowSharingNone)
-            self.target = MintNotesTarget.alloc().initWithOwner_(self)
+            self.target = _target_class().alloc().initWithOwner_(self)
             win.setDelegate_(self.target)
             self.win = win
             root = win.contentView()
@@ -1113,8 +1126,24 @@ def _make_window():
             self.win.makeKeyAndOrderFront_(None)
             self.reload()
 
+        def let_go(self) -> None:
+            """Closed: the web view (a process of its own, ~29 MB) and all that points back here go too; opening Notes
+            again builds a new window. What still runs (a load, a search, a question) finds `closed` and does nothing."""
+            self.closed = True
+            self.live_stop()
+            self._search_later.cancel()
+            self._search_later.fn = lambda *_: None      # (it pointed back here: all of it goes now, not at some later clean-up)
+            AppKit.NSObject.cancelPreviousPerformRequestsWithTarget_(self.target)
+            self.web.stopLoading()
+            self.web.setNavigationDelegate_(None)
+            self.search_field.setDelegate_(None)
+            self.table.setDataSource_(None)
+            self.table.setDelegate_(None)
+            self.win.setDelegate_(None)
+            self.win.setContentView_(None)
+
         def reload(self) -> None:
-            if not self.gate.request():
+            if self.closed or not self.gate.request():
                 return                                  # one is running: it reloads again when it ends
 
             def deliver(rows):
@@ -1124,6 +1153,8 @@ def _make_window():
             load_in_background(load_rows, deliver, self.gate.reset)
 
         def _loaded(self, rows) -> None:
+            if self.closed:
+                return
             rows, again = self.gate.finish(rows)
             if again:
                 self.reload()                           # something changed meanwhile (a delete): read it fresh
@@ -1159,6 +1190,8 @@ def _make_window():
             self.render_page()
 
         def render_page(self) -> None:
+            if self.closed:
+                return
             model = self.model
             for i, (_t, _title, enabled) in enumerate(model.tabs()):
                 self.tabs.setEnabled_forSegment_(enabled, i)
@@ -1230,7 +1263,7 @@ def _make_window():
             AppHelper.callAfter(self._searched, text, keys)
 
         def _searched(self, text: str, keys) -> None:
-            if search_is_stale(getattr(self, "_typed", text), text):
+            if self.closed or search_is_stale(getattr(self, "_typed", text), text):
                 return                                  # typed on since: a newer search is coming
             self.model.search_landed(text, keys)
             self.render()
@@ -1294,8 +1327,8 @@ def _make_window():
             threading.Thread(target=work, name="notes-ask", daemon=True).start()
 
         def _answered(self, token: int, result: dict) -> None:
-            if not self.model.finish_ask(token, result):
-                return                                   # a newer question, or another meeting was picked meanwhile
+            if self.closed or not self.model.finish_ask(token, result):
+                return                                   # (closed), a newer question, or another meeting was picked meanwhile
             self.sources.removeAllItems()
             if result.get("citations"):
                 from mint.tools import meeting_ask
