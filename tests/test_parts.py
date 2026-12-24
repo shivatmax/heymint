@@ -185,3 +185,23 @@ def test_by_voice(monkeypatch):
     assert say("remove", "windows") == "Mint Windows isn't installed."
     assert say("install", "Mint Switches").startswith("Mint Switches is installed")
     assert say("remove", "Mint Clipboard").startswith("FAILED") and say("dance", "switches").startswith("FAILED")
+
+
+def test_two_added_at_the_same_moment_are_both_there(monkeypatch):
+    """The welcome window's Add buttons work side by side."""
+    import threading
+    import time
+    real = prefs.get
+
+    def slow(key):
+        value = real(key)
+        if key == parts.PREF:
+            time.sleep(0.05)
+        return value
+    monkeypatch.setattr(prefs, "get", slow)
+    threads = [threading.Thread(target=parts._set, args=(key, True)) for key in parts.OPTIONAL]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(5)
+    assert parts.has("windows") and parts.has("switches")

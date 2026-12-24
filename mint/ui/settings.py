@@ -13,8 +13,8 @@ Pages
   Microphone & voice      the microphone test, Train my voice and the voice lock, the wake word and its
                           sensitivity, microphone and speaker, what to do during calls
   Speaking                which of the 30 Gemini voices, speaking style, language, captions
-  Mint apps               a tile per small app inside Mint (settings_apps.py): Mint Windows, Mint Switches, Mint Files,
-                          Mint Dictation, Mint Clipboard, Mint Meetings - each opens its own page
+  Mint apps               (the card above the others) a tile per small app inside Mint (settings_apps.py): Mint
+                          Windows, Switches, Files, Dictation, Clipboard, Meetings - each opens its own page
   Appearance & Sound      where Mint lives, theme, animation level, effects, sounds and volume
   Shortcuts               keys for the chat, talking, dictation, the clipboard; Apple Shortcuts below
   Accounts                Google, Telegram and Email control (the API keys are on AI models & agents)
@@ -201,7 +201,8 @@ KEYS = [("GEMINI_API_KEY", "Gemini", "Required - free at aistudio.google.com/api
         ("OPENAI_API_KEY", "OpenAI", "Optional - background agents. Other model providers (Claude, Groq, "
                                      "Ollama…) are in Models & agents.", True)]
 # The sidebar, most used first. Keys never change (setup_guide, connectors' settings_page and main.open_settings use
-# them); a page in GROUP_STARTS starts a new group (a small gap above it).
+# them); a page in GROUP_STARTS starts a new group (a small gap above it). "mint_apps" is not in the list: it is the card
+# above it (settings_apps.front_card).
 PAGES = [("general", "General", "gearshape"), ("models", "AI models & agents", "cpu"),
          ("voice", "Microphone & voice", "mic"), ("speaking", "Speaking", "person.wave.2"),
          ("mint_apps", "Mint apps", "square.grid.2x2"),
@@ -216,7 +217,7 @@ PAGES = [("general", "General", "gearshape"), ("models", "AI models & agents", "
          ("brain", "Skills & Memory", "brain"),
          ("storage", "Permissions & Privacy", "hand.raised"), ("usage", "Usage", "chart.bar"),
          ("help", "Updates & Help", "questionmark.circle")]
-GROUP_STARTS = {"mint_apps", "looks", "accounts", "brain"}
+GROUP_STARTS = {"looks", "accounts", "brain"}
 # The small apps inside Mint: not in the sidebar but tiles on its "Mint apps" page (settings_apps, which has their order).
 MINT_APPS = {"windows", "switches", "files", "speech", "clipboard", "meetings"}
 # Pages that were merged into another: show("audio") opens Microphone & voice, and so on.
@@ -268,6 +269,8 @@ SEARCH = [
      "magnet drag edge side by side grid stack cascade gap space display resize arrange"),
     ("clipboard", "", "Mint Clipboard", "clipboard copy copied paste history screenshot screenshots clear shortcut keys"),
     ("mint_apps", "", "Mint apps", "mint apps small apps tools windows switches files dictation clipboard meetings"),
+    ("mint_apps", "get_more", "Mint apps ▸ Get more", "get add more install apps add-ons addons extensions store"),
+    ("mint_apps", "make_own", "Mint apps ▸ Make your own", "make build create own app develop guide"),
     ("shortcuts", "", "Shortcuts ▸ Keyboard shortcuts", "shortcut shortcuts hotkey keys keyboard"),
     ("shortcuts", "shortcuts", "Shortcuts ▸ Apple Shortcuts", "apple shortcuts"),
     ("files", "", "Mint Files ▸ File actions", "file files wheel finder pdf convert"),
@@ -298,6 +301,8 @@ def _pref_changed(key: str, value) -> None:
     for window in list(_WINDOWS):
         if key in window._drawn:
             AppHelper.callAfter(window._redraw_if_stale)
+        if key in ("mint_apps", "mint_parts") and hasattr(window, "_fill_sidebar"):    # added or removed: the card counts them on every page
+            AppHelper.callAfter(window._fill_sidebar)
 
 
 PARTS_ONLY = {"storage"}        # drawn at once; each part of it reads its own facts (_part)
@@ -4890,8 +4895,11 @@ class SettingsWindow:
                 self._label(box, "Nothing found", 20, 8, SIDEBAR - 40, size=12, alpha=0.5)
                 return
         else:
-            entries = [(key, "", title, "") for key, title, _ in PAGES if key not in MINT_APPS]
+            entries = [(key, "", title, "") for key, title, _ in PAGES if key not in MINT_APPS and key != "mint_apps"]
         y = 2.0
+        if not query:
+            from mint.ui import settings_apps
+            y += settings_apps.front_card(self, box, y)
         for key, anchor, title, where in entries:
             if not query and key in GROUP_STARTS:
                 y += 10

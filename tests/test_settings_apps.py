@@ -41,6 +41,112 @@ def test_a_tile_opens_its_app_and_all_of_them_fit_the_window(fresh_prefs, monkey
     assert opened == [key for key, _ in settings_apps.APPS]
 
 
+def _front(win):
+    return next(v for v in win._sidebar_items.subviews() if isinstance(v, settings_apps.MintAppsCard))
+
+
+def test_mint_apps_is_a_card_of_its_own_above_the_pages(fresh_prefs, monkeypatch, agy, tmp_path):  # noqa: F811
+    """What is here as small icons, how many more there are, always in the same place; a search has the sidebar to itself."""
+    from types import SimpleNamespace
+
+    from mint.tools import mint_apps
+    _fake_facts(monkeypatch)
+    monkeypatch.setattr(settings.SettingsWindow, "_front", lambda self: None)
+    monkeypatch.setattr(settings.SettingsWindow, "_perm_watch", lambda self, gen: None)
+    monkeypatch.setattr(mint_apps, "installed", dict)
+    monkeypatch.setattr(mint_apps, "more", list)
+    monkeypatch.setattr(mint_apps, "look", lambda: False)
+    win = settings.SettingsWindow({"audio_status": lambda: "ok"})
+    win.show("general")
+    try:
+        card = _front(win)
+        assert card.accessibilityLabel() == "Mint apps, 4 on your Mac, 2 to add" and not card._chosen()
+        others = [v.frame() for v in win._sidebar_items.subviews() if v is not card]
+        assert all(f.origin.y >= card.frame().origin.y + card.frame().size.height for f in others)
+        bottom = max(f.origin.y + f.size.height for f in others)
+        assert bottom <= win._sidebar_items.frame().size.height                   # all of the sidebar still shows
+        card.mouseDown_(None)
+        assert win.page_key == "mint_apps" and _front(win)._chosen()
+        prefs.set("mint_parts", {"windows": True, "switches": True})
+        added = [SimpleNamespace(id=f"a{n}", name=f"Mint A{n}", symbol="sparkles", tint=(0.4, 0.5, 0.9), words="") for n in range(3)]
+        monkeypatch.setattr(mint_apps, "installed", lambda: {a.id: a for a in added})
+        win._fill_sidebar()
+        card = _front(win)
+        words = [str(f.stringValue()) for f in card.subviews() if hasattr(f, "stringValue")]
+        assert "9 on your Mac" in words and "+4" in words                         # five icons and how many more
+        too_new = SimpleNamespace(id="new", name="Mint New", words="")
+        monkeypatch.setattr(mint_apps, "more", lambda: [too_new])                  # one that can't be added here doesn't count
+        monkeypatch.setattr(mint_apps, "why_not", lambda app: "Update Mint first" if app is too_new else "")
+        many = [SimpleNamespace(**{**vars(added[0]), "id": f"b{n}"}) for n in range(120)]
+        monkeypatch.setattr(mint_apps, "installed", lambda: {a.id: a for a in many})
+        win._fill_sidebar()
+        card = _front(win)
+        rest = next(f for f in card.subviews() if hasattr(f, "stringValue") and str(f.stringValue()).startswith("+"))
+        assert str(rest.stringValue()) == "+121" and rest.cell().cellSize().width <= rest.frame().size.width
+        assert "126 on your Mac" in [str(f.stringValue()) for f in card.subviews() if hasattr(f, "stringValue")]
+        assert max(v.frame().origin.x + v.frame().size.width for v in card.subviews()) <= card.frame().size.width
+        win._query = "clipboard"
+        win._fill_sidebar()
+        assert not [v for v in win._sidebar_items.subviews() if isinstance(v, settings_apps.MintAppsCard)]
+    finally:
+        win.window.close()
+
+
+def test_the_card_counts_what_is_added_while_another_page_shows(fresh_prefs, monkeypatch, agy):  # noqa: F811
+    """By voice, or an install that ends after the page was left."""
+    from mint.core import parts
+    from mint.tools import mint_apps
+    _fake_facts(monkeypatch)
+    monkeypatch.setattr(settings.SettingsWindow, "_front", lambda self: None)
+    monkeypatch.setattr(settings.SettingsWindow, "_perm_watch", lambda self, gen: None)
+    later = []                                      # what is handed to the main thread
+    monkeypatch.setattr(settings.AppHelper, "callAfter", lambda work, *args: later.append((work, args)))
+    monkeypatch.setattr(mint_apps, "installed", dict)
+    monkeypatch.setattr(mint_apps, "more", list)
+    win = settings.SettingsWindow({"audio_status": lambda: "ok"})
+    win.show("general")
+    try:
+        assert "4 on your Mac, 2 to add" in _front(win).accessibilityLabel()
+        parts.add("switches")
+        settings._pref_changed(parts.PREF, prefs.get(parts.PREF))
+        while later:
+            work, args = later.pop(0)
+            work(*args)
+        assert "5 on your Mac, 1 to add" in _front(win).accessibilityLabel() and win.page_key == "general"
+        monkeypatch.setattr(mint_apps, "more", lambda: [object()])
+        monkeypatch.setattr(mint_apps, "why_not", lambda app: "")
+        settings_apps._again(win, "mint_apps")
+        assert "2 to add" in _front(win).accessibilityLabel()
+    finally:
+        win.window.close()
+
+
+def test_a_button_goes_to_what_there_is_to_get(fresh_prefs, monkeypatch, agy):  # noqa: F811
+    import AppKit
+
+    from mint.tools import mint_apps
+    monkeypatch.setattr(mint_apps, "installed", dict)
+    monkeypatch.setattr(mint_apps, "more", list)
+    win = _window()
+    gone, opened = [], []
+    monkeypatch.setattr(win, "select", lambda key, anchor="": gone.append((key, anchor)))
+    monkeypatch.setattr(settings, "_open", opened.append)
+
+    def press(page, title):
+        button = next(b for b in _all(page.doc, AppKit.NSButton) if b.title() == title)
+        button.target().performSelector_withObject_(button.action(), button)
+    page = _built(win, "mint_apps")
+    press(page, "Get more")
+    assert gone == [("mint_apps", "get_more")] and 0 < win._anchors["get_more"] < win._anchors["make_own"] < page.y
+    button = next(b for b in _all(page.doc, AppKit.NSButton) if b.title() == "Get more")
+    assert button.frame().origin.y >= 0                                           # (above its page it can't be clicked)
+    press(page, "Open the guide")
+    assert opened == [settings_apps.GUIDE]
+    prefs.set("mint_parts", {"windows": True, "switches": True})                  # nothing to get: no button
+    page = _built(win, "mint_apps")
+    assert not [b for b in _all(page.doc, AppKit.NSButton) if b.title() == "Get more"]
+
+
 def test_the_sidebar_is_shorter_and_an_app_has_a_way_back(fresh_prefs, monkeypatch, agy):  # noqa: F811
     _fake_facts(monkeypatch)
     monkeypatch.setattr(settings.SettingsWindow, "_front", lambda self: None)
@@ -108,7 +214,8 @@ def test_old_names_and_search_still_find_them():
                      "recording": "meetings", "mint apps": "mint_apps"}.items():
         assert settings.page_for(old) == new
     for words, page in (("clipboard", "clipboard"), ("screenshot", "clipboard"), ("dictation", "speech"),
-                        ("mint apps", "mint_apps"), ("hidden files", "switches")):
+                        ("mint apps", "mint_apps"), ("get more", "mint_apps"), ("add-ons", "mint_apps"),
+                        ("make your own", "mint_apps"), ("hidden files", "switches")):
         assert settings.search(words)[0][0] == page, words
     for words, page in (("mac switches", "switches"), ("clipboard shortcut", "clipboard"), ("clear history", "clipboard")):
         assert page in [row[0] for row in settings.search(words)], words

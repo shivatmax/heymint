@@ -187,6 +187,79 @@ SCENES = {"windows": _windows, "switches": _switches, "files": _files, "speech":
 ADDED_SCENES = {_sw.ADDED + "peek": _peek}           # (one without gets its symbol)
 
 
+# --- the card in the sidebar -------------------------------------------------------------------------------------------------
+
+CARD_H, ICON, ICONS = 88.0, 24.0, 6                  # (as many small icons as fit beside each other)
+MINT, SEA = (0.08, 0.60, 0.50), (0.18, 0.45, 0.93)
+GUIDE = "https://github.com/shivatmax/heymint/blob/main/mint-apps/README.md"
+
+
+def here() -> list:
+    """What is on this Mac, in the order of the page: [(page key, name, symbol, colour)]."""
+    titles = {key: (title, symbol) for key, title, symbol in _sw.PAGES}
+    return [(key, *titles[key], _sw.PAGE_TINTS[key]) for key, _ in APPS if parts.has(key)] + \
+        [(_sw.ADDED + app.id, app.name, app.symbol, app.tint) for app in mint_apps.installed().values()]
+
+
+def to_get() -> int:
+    """How many can be added here, as far as the list of last time says (no network)."""
+    return sum(not parts.has(key) for key, _ in APPS) + sum(not mint_apps.why_not(app) for app in mint_apps.more())
+
+
+class MintAppsCard(_sw._SettingsSideItem):
+    """Mint apps, above the other pages: the small apps that are here, and how many more there are."""
+
+    @objc.python_method
+    def paint(self, over: bool = False) -> None:
+        strength = 1.0 if self._chosen() else 0.26 if over else 0.17
+        self.wash.setColors_([Quartz.CGColorCreateSRGB(*rgb, strength) for rgb in (MINT, SEA)])
+
+    def mouseEntered_(self, event):
+        self.paint(True)
+
+    def mouseExited_(self, event):
+        self.paint()
+
+
+def front_card(owner, box, y: float) -> float:
+    """-> the height it takes, with the space below it."""
+    w, apps, more = _sw.SIDEBAR - 20, here(), to_get()
+    card = MintAppsCard.alloc().initWithFrame_(AppKit.NSMakeRect(10, y, w, CARD_H))
+    card.owner, card.key, card.anchor, card.found = owner, "mint_apps", "", False
+    card.setWantsLayer_(True)
+    card.layer().setCornerRadius_(12)
+    card.layer().setMasksToBounds_(True)
+    card.wash = Quartz.CAGradientLayer.layer()
+    card.wash.setFrame_(Quartz.CGRectMake(0, 0, w, CARD_H))
+    card.wash.setStartPoint_((0.0, 0.0))
+    card.wash.setEndPoint_((1.0, 1.0))
+    card.layer().addSublayer_(card.wash)
+    card.paint()
+    chosen = card._chosen()
+    if not chosen:
+        card.layer().setBorderWidth_(1.0)
+        card.layer().setBorderColor_(Quartz.CGColorCreateSRGB(*MINT, 0.30))
+    counts = f"{len(apps)} on your Mac" + (f" · {more} to add" if more else "")
+    for words, top, h, size, bold, alpha in (("Mint apps", 9, 18, 14, True, 1.0), (counts, 28, 16, 11, False, 0.65)):
+        label = owner._label(card, words, 12, top, w - 24, h=h, size=size, bold=bold, alpha=alpha)
+        if chosen:
+            label.setTextColor_(AppKit.NSColor.whiteColor().colorWithAlphaComponent_(max(alpha, 0.85)))
+    shown = apps if len(apps) <= ICONS else apps[:ICONS - 1]
+    step = (w - 24 - ICON) / (ICONS - 1)
+    for n, (_key, _name, symbol, rgb) in enumerate(shown):
+        _sw._symbol_icon(symbol, rgb)(card, 12 + n * step, 53, ICON)
+    if len(shown) < len(apps):
+        x = 12 + len(shown) * step - 4                  # (up to the card's edge: room for three figures)
+        rest = owner._label(card, f"+{len(apps) - len(shown)}", x, 57, w - x - 2, h=16, size=12, bold=True, alpha=0.7)
+        if chosen:
+            rest.setTextColor_(AppKit.NSColor.whiteColor())
+    card.setAccessibilityElement_(True)
+    card.setAccessibilityRole_(AppKit.NSAccessibilityButtonRole)
+    card.setAccessibilityLabel_(f"Mint apps, {counts.replace(' ·', ',')}")
+    box.addSubview_(card)
+    return CARD_H + 10
+
+
 # --- the tiles -----------------------------------------------------------------------------------------------------------
 
 class MintAppTile(_sw._SettingsTile):
@@ -261,9 +334,13 @@ def _tile(owner, page, n: int, key: str, title: str, symbol: str, words: str, rg
 def page(owner, page) -> None:
     """Settings ▸ Mint apps."""
     titles = {key: (title, symbol) for key, title, symbol in _sw.PAGES}
-    owner._label(page.doc, "Your small apps inside Mint. Open one to see what it does and set it up.", 4, page.y,
-                 page.width - 8, h=18, size=12, alpha=0.65)
-    page.gap(32)
+    there, ours = mint_apps.more(), [(key, words) for key, words in APPS if not parts.has(key)]
+    room = 100 if there or ours else 0               # (what there is to get is below the fold: a button goes there)
+    owner._label(page.doc, "Your small apps inside Mint. Open one to see what it does and set it up.", 4, page.y + (5 if room else 0),
+                 page.width - 8 - room, h=18, size=12, alpha=0.65)
+    if room:
+        owner._button(page.doc, "Get more", page.width - 90, page.y, 90, lambda: owner.select("mint_apps", anchor="get_more"))
+    page.gap(37 if room else 32)
     own = [(key, words) for key, words in APPS if parts.has(key)]
     for n, (key, words) in enumerate(own):
         _tile(owner, page, n, key, *titles[key], words, _sw.PAGE_TINTS[key], *status(key))
@@ -275,9 +352,9 @@ def page(owner, page) -> None:
               doing or ("Update" if fresh else _keys(app) if on else "Off"), on,
               functools.partial(get, owner, app.id) if fresh and not doing else None)
     page.gap((len(own) + len(here) + 1) // 2 * (TILE_H + GAP))
-    there, ours = mint_apps.more(), [(key, words) for key, words in APPS if not parts.has(key)]
     if there or ours:
         page.gap(8)
+        owner._anchor(page, "get_more")
         owner._label(page.doc, "Get more", 4, page.y, page.width - 8, h=20, size=15, bold=True)
         owner._label(page.doc, "Free, and checked before they show here. What you don't install never runs.", 4, page.y + 21,
                      page.width - 8, h=18, size=12, alpha=0.65)
@@ -291,6 +368,12 @@ def page(owner, page) -> None:
                   f"Couldn't install: {failed}" if failed and not doing else app.about, app.tint, doing or why or "Install", False,
                   None if doing or why else functools.partial(get, owner, app.id))
         page.gap((len(there) + len(ours) + 1) // 2 * (TILE_H + GAP))
+    owner._anchor(page, "make_own")
+    page.section()
+    owner._row_buttons(page, "Make your own", [("Open the guide", 120, lambda: _sw._open(GUIDE))],
+                       hint="A Mint app is a small folder on GitHub. The guide starts with one you can build in five minutes.",
+                       icon=_sw._symbol_icon("hammer.fill", MINT))
+    page.end()
     for key in WATCHED:                      # a change elsewhere (by voice, in the menu) shows here
         owner._drawn[key] = prefs.get(key)
     _look(owner)
@@ -383,6 +466,8 @@ def _again(owner, *keys) -> None:
         for key in keys:
             _sw._FACTS_CACHE.pop(key, None)
         owner.refresh(keep_scroll=True)
+    elif owner.window is not None:
+        owner._fill_sidebar()                # (its card counts them, whatever page shows)
 
 
 def _look(owner) -> None:

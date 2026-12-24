@@ -375,7 +375,9 @@ goes to `installed-apps/<id>` in Mint's folder. Mint Lite runs the ones that are
 macOS then counts it as part of Mint, so it needs no permissions of its own, and a crash is only its own. They talk in lines
 of JSON over standard input and output; the app ends when its input closes. Lite holds the shortcuts (Mint's own win) and starts
 a crashed app again after 1, 5 and 20 s, then leaves it off. What was chosen is one setting, `mint_apps`. The app's page in
-Settings is drawn from its `app.json` (`settings_apps.app_page`). Nothing runs, and nothing is asked for on a timer, when no
+Settings is drawn from its `app.json` (`settings_apps.app_page`). The card above the pages in the Settings sidebar
+(`settings_apps.front_card`) counts what is there from the files alone; the welcome window's `extras` page offers the same apps
+with the same pictures, and asks for the list too. Nothing runs, and nothing is asked for on a timer, when no
 app is added.
 
 **Mint Peek** (`mint-apps/peek`) hears of the Dock through one Accessibility observer (the Dock's selected item changes under
