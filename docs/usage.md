@@ -885,7 +885,7 @@ click it to open the chat.
 | Key / action | What happens |
 |---|---|
 | ⌃⌥Space (`shortcuts.talk`) | Mint wakes and listens, no wake word |
-| Hold Right ⌥ (`shortcuts.dictate`) | Dictation: talk, let go, clean text is pasted at the cursor; tap twice for hands-free, once more to finish; ✕ on the island throws it away |
+| Hold fn (`shortcuts.dictate`) | Dictation: talk, let go, clean text is pasted at the cursor; tap twice for hands-free, once more to finish; ✕ on the island throws it away |
 | `shortcuts.dictate_toggle` (unset) | hands-free dictation start/stop on a key combination |
 | ⌘J (`shortcuts.toggle`) | open or close the chat |
 | Drag a file / files / folder / text | the island shows "Drop here for Mint"; dropped, a card offers actions for that kind of thing (PDF, image, video, audio, sheet, folder, text) or "Tell Mint what to do" |

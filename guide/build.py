@@ -15,6 +15,10 @@ Shortcuts inside pages:
   {{setting KEY | what it does}}   a settings.json row; the default comes from mint/core/prefs.py DEFAULTS
   {{env NAME | what it does}}      an environment-variable row; the default comes from the code when it is a literal
   {{download}} {{repo}} {{agent_speed}}
+  {{yes}}                      a tick and "Yes", in a comparison table
+  {{addons}}                   the add-on cards of the landing page
+The pages people reach from a search (guide/src/pages/*.html -> guide/<name>.html) say their headline, lead and hero
+colour in the JSON comment too; SEARCH_PAGES below is their order.
 Docs sections are <section id=... data-group="Group">. Each group is one page (DOC_PAGES below says its
 address, title and blurb, in reading order); a new group gets a page of its own automatically. Links
 between sections are written as href="#id" (or "docs#id" on the landing page) and point at the right
@@ -71,6 +75,8 @@ DOC_PAGES = [
      "How Hey Mint is built: the big picture, the packages, how a request flows, the helper apps, safety by "
      "construction, and every tool.", ("arch-overview", "arch-packages", "arch-flow", "arch-helpers", "arch-safety", "tools")),
 ]
+# The pages for what people search for: guide/src/pages/<name>.html -> /<name>.
+SEARCH_PAGES = ("skydive-alternative", "wispr-flow-alternative", "granola-alternative", "notch-app", "mint-apps")
 # Old addresses (one page per topic) -> the section that content lives in now.
 MOVED = {"talking": "talking", "orb": "orb", "doing": "doing", "showing": "showing", "personality": "personality",
          "agents": "agents", "learning": "memory", "voice": "voice", "settings": "settings", "reference": "help"}
@@ -187,7 +193,20 @@ def shot(m):
     return f'<figure class="clip">{tag}<figcaption>{cap}</figcaption></figure>' if cap else tag
 
 
+YES = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4L16.5 6"/></svg>Yes'
+
+
+def addons() -> str:
+    """The landing page's cards of the add-ons you can install, without "Make your own"."""
+    page = (HERE / "src" / "index.html").read_text()
+    cards = [c for c in re.findall(r'<article class="ad\b.*?</article>', page, re.S) if "ad-make" not in c]
+    return '<div class="ad-grid">' + "\n".join(cards) + "</div>"
+
+
 def expand(text):
+    if "{{addons}}" in text:
+        text = text.replace("{{addons}}", addons())
+    text = text.replace("{{yes}}", YES)
     speed = json.loads((HERE / "media" / "agent.json").read_text()).get("speed", 2)
     for key, value in (("orb", ORB), ("download", DOWNLOAD), ("repo", REPO), ("agent_speed", str(speed))):
         text = text.replace("{{" + key + "}}", value)
@@ -272,10 +291,37 @@ LANDING_TAIL = """</main>
 <div class="end-grid"><ul><li><a href="docs/start">Install</a></li><li><a href="docs">Docs</a></li><li><a href="{repo}/releases">What's new</a></li></ul>
 <ul><li><a href="{repo}">GitHub</a></li><li><a href="{repo}/issues">Report a problem</a></li><li><a href="{repo}/blob/main/CONTRIBUTING.md">Contribute</a></li></ul>
 <ul><li><a href="docs/safety">Safety and privacy</a></li><li><a href="{repo}/blob/main/LICENSE">GPL-3.0 licence</a></li><li><a href="https://youtu.be/dmxK-wFhuow">Launch film</a></li></ul>
+<ul>{more}</ul>
 <p>The notch in Mint grew out of <a href="https://github.com/TheBoredTeam/boring.notch">Boring Notch</a>, also GPL-3.0. Thank you. Skydive, ChatGPT, Claude, Gemini and the other names belong to their owners, who have nothing to do with this page.</p></div>
 <p class="copy">© 2026 shivatmax and the Hey Mint contributors</p></div></footer>
 <dialog class="cinema" data-cinema aria-label="The launch film"><button type="button" data-close>Close</button><video controls playsinline preload="none" poster="media/film.jpg" src="media/film.mp4?v=4"></video></dialog>
 <script src="assets/landing.js"></script><script src="assets/critters.js"></script>
+</body></html>"""
+
+# The search pages: the landing page's look and head, without its script (nothing on them needs it).
+PAGE_HEAD = (LANDING_HEAD[:LANDING_HEAD.index("<script>")]
+             + """<script>(function(d){{try{{var t=localStorage.getItem('mint-theme');if(t)d.dataset.theme=t}}catch(e){{}}}})(document.documentElement)</script>
+"""
+             + LANDING_HEAD[LANDING_HEAD.index("<title>"):LANDING_HEAD.index("</head>")]
+             + """<link rel="stylesheet" href="assets/pages.css"></head>
+<body class="pg">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="bezel"><div class="bezel-in"><a class="brand" href="./">Hey Mint</a>
+<nav aria-label="Site"><a href="mint-apps">Mint apps</a><a href="./#compare">Compare</a><a href="docs">Docs</a></nav>
+<span class="gap"></span>
+<a class="b-get" href="{download}" data-download><span>Download<i> for Mac</i></span></a></div></header>
+<main id="main">
+<section class="pg-hero f-{field}"><div class="hero-notch island"><h1>{h1}</h1><p class="lead">{lead}</p>
+<div class="pg-get"><a class="btn" href="{download}" data-download>Download for Mac</a><a class="btn dark" href="{repo}">See the code</a></div>
+<p class="pg-need">Free, with a free Gemini API key. macOS 14.2+, Apple silicon.</p>
+<div class="orb-slot"><span class="orb" aria-hidden="true">{orb}</span></div></div></section>
+""")
+PAGE_TAIL = """<section class="start" id="get"><div class="start-notch island"><div class="start-in">
+<div class="start-text"><h2>Say hey.</h2><p class="lead">Drag it to Applications, paste your free Gemini API key, say “Hey Mint”. The first time, macOS wants one extra yes: <b>Open Anyway</b> in Privacy &amp; Security.</p>
+<p class="line">Or paste one line into Terminal, which asks nothing:</p>
+<div class="cmd"><code>curl -fsSL https://hey-mint.pages.dev/<wbr>install.sh | bash</code></div></div>
+<div class="pg-end"><a class="btn" href="{download}" data-download>Download for Mac</a><a class="btn dark" href="docs/start">Read how to install it</a></div></div></div></section>
+""" + LANDING_TAIL[:LANDING_TAIL.index("<dialog")] + """<script src="assets/pages.js"></script>
 </body></html>"""
 
 SECTION = re.compile(r'<section id="([\w-]+)" data-group="([^"]+)">\s*<h2>(.*?)</h2>(.*?)</section>', re.S)
@@ -291,6 +337,32 @@ def slugify(name: str) -> str:
 
 def ld(data: dict) -> str:
     return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False) + "</script>"
+
+
+def source(path: Path) -> tuple[dict, str]:
+    """A page source: its JSON comment, and the rest."""
+    raw = path.read_text()
+    m = re.match(r"\s*<!--(\{.*?\})-->", raw, re.S)
+    return json.loads(m.group(1)), raw[m.end():]
+
+
+def faq_ld(body: str) -> str:
+    """The questions on a page (<summary> and the <p> after it) as FAQPage data."""
+    asked = re.findall(r"<summary>(.*?)</summary>\s*<p>(.*?)</p>", body, re.S)
+    return "\n" + ld({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+        {"@type": "Question", "name": plain(q), "acceptedAnswer": {"@type": "Answer", "text": plain(a)}} for q, a in asked]})
+
+
+def name_cells(body: str) -> str:
+    """Each cell of a comparison says whose it is (data-of), for phones, where the table's head is out of sight."""
+    def table(m):
+        names = [plain(h) for h in re.findall(r"<th scope=\"col\"[^>]*>(.*?)</th>", m.group(0), re.S)][1:]
+
+        def row(r):
+            mine = iter(names)
+            return re.sub(r"<td\b", lambda _: f'<td data-of="{html.escape(next(mine))}"', r.group(0))
+        return re.sub(r"<tr><th scope=\"row\">.*?</tr>", row, m.group(0), flags=re.S)
+    return re.sub(r"<table>.*?</table>", table, body, flags=re.S)
 
 
 def crumbs(*items) -> str:
@@ -401,9 +473,11 @@ def main():
     # ---- the landing page ----
     def letter(i, ch):
         return f'<span style="--i:{i}" class="k{i}"><b>{ch}</b></span>'
-    raw = (HERE / "src" / "index.html").read_text()
-    m = re.match(r"\s*<!--(\{.*?\})-->", raw, re.S)
-    meta, body = json.loads(m.group(1)), expand(raw[m.end():])
+    letters = "".join(letter(i, ch) for i, ch in enumerate("HeyMint"))
+    found = {slug: source(HERE / "src" / "pages" / f"{slug}.html") for slug in SEARCH_PAGES}
+    more = "".join(f'<li><a href="{slug}">{html.escape(meta["crumb"])}</a></li>' for slug, (meta, _body) in found.items())
+    meta, raw = source(HERE / "src" / "index.html")
+    body = expand(raw)
     desc = meta["description"]
     jsonld = ld({"@context": "https://schema.org", "@type": "SoftwareApplication", "name": NAME,
                  "alternateName": ["Mint", "Hey Mint assistant"], "operatingSystem": "macOS",
@@ -413,16 +487,25 @@ def main():
                  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
                  "keywords": "open-source Skydive alternative, voice agent, macOS, notch app, computer use, AI agent, dictation, "
                              "meeting notes, Gemini Live, open source"})
-    asked = re.findall(r"<summary>(.*?)</summary>\s*<p>(.*?)</p>", body, re.S)
-    if asked:
-        jsonld += "\n" + ld({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
-            {"@type": "Question", "name": plain(q), "acceptedAnswer": {"@type": "Answer", "text": plain(a)}} for q, a in asked]})
+    jsonld += faq_ld(body)
     page = LANDING_HEAD.format(full_title=html.escape(meta["full_title"]), desc=html.escape(desc), url=SITE, site=SITE,
                                jsonld=jsonld, og_alt=html.escape(OG_ALT), repo=REPO, download=DOWNLOAD)
     page += relink(body, 0, None, where)
-    page += LANDING_TAIL.format(repo=REPO, letters="".join(letter(i, ch) for i, ch in enumerate("HeyMint")))
+    page += LANDING_TAIL.format(repo=REPO, letters=letters, more=more)
     (HERE / "index.html").write_text(page)
     written.append("index.html")
+
+    # ---- the pages people reach from a search ----
+    for slug, (meta, raw) in found.items():
+        body, url = name_cells(expand(raw)), SITE + slug
+        page = PAGE_HEAD.format(
+            full_title=html.escape(meta["full_title"]), desc=html.escape(meta["description"]), url=url, site=SITE,
+            jsonld=crumbs((NAME, SITE), (meta["crumb"], url)) + faq_ld(body), og_alt=html.escape(OG_ALT), repo=REPO,
+            download=DOWNLOAD, field=meta["field"], h1=html.escape(meta["h1"]), lead=html.escape(meta["lead"]), orb=ORB)
+        page += relink(body, 0, None, where)
+        page += PAGE_TAIL.format(repo=REPO, download=DOWNLOAD, letters=letters, more=more)
+        (HERE / f"{slug}.html").write_text(page)
+        written.append(f"{slug}.html")
 
     # ---- the search index: every page, section, example, and named row (settings, variables, tools) ----
     index = []
@@ -489,7 +572,7 @@ def main():
             (HERE / "install.sh").write_text(candidate.read_text())
             break
     today = __import__("datetime").date.today().isoformat()
-    addresses = [SITE, SITE + "docs"] + [f'{SITE}docs/{p["slug"]}' for p in pages]
+    addresses = [SITE] + [SITE + slug for slug in SEARCH_PAGES] + [SITE + "docs"] + [f'{SITE}docs/{p["slug"]}' for p in pages]
     urls = "".join(f"<url><loc>{u}</loc><lastmod>{today}</lastmod></url>" for u in addresses)
     (HERE / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
                                       + urls + "</urlset>\n")
