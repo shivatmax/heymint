@@ -19,11 +19,14 @@ final class WeatherCard: Card {
     }
 
     static func made() -> Weather {
-        let hour = Say.calendar.dateInterval(of: .hour, for: Say.now)?.start ?? Say.now, day = Say.calendar.startOfDay(for: Say.now)
-        return Weather(degrees: 21, feels: 22, wind: 11, code: 2, day: true,
-                       hours: [21, 22, 23, 23, 22, 20, 18].enumerated().map { .init(at: hour + Double($0.offset) * 3600, degrees: $0.element, code: [2, 1, 0, 0, 2, 3, 61][$0.offset], day: $0.offset < 6) },
-                       days: [(23, 14, 2), (24, 15, 0), (20, 13, 61), (19, 12, 3), (22, 12, 1), (23, 14, 0), (21, 13, 80)].enumerated().map {
-                           .init(at: day + Double($0.offset) * 86400, high: Double($0.element.0), low: Double($0.element.1), code: $0.element.2) }, zone: TimeZone.current.identifier, asked: Say.now)
+        // (in small steps with their types: in one expression it is too much for an older Swift to check)
+        let hour: Date = Say.calendar.dateInterval(of: .hour, for: Say.now)?.start ?? Say.now, day: Date = Say.calendar.startOfDay(for: Say.now)
+        let warm: [Double] = [21, 22, 23, 23, 22, 20, 18], codes: [Int] = [2, 1, 0, 0, 2, 3, 61]
+        let week: [(high: Double, low: Double, code: Int)] = [(23, 14, 2), (24, 15, 0), (20, 13, 61), (19, 12, 3), (22, 12, 1), (23, 14, 0), (21, 13, 80)]
+        var made = Weather(degrees: 21, feels: 22, wind: 11, code: 2, day: true, hours: [], days: [], zone: TimeZone.current.identifier, asked: Say.now)
+        for n in warm.indices { made.hours.append(.init(at: hour + Double(n) * 3600, degrees: warm[n], code: codes[n], day: n < 6)) }
+        for (n, one) in week.enumerated() { made.days.append(.init(at: day + Double(n) * 86400, high: one.high, low: one.low, code: one.code)) }
+        return made
     }
 
     static func say(_ degrees: Double, _ unit: String) -> String { "\(Int((Say.fahrenheit(unit) ? degrees * 9 / 5 + 32 : degrees).rounded()))°" }

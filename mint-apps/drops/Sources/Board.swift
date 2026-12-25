@@ -143,7 +143,7 @@ enum Picture {
 
     /// A small copy, for a preview.
     static func small(_ thing: Thing, _ pixels: Int) -> CGImage? {
-        let source = thing.items.first?.first.flatMap { source($0.1) }
+        let source = thing.items.first?.first.flatMap { Self.source($0.1) }
             ?? thing.files.first.flatMap { CGImageSourceCreateWithURL(URL(fileURLWithPath: $0) as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) }
         guard let source else { return nil }
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,

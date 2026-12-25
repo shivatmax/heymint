@@ -231,7 +231,7 @@ private func contrast(_ a: NSColor, _ b: NSColor) -> Double {
     check(kept.map { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) } == false, "the copy goes")
     check(PhotoCard.keep(folder.appendingPathComponent("usage.json")) == nil, "no picture")
     let red = Wallpaper.hue(of: shot)
-    check(red.map { abs(($0.degrees - 29 + 540).truncatingRemainder(dividingBy: 360) - 180) < 8 } == true, "red gives red: \(String(describing: red))")
+    check(red.map { (hue: Hue) -> Bool in let off: Double = (hue.degrees - 29 + 540).truncatingRemainder(dividingBy: 360); return abs(off - 180) < 8 } == true, "red gives red: \(String(describing: red))")
 
     // --- every card in every size, empty, with made-up things and with rubbish in its settings
     same(Set(Kind.all.map(\.key)).count, Kind.all.count, "no kind twice")
@@ -598,7 +598,7 @@ private func contrast(_ a: NSColor, _ b: NSColor) -> Double {
     _ = short?.open()
     short?.stop()
     let power = short?.power
-    weak let left = short
+    weak var left = short                                       // (var: "weak let" needs Swift 6.3)
     short = nil
     RunLoop.main.run(until: Date() + 0.6)                       // (what it had still planned)
     check(left == nil && power.map(CFRunLoopSourceIsValid) == false, "nothing holds it, and its listener is off")

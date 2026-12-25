@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Mint Compress keeps a photo's details on macOS 26.** A lighter copy of a big photo lost the name of its camera there. Comes with
+  Mint Compress 1.0.1, which goes in by itself from Mint 1.8 on, unless you switched off its updates.
+
 ## 1.9.2 (2026-12-25)
 
 - **One small ask, once.** After Mint has finished a few jobs for you over a few days, a card asks if you'd like to star it on

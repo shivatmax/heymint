@@ -110,7 +110,10 @@ enum Wallpaper {
             all += chroma
             if chroma > 0.02 { bins[Int(hue / 10) % 36] += chroma }
         }
-        let round = (0..<36).map { bins[($0 + 35) % 36] * 0.6 + bins[$0] + bins[($0 + 1) % 36] * 0.6 }
+        let round: [Double] = (0..<36).map { (n: Int) -> Double in       // (typed: too much for an older Swift otherwise)
+            let left: Double = bins[(n + 35) % 36] * 0.6, right: Double = bins[(n + 1) % 36] * 0.6
+            return left + bins[n] + right
+        }
         let best = round.indices.max { round[$0] < round[$1] } ?? 0
         let mean = all / Double(side * side)
         return Hue(degrees: Double(best) * 10 + 5, strength: mean < 0.012 ? 0.1 : min(1, 0.55 + mean * 7))
