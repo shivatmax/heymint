@@ -1,8 +1,8 @@
 # Privacy
 
-Hey Mint runs on your Mac. There is no Hey Mint server, no account and no analytics: the Project itself
-collects nothing. What leaves your Mac goes straight from your Mac to the AI services **you** choose, using
-**your own** API keys, under those services' terms.
+Hey Mint runs on your Mac. There is no Hey Mint server, no account and no analytics in the app: it tells the
+Project nothing about you or how you use it. What leaves your Mac goes straight from your Mac to the AI services
+**you** choose, using **your own** API keys, under those services' terms.
 
 ## Stays on your Mac
 
@@ -44,6 +44,14 @@ collects nothing. What leaves your Mac goes straight from your Mac to the AI ser
 Read each provider's terms: Google's for the Gemini API, TypeSafe's, and those of any provider you added. Some free tiers
 may use your data to improve their models. Paid tiers usually don't.
 
+## The website
+
+[hey-mint.pages.dev](https://hey-mint.pages.dev/) counts visits with
+[Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/): which pages, the country, the page people came
+from, the browser, system and kind of device, and how fast pages load. It sets no cookies, and the Project sees totals,
+not who you are. Some pages load their fonts from Google, and the download button asks GitHub for the latest version.
+The app is not part of this.
+
 ## You are in control
 
 - "Stop" halts everything at once. "Go to sleep" stops listening until the wake word.
@@ -61,4 +69,4 @@ may use your data to improve their models. Paid tiers usually don't.
 Questions or concerns: open an issue, or contact the Maintainer through
 [github.com/shivatmax](https://github.com/shivatmax).
 
-*Last updated: 22 December 2026.*
+*Last updated: 26 December 2026.*

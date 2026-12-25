@@ -211,7 +211,7 @@ hand in **Settings ▸ Updates & Help**.
 
 ## Your Mac stays yours
 
-- **No Hey Mint server, account or analytics.** Requests go straight from your Mac to the services they need.
+- **No Hey Mint server, account or analytics in the app.** Requests go straight from your Mac to the services they need.
 - **Asleep means asleep.** The wake word runs on your Mac; no audio leaves it until Mint is awake.
 - **You say yes first.** Risky steps ask, and doing whole jobs in your apps by itself is off until you turn it on.
 - **No passwords.** Mint never fills in passwords or card numbers.
