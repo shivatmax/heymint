@@ -115,7 +115,7 @@ TOUR = (
      "Add Mint Face ID, then look at your locked Mac and blink: it unlocks. Your face never leaves this Mac.",
      ("install Mint Face ID",), "face-id"),
     ("arrow.down.circle.fill", (1.0, 0.36, 0.33), "Downloads from YouTube",
-     "Say “download this video” on any page: YouTube and about 1,800 other sites, saved to Downloads.",
+     "Ask for “download this video” on any page: YouTube and about 1,800 other sites, saved to Downloads.",
      ("download the video on this page", "save it in 4K"), "island-download"),
     ("square.stack.3d.down.right", VIOLET, "Several things at once",
      "Long jobs run in the background while we keep talking. Each one tells you when it's done.",
@@ -976,7 +976,8 @@ class Onboarding:
         AppHelper.callLater(1.2, lambda: orb.burst(_accent(), stars=True, amount=0.8))
         title = self._label(page, f"Hi, I'm {name}.", 0, 318, W, size=50, weight=AppKit.NSFontWeightBold,
                             rounded=True, align=AppKit.NSTextAlignmentCenter)
-        sub = self._label(page, "Your Mac, by voice. I listen, see what's on your screen and get things done: "
+        sub = self._label(page, ("Your Mac, by voice. I listen, see" if prefs.voice() else "Your Mac, from a chat. I see") +
+                                " what's on your screen and get things done: "
                                 "email, calendar, documents, videos and meetings.", (W - 600) / 2, 390, 600,
                           size=17, rgb=DIM, lines=2, align=AppKit.NSTextAlignmentCenter)
         start = self._pill(page, "Get started", (W - 210) / 2, 476, 210, 50, self.next, symbol="arrow.right", size=16,
@@ -991,7 +992,7 @@ class Onboarding:
         return [(host, 0.0, 0.6), title, sub, start, hint, only]
 
     def apps_only(self) -> None:
-        """No voice and no tour: Talk to Mint is switched off, and Settings opens on General, which asks for the permissions
+        """No voice and no tour: Notch and chat is switched off, and Settings opens on General, which asks for the permissions
         and the voice model that dictation needs. Switched on later, this setup comes then."""
         self.finish()
         prefs.set("onboarded", False)
@@ -1121,9 +1122,12 @@ class Onboarding:
             joined = roles[0].lower() if len(roles) == 1 else ", ".join(r.lower() for r in roles[:-1]) + \
                 f" and {roles[-1].lower()}"
             what = f" I'll keep in mind you're a {joined}." if len(roles) == 1 else f" A {joined}, nice."
-        self.greeting.setStringValue_(f"{hello} I'm {me}.{what} Say “Hey {me}” whenever you need me.")
+        voice = prefs.voice()
+        self.greeting.setStringValue_(f"{hello} I'm {me}.{what} " + (f"Say “Hey {me}” whenever you need me." if voice else
+                                                                     "I'm in the notch whenever you need me."))
         self.wake_note.setStringValue_(f"A new name gets its own wake word, “Hey {me}”." if me != prefs.name()
                                        else f"Wake me with “Hey {me}”.")
+        self.wake_note.setHidden_(not voice)
         if pop:
             _pop(self.bubble)
 
@@ -1666,13 +1670,16 @@ class Onboarding:
     def _page_hear(self, page) -> list:
         me = prefs.name()
         phrase = f"Hey {me}"
-        items = self._heading(page, "Microphone", f"Say “{phrase}”.",
+        voice = prefs.voice()
+        items = self._heading(page, "Microphone", f"Say “{phrase}”." if voice else "Voice is off.",
+                              "You type and I answer in the chat, so you can go on to the next page. Rather talk to me? Turn it on "
+                              "here, and I check that I can hear you." if not voice else
                               "Let's check I can hear you. Press Listen, then say it - no training needed. "
                               "If something is in the way, I'll tell you what.")
         box = self._card(page, 80, 204, W - 160, 236, radius=18, fill=0.2)
         items.append((box, 0.1, 0.97))
         self._tile(box, "mic.fill", _mint(), 24, 24, size=40)
-        self.hear_state = self._label(box, "Ready when you are.", 80, 30, W - 160 - 300, size=17,
+        self.hear_state = self._label(box, "Ready when you are." if voice else "Nothing is listening.", 80, 30, W - 160 - 300, size=17,
                                       weight=AppKit.NSFontWeightSemibold)
         track = Quartz.CALayer.layer()
         track.setFrame_(Quartz.CGRectMake(80, 64, W - 160 - 300, 10))
@@ -1686,12 +1693,13 @@ class Onboarding:
         box.top.layer().addSublayer_(track)
         self.hear_track, self.hear_fill = track, fill
         self.hear_result = self._label(box, "", 80, 90, W - 160 - 110, size=14, rgb=INK, lines=5, h=120)
-        listen = self._pill(box, "Listen", W - 160 - 200, 22, 176, 44, self._hear_listen, symbol="waveform")
+        listen = self._pill(box, "Listen" if voice else "Turn voice on", W - 160 - 200, 22, 176, 44, self._hear_listen, symbol="waveform")
         self.hear_button = listen
         items.append(listen)
         teach_y = 452
         self.hear_teach = self._pill(page, "Teach it my voice · 15 s", 80, teach_y, 250, 40, self._hear_teach,
                                      primary=False, symbol="person.wave.2", size=14)
+        self.hear_teach.setHidden_(not voice)
         items.append(self.hear_teach)
         custom = me.lower() != "mint"
         self.hear_teach_state = self._label(page, (f"Recommended for a new name: “{phrase}” was learned from the Mac's "
@@ -1699,9 +1707,12 @@ class Onboarding:
                                                    if custom else f"Optional: four takes of “{phrase}” so it is surer "
                                                    "of your voice and accent. ") + "Learns in the background.",
                                             346, teach_y + 2, W - 160 - 270, size=13, rgb=DIM, lines=2)
+        self.hear_teach_state.setHidden_(not voice)
         items.append(self.hear_teach_state)
-        items.append(self._label(page, "Only your voice (the voice lock) is optional too - Settings ▸ Voice & "
-                                       "wake word, any time.", 80, 512, W - 160, size=12, rgb=DIM, alpha=0.85))
+        lock = self._label(page, "Only your voice (the voice lock) is optional too - Settings ▸ Voice & "
+                                       "wake word, any time.", 80, 512, W - 160, size=12, rgb=DIM, alpha=0.85)
+        lock.setHidden_(not voice)
+        items.append(lock)
         self.mic_test = None
         return items
 
@@ -1722,11 +1733,15 @@ class Onboarding:
         session = getattr(hub, "mint", None)
         if getattr(self, "mic_test", None) is not None:
             return
+        if not prefs.voice():
+            prefs.hear_again()
+            self._go(self.page)                       # the page as it is with voice on: Listen, and the teaching
+            return
         if session is None:
             self.hear_state.setStringValue_("I'm still starting - try again in a moment.")
             return
-        if not prefs.get("mic"):
-            prefs.set("mic", True)                    # the test is the user asking to be heard
+        if not prefs.hears():
+            prefs.hear_again()                        # the test is the user asking to be heard
         self.hear_state.setStringValue_(f"Listening… say “Hey {prefs.name()}”")
         self.hear_result.setStringValue_("")
 
@@ -1753,8 +1768,8 @@ class Onboarding:
             return
         self._teaching = True
         phrase = f"Hey {prefs.name()}"
-        if not prefs.get("mic"):
-            prefs.set("mic", True)
+        if not prefs.hears():
+            prefs.hear_again()
 
         def say(text):
             AppHelper.callAfter(lambda: self.hear_teach_state.setStringValue_(text))
@@ -1787,8 +1802,9 @@ class Onboarding:
 
     def _page_permissions(self, page) -> list:
         items = self._heading(page, "Permissions", "Let me help properly.",
-                              "macOS asks you to allow each of these. I can't work without the microphone; "
-                              "the rest unlock more of what I can do.")
+                              "macOS asks you to allow each of these. " + (
+                                  "I can't work without the microphone; the rest unlock more of what I can do." if prefs.voice() else
+                                  "Each one unlocks more of what I can do."))
         self.summary = self._pill(page, "", W - 80 - 150, 104, 150, 32, lambda: None, primary=False, size=13)
         self.summary.on_click = None
         items.append(self.summary)
@@ -1804,7 +1820,7 @@ class Onboarding:
                 box.top.layer().addSublayer_(line)
             self._tile(box, symbol, rgb, 20, y + 11)
             label = self._label(box, title, 70, y + 10, 300, size=15, weight=AppKit.NSFontWeightSemibold)
-            if required:
+            if required and (kind != "microphone" or prefs.voice()):
                 label.sizeToFit()
                 self._label(box, "REQUIRED", 70 + label.frame().size.width + 8, y + 13, 70, size=9,
                             weight=AppKit.NSFontWeightBold, rgb=(0.86, 0.18, 0.4))
@@ -1879,7 +1895,7 @@ class Onboarding:
     def _apps_offer(self, page) -> list:
         facts = (("checkmark.shield", OK, "I ask before sending, deleting or paying",
                   "I tell you what I'm about to do, and wait for your yes."),
-                 ("escape", ORANGE, "Press Esc twice to stop me", "From any app. Saying “stop” works too."),
+                 ("escape", ORANGE, "Press Esc twice to stop me", f"From any app. {'Saying' if prefs.voice() else 'Typing'} “stop” works too."),
                  ("eye", VIOLET, "I look at the app while I work",
                   "Pictures of its window go to the AI that does my thinking."))
         box = self._card(page, 80, 204, W - 160, len(facts) * 66 + 16, radius=18, fill=0.2)
@@ -1896,9 +1912,9 @@ class Onboarding:
         return [(box, 0.1, 0.97), self.apps_yes, self.apps_no, later]
 
     def _apps_tries(self, page) -> list:
-        words = "✓  It's on. Try saying one of these to me:"
+        words = f"✓  It's on. Try {'saying' if prefs.voice() else 'typing'} one of these to me:"
         if not self._has_key():
-            words = "It's on. Add your Gemini key first (the Connect page), then say one of these:"
+            words = "It's on. Add your Gemini key first (the Connect page), then " + prefs.ask_word() + " one of these:"
         items = [self._label(page, words, 80, 214, W - 160, size=16, weight=AppKit.NSFontWeightSemibold, rgb=OK
                              if self._has_key() else INK)]
         for i, (symbol, say, hint) in enumerate(APP_TRIES):
@@ -1945,6 +1961,8 @@ class Onboarding:
                               "They work in any app. Click a shortcut to change it; Esc cancels.")
         self.key_cards = {}
         off = {key for key, part in (("dictate", "speech"), ("clipboard", "clipboard")) if not parts.on(part)}
+        if not prefs.voice():
+            off.add("talk_hold")
         for i, (key, symbol, title, text, modifier_ok) in enumerate(s for s in SHORTCUTS if s[0] not in off):
             col, row = i % 2, i // 2
             card = self._card(page, 80 + col * 418, 204 + row * 168, 402, 152,
@@ -2403,6 +2421,8 @@ class Onboarding:
         talk = " ".join(_caps(prefs.get("shortcuts").get("talk_hold", "")))
         words = (f"Say “Hey {me}”" + (f" or hold {talk} and talk" if talk else "") + " whenever you need me. "
                  "Try one of these:")
+        if not prefs.voice():
+            words = "Point at the notch and press the chat button whenever you need me. Try one of these:"
         if blocked:
             words = "I can't do what you ask until this is on:"
         sub = self._label(page, words, (W - 700) / 2, 326, 700, size=16, rgb=DIM, lines=2,
@@ -2435,7 +2455,12 @@ class Onboarding:
         if not self._has_key():
             off.append(("Gemini key", "I can't think or speak without it.", "connect"))
             blocked = True
+        from mint.core import permissions
         for kind, _symbol, _rgb, title, why, required in PERMISSIONS:
+            if kind == "microphone" and not prefs.voice():
+                if not permissions.mic_needed():
+                    continue
+                why, required = permissions.loses(kind, prefs.name()), False
             if self._status(kind) != "allowed":
                 off.append((title, why, "permissions"))
                 blocked = blocked or required

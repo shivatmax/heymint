@@ -175,10 +175,12 @@ STOP = "Stop what I'm doing"
 ANSWER = "Answer the question"
 RUNNING = ("working", "speaking", "thinking")   # states with something to stop, whatever the work file says
 HOOKS = ("stop", "answer", "result", "talk", "notes", "record", "clipboard", "files", "window", "window_settings", "pause", "settings", "chat", "sleep", "restart", "log", "report",
-         "more_settings", "mic_on", "talk_on", "quit")
+         "more_settings", "mic_on", "voice_on", "talk_on", "quit")
 
 
-TALK_OFF = "Talk to {name} is off"            # Settings ▸ General: the full Mint never loads
+TALK_OFF = "The notch and chat are off"       # Settings ▸ General: the full Mint never loads
+VOICE_OFF = "Ready - voice is off"            # Settings ▸ General ▸ Voice: nothing listens, the notch and the chat are there
+IDLE = ("sleeping", "awake", "paused")        # nothing going on: with voice off neither "asleep" nor "listening"
 MIC_OFF = "Microphone off - Hey Mint can't hear you"
 HIDDEN_MIC_OFF = "Mint is hidden and the microphone is off"
 PAUSED = "Paused - automations off"
@@ -188,25 +190,27 @@ KEY = "Hey Mint"
 
 
 def status_lines(loaded: bool, state: str = "awake", mic: bool = True, paused: bool = False,
-                 hidden: bool = False) -> list[str]:
+                 hidden: bool = False, voice: bool = True) -> list[str]:
     """What the top of the menu says, one or two plain lines. The first is the answer to "why is nothing happening?":
     the microphone is off (and Mint hidden too: one line), or everything is paused, else what Mint is doing. The
     second, only when both are true, says what is paused."""
     if loaded and state in BUSY:
         return [LABELS.get(state, state)]
     lines: list[str] = []
-    if not mic:
+    if not mic and voice:
         lines.append(HIDDEN_MIC_OFF if hidden else MIC_OFF)
     if paused:
         lines.append(PAUSED)
     if lines:
         return lines
+    if not voice and (not loaded or state in IDLE):
+        return [VOICE_OFF]
     return [LABELS.get(state, state) if loaded else RESTING.format(name=prefs.name())]
 
 
 def status_line(loaded: bool, state: str = "awake", mic: bool = True, paused: bool = False,
-                hidden: bool = False) -> str:
-    return status_lines(loaded, state, mic, paused, hidden)[0]
+                hidden: bool = False, voice: bool = True) -> str:
+    return status_lines(loaded, state, mic, paused, hidden, voice)[0]
 
 
 class _MenuBarTarget(AppKit.NSObject):
@@ -295,9 +299,10 @@ class MenuBarItem:
     tests); `bar` is the NSStatusBar (a fake in the tests). Everything here runs on the main thread."""
 
     def __init__(self, hooks: dict, bar=None, paused=None, recording=None, usage=None, check=None, mic=None,
-                 hidden=None, work=None, talk=None) -> None:
+                 hidden=None, work=None, talk=None, voice=None) -> None:
         self.hooks = hooks
-        self.talk = talk or (lambda: True)         # "Talk to Mint" (pref "assistant_on"); asked when the menu opens
+        self.talk = talk or (lambda: True)         # "Notch and chat" (pref "assistant_on"); asked when the menu opens
+        self.voice = voice or (lambda: True)       # "Voice" (pref "voice_on")
         self.work = work or (lambda: {})           # {"running", "asks", "recent"}; asked when the menu opens
         self.mic = mic or (lambda: True)           # the microphone setting (pref "mic"); asked when the menu opens
         self.hidden = hidden or (lambda: False)    # "Hidden until needed" (pref "stay_hidden")
@@ -350,8 +355,8 @@ class MenuBarItem:
 
     def lines(self) -> list[str]:
         if not self.talk():
-            return [TALK_OFF.format(name=prefs.name())]
-        return status_lines(self.loaded, self.state, bool(self.mic()), bool(self.paused()), bool(self.hidden()))
+            return [TALK_OFF]
+        return status_lines(self.loaded, self.state, bool(self.mic()), bool(self.paused()), bool(self.hidden()), bool(self.voice()))
 
     def refresh(self) -> None:
         """The icon follows what is true now: the state's face (grey, mouth closed, while the microphone is off), dimmed
@@ -359,7 +364,7 @@ class MenuBarItem:
         if self.view is None:
             return
         talk = bool(self.talk())
-        mic, paused = bool(self.mic()) or not talk, bool(self.paused()) and talk
+        mic, paused = bool(self.mic()) or not talk or not self.voice(), bool(self.paused()) and talk
         state = self.state if self.loaded else "sleeping"
         if not mic and state in ("sleeping", "awake"):
             state = "paused"
@@ -375,11 +380,13 @@ class MenuBarItem:
         menu.removeAllItems()
         name = prefs.name()
         sep = AppKit.NSMenuItem.separatorItem
-        talk = bool(self.talk())
+        talk, voice = bool(self.talk()), bool(self.voice())
         for line in self.lines():
             self._row(menu, line, None)
         if not talk:
-            self._row(menu, f"Turn on Talk to {name}", "talk_on")
+            self._row(menu, "Turn on the notch and chat", "talk_on")
+        elif not voice:
+            self._row(menu, "Turn voice on", "voice_on")
         elif not self.mic():
             self._row(menu, "Turn microphone on", "mic_on")
         work = (self.work() or {}) if talk else {}
@@ -389,7 +396,7 @@ class MenuBarItem:
             self._row(menu, ANSWER, "answer")
         menu.addItem_(sep())
         if talk:
-            self._row(menu, f"Talk to {name}", "talk")
+            self._row(menu, *((f"Talk to {name}", "talk") if voice else ("Open chat", "chat")))
         from mint.core import parts
         if parts.on("meetings"):
             self._row(menu, "Meeting notes", "notes")
@@ -418,10 +425,11 @@ class MenuBarItem:
         self._row(menu, "Settings", "settings", ",")
         more = AppKit.NSMenu.alloc().initWithTitle_("More")
         more.setAutoenablesItems_(False)
-        if talk:
+        if talk and voice:
             self._row(more, "Open chat", "chat")
         if talk and self.loaded:
-            self._row(more, "Go to sleep", "sleep")
+            if voice:
+                self._row(more, "Go to sleep", "sleep")
             self._row(more, f"Restart {name}", "restart")
             usage = self.usage()
             if usage:

@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
-"""Settings on its own, for a Mint whose "Talk to Mint" is off (settings "assistant_on").
+"""Settings on its own, for a Mint whose "Notch and chat" is off (settings "assistant_on").
 
 The voice, the chat, the notch and the jobs are one big process (`python -m mint`), and the Settings window used to live only
-there. With Talk to Mint off the launcher (launcher/ear) never starts that one; asked for Settings, it starts this:
+there. With Notch and chat off the launcher (launcher/ear) never starts that one; asked for Settings, it starts this:
 `python -m mint.app.desk`. It opens the window and is gone soon after the window is closed, so nothing of it stays in memory.
 Everything that goes on without the voice (dictation, the clipboard, meetings, files, windows, the Mint apps) is Mint Lite's.
 
-How it ends tells the launcher what to do: ear.UNLOADED (closed: rest), power.SWITCHED_CODE (Talk to Mint was switched on: start
+How it ends tells the launcher what to do: ear.UNLOADED (closed: rest), power.SWITCHED_CODE (Notch and chat was switched on: start
 Mint, onto Settings), 0 (Quit). It never says that it is "the full Mint" (lite_client.write_mint_pid): Lite keeps all its jobs.
 """
 
@@ -26,7 +26,7 @@ log = logging.getLogger("mint.app.desk")
 LOOK = 2.0                  # s between two looks at whether it is still needed, once its window is closed
 LINGER = 20.0               # s it stays after that (Settings opened again)
 MOST = 1800.0               # s it stays at most once closed, whatever is under way: a sign-in nobody finishes, say
-HAND_OVER = 180.0           # s that switching Talk to Mint on waits for what is under way here ...
+HAND_OVER = 180.0           # s that switching Notch and chat on waits for what is under way here ...
 DOWNLOAD = 1800.0           # ... and for a download or an install. The page says so meanwhile, with "Start now"
 FINISHING = "Settings is finishing something"
 
@@ -68,7 +68,7 @@ class Desk:
         self.window = None                   # ui.settings.SettingsWindow
         self.shut_since = 0.0                # when its last window was found closed (0: one is open)
         self.quiet_since = 0.0               # ... and since when nothing is under way either
-        self.wanted_since = 0.0              # when Talk to Mint was switched on, while something was still under way
+        self.wanted_since = 0.0              # when Notch and chat was switched on, while something was still under way
         self.observers: list = []
 
     # --- the window ---------------------------------------------------------------------------------------------------
@@ -99,7 +99,7 @@ class Desk:
         and nothing is under way. -> whether it goes."""
         from mint.app import power
         from mint.core import prefs
-        prefs.check_file()                       # (the menu bar's "Turn on Talk to Mint" is Mint Lite's: self.changed hears it)
+        prefs.check_file()                       # (the menu bar's "Turn on the notch and chat" is Mint Lite's: self.changed hears it)
         now = time.monotonic() if now is None else now
         if power.putting_in():                   # (it ends by itself, and the new Mint opens)
             return False
@@ -150,7 +150,7 @@ class Desk:
                 log.debug("speech shutdown", exc_info=True)
 
     def changed(self, key: str, value) -> None:
-        """Any thread: Talk to Mint was switched on, here or from anywhere else."""
+        """Any thread: Notch and chat was switched on, here or from anywhere else."""
         if key == "assistant_on" and value:
             from PyObjCTools import AppHelper
             AppHelper.callAfter(AppHelper.callLater, 0.4, self.hand_over)          # (the switch is seen to move)
@@ -229,7 +229,7 @@ def main() -> int:
     import faulthandler
     faulthandler.register(signal.SIGUSR1, file=sys.stderr, all_threads=True)       # (the launcher's watchdog asks for the stacks)
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s: %(message)s", stream=sys.stderr)
-    print(f"[Settings on its own {time.strftime('%Y-%m-%d %H:%M:%S')} - Talk to Mint is off]", flush=True)
+    print(f"[Settings on its own {time.strftime('%Y-%m-%d %H:%M:%S')} - Notch and chat is off]", flush=True)
     from mint.app import lite_client
     path = pid_path()
     path.parent.mkdir(parents=True, exist_ok=True)

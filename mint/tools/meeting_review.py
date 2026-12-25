@@ -458,7 +458,7 @@ def _do_agent(item: dict, folder) -> tuple[bool, str, str]:
         # The small review process (beside Mint Lite) has no job runner: Mint itself starts agent tasks.
         from mint.core import prefs
         if not prefs.assistant():
-            return False, "", "agent tasks need Talk to Mint (Settings, General)"
+            return False, "", "agent tasks need the notch and chat (Settings, General)"
         return False, "", f"agent tasks start from Mint itself - say \"do {item.get('n', '')}\" to Mint"
     refusal = _guard(item, "start an agent")
     if refusal:

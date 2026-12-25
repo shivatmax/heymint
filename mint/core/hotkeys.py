@@ -289,6 +289,8 @@ class ModifierChord:
             if monitor is not None:
                 AppKit.NSEvent.removeMonitor_(monitor)
         self.monitors = []
+        if self.down_at:                      # still held: nobody sees them let go now, and it would record on
+            self.released()
 
     def _local_flags(self, event):
         self.flags(event)

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Turn off just the voice.** Settings ▸ General has a new switch, **Voice**. Off, nothing listens for "Hey Mint", the microphone is off,
+  answers come as text and the talk keys do nothing. The notch, the chat, jobs and dictation stay. By voice or chat: "turn off voice".
+- **"Talk to Mint" is now called "Notch and chat"**, because that is what it turns off: the notch, the chat and the voice together. If you
+  had it off, it stays off.
+- **Less memory with the microphone off.** The wake word (about 40 MB) is no longer loaded while nothing may listen. Turn Voice off while
+  Mint runs and it restarts by itself once, when nobody is at the Mac, to give that memory back.
 - **Mint Video, a new Mint app** (Settings ▸ Mint apps ▸ Get more). Pick videos in Finder and press ⌃⌥X: they become videos that play on
   anything, get much smaller, or fit in 10, 25 or 100 MB to send. You see a picture of the result before you start, can play six
   seconds of it, and can keep only a part. Under **All settings** is what HandBrake can do: its presets, size, cropping,

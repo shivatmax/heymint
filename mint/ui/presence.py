@@ -22,6 +22,8 @@ from mint.core import hotkeys, parts, prefs
 from mint.ui import effects
 from mint.ui.hud import HUD
 from mint.ui.menubar import (  # noqa: F401 - the face moved to menubar.py
+    IDLE,
+    VOICE_OFF,
     ANSWER, DOT, DOT_AT, FACE, FACES, GLYPHS, LABELS, RUNNING, STOP, FaceView, face_image, recent_menu)
 
 log = logging.getLogger("mint.ui.presence")
@@ -229,7 +231,7 @@ class Presence:
             print(f"  [shortcut: {hotkeys.display(keys['toggle'])} opens and closes {prefs.name()}]", flush=True)
         if keys.get("close"):
             self._hotkeys.register(keys["close"], lambda: self.fire("dismiss"))
-        if keys.get("talk") and self._hotkeys.register(keys["talk"], lambda: self.fire("wake")):
+        if prefs.voice() and keys.get("talk") and self._hotkeys.register(keys["talk"], lambda: self.fire("wake")):
             print(f"  [shortcut: {hotkeys.display(keys['talk'])} - talk to {prefs.name()} without the wake word]",
                   flush=True)
         self._register_talk_hold(keys)
@@ -266,7 +268,7 @@ class Presence:
         if getattr(self, "_talk_chord", None) is not None:
             self._talk_chord.stop()
             self._talk_chord = None
-        key = str(keys.get("talk_hold") or "")
+        key = str(keys.get("talk_hold") or "") if prefs.voice() else ""
         press, release = (lambda: self.fire("talk_hold")), (lambda: self.fire("talk_release"))
         if hotkeys.is_chord(key):
             from mint.voice import dictation
@@ -354,10 +356,13 @@ class Presence:
         return sub
 
     def _add_settings(self, menu) -> None:
-        """What changes from minute to minute: the microphone and spoken replies. Everything you set once
+        """What changes from minute to minute: the microphone and spoken replies (with voice off, the way back to it). Everything you set once
         (voice lock, theme, position, the orb's looks, the notch, screen sharing) lives in Settings."""
-        self._row(menu, "Microphone", "toggle:mic", checked=bool(prefs.get("mic")))
-        self._row(menu, "Spoken replies", "toggle:voice", checked=bool(prefs.get("voice")))
+        if prefs.voice():
+            self._row(menu, "Microphone", "toggle:mic", checked=bool(prefs.get("mic")))
+            self._row(menu, "Spoken replies", "toggle:voice", checked=bool(prefs.get("voice")))
+        else:
+            self._row(menu, "Turn voice on", "voice_on")
         hidden = bool(getattr(self.hud, "hidden", False))
         key = (prefs.get("shortcuts") or {}).get("hide") or ""
         self._row(menu, ("Show " if hidden else "Hide ") + prefs.name()
@@ -368,16 +373,17 @@ class Presence:
     def _settings_menu(self):
         menu = AppKit.NSMenu.alloc().init()
         menu.setAutoenablesItems_(False)
-        self._row(menu, "Go to sleep", "sleep")
-        menu.addItem_(AppKit.NSMenuItem.separatorItem())
+        if prefs.voice():
+            self._row(menu, "Go to sleep", "sleep")
+            menu.addItem_(AppKit.NSMenuItem.separatorItem())
         self._add_settings(menu)
         return menu
 
     def _fill_menu(self, menu) -> None:
         menu.removeAllItems()
-        label = LABELS.get(self._state, self._state)
+        label = LABELS.get(self._state, self._state) if prefs.voice() or self._state not in IDLE else VOICE_OFF
         self._row(menu, f"{label} — {self._note}" if self._note else label, enabled=False)
-        if self.hands_free:
+        if self.hands_free and prefs.voice():
             self._row(menu, f'Say "{self.wake_word}" to wake', enabled=False)
         from mint.app import outcomes, questions
         if outcomes.running() or self._state in RUNNING:
@@ -390,8 +396,9 @@ class Presence:
         menu.addItem_(AppKit.NSMenuItem.separatorItem())
         shortcut = hotkeys.display(prefs.get("shortcuts").get("toggle", ""))
         self._row(menu, "Open chat" + (f"   {shortcut}" if shortcut else ""), "console")
-        self._row(menu, "Wake now", "wake")
-        self._row(menu, "Go to sleep", "sleep")
+        if prefs.voice():
+            self._row(menu, "Wake now", "wake")
+            self._row(menu, "Go to sleep", "sleep")
         try:
             from mint.tools import automations
             if automations.halted():
@@ -444,6 +451,8 @@ class Presence:
         kind, _, value = action.partition(":")
         if kind == "toggle":
             prefs.toggle(value)
+        elif kind == "voice_on":
+            prefs.hear_again()
         elif kind == "theme":
             prefs.set("theme", value)
         elif kind == "position":
@@ -557,7 +566,7 @@ class Presence:
             self._view.apply(state)
 
     def set_paused(self, paused: bool) -> None:
-        self.set_state("paused" if paused else ("sleeping" if self.hands_free else "awake"))
+        self.set_state("paused" if paused and prefs.voice() else "sleeping" if paused or self.hands_free else "awake")
         if self.hud is not None:
             self.hud.refresh()
 

@@ -862,8 +862,9 @@ def _watch(name: str, seconds: float = POLL_SECONDS) -> None:
             if name in apple_shortcuts.names(fresh=True):
                 _set_status(name, "added")
                 try:
+                    from mint.core import prefs
                     from mint.tools import cards
-                    cards.show(f"Added '{name}'", subtitle=f"say “run {name}”", icon="square.stack.3d.up.fill",
+                    cards.show(f"Added '{name}'", subtitle=f"{prefs.ask_word()} “run {name}”", icon="square.stack.3d.up.fill",
                                tint="green", seconds=15)
                 except Exception as error:
                     log.info("card: %s", error)

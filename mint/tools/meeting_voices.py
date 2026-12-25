@@ -211,7 +211,7 @@ def _release_model(loaded_here: bool) -> None:
     try:
         from mint.core import prefs
         from mint.voice import voicelock
-        if prefs.get("voice_lock"):
+        if prefs.get("voice_lock") and prefs.voice():
             return
         owner = voicelock.lock
         for v in (owner, getattr(voicelock, "plain", None)):      # the plain-mic lock embeds through owner's model

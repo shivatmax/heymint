@@ -688,7 +688,8 @@ def part_page(owner, page, key: str) -> None:
     page.section("What it does", icon=("sparkles", tint))
     for line in features:
         page.row(line)
-    page.end(note + (" By voice it works without this too." if prefs.assistant() else ""))
+    asked = "By voice" if prefs.voice() else "From the chat"
+    page.end(note + (f" {asked} it works without this too." if prefs.assistant() else ""))
 
 
 def part_remove(owner, page, key: str) -> None:

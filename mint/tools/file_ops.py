@@ -1131,7 +1131,7 @@ _observer = None
 
 
 def stop_listening() -> None:
-    """Main thread: the full Mint takes the requests again (Mint Lite had them while Talk to Mint was off)."""
+    """Main thread: the full Mint takes the requests again (Mint Lite had them while Notch and chat was off)."""
     from Foundation import NSDistributedNotificationCenter
     global _observer
     if _observer is not None:

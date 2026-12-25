@@ -18,6 +18,7 @@ final class EarUI: NSObject {
     private var notchView: OrbView?
     private var notchDot: CALayer?
     private var notchMicOff = false
+    private var notchVoice = true                  // Settings ▸ General ▸ Voice
     private var hoverMonitor: Any?                 // pointer moves, only while the notch rests (see watchPointer)
     private var hoverWork: DispatchWorkItem?       // the dwell before a hover wakes Mint
     private var hoverWoken = false                 // Mint was asked for by this hover (until the pointer leaves)
@@ -34,7 +35,7 @@ final class EarUI: NSObject {
 
     // --- menu bar ------------------------------------------------------------------
 
-    func show(name: String, paused: Bool, shortcut: String, notchMode: Bool = false) {
+    func show(name: String, paused: Bool, shortcut: String, notchMode: Bool = false, voice: Bool = true) {
         // The menu bar icon is Mint Lite's (mint/ui/menubar.py), loaded or not; the Ear's own (syncItem) exists only while
         // Lite does not own one. The orb, the notch and the shortcut below are the Ear's while Mint is resting.
         _ = name
@@ -42,6 +43,7 @@ final class EarUI: NSObject {
             hideOrb()
             clearSign()                       // a hover-started Mint that died before READY must not leave its face behind
             notchMicOff = paused
+            notchVoice = voice
             showNotch()
             styleNotch()
         } else {
@@ -380,7 +382,7 @@ final class EarUI: NSObject {
             dot.shadowOpacity = 0.9
             dot.shadowRadius = 4
             dot.shadowOffset = .zero
-            view.toolTip = "Mint is resting - click to bring it back, or say 'Hey Mint'"
+            view.toolTip = "Mint is resting - click to bring it back" + (notchVoice ? ", or say 'Hey Mint'" : "")
         }
     }
 

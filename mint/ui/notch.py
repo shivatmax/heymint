@@ -320,6 +320,9 @@ def _white(alpha=1.0):
 
 
 
+VOICE_BUTTONS = ("mic.fill", "speaker.wave.2.fill", "moon.zzz.fill")       # the notch's buttons that are only for talking
+
+
 def rest_dot(mode: str, hidden: bool, mic_on: bool) -> str | None:
     """The sign of life on a hidden notch: Mint hidden shows just the black notch, which looks exactly like a dead
     notch (and unlike Mint Ear's resting notch, which has a dot). "on": a soft mint dot; "mic_off": a dim ring
@@ -1024,6 +1027,8 @@ class Notch:
 
         def mic():
             prefs.toggle("mic")
+        if not prefs.voice():
+            mic = None                        # (no button for it)
         ctl = self._show_scene("composer", lambda w, h: notch_composer.composer(w, h, send, cancel, on_mic=mic))
         holder["ctl"] = ctl
         if ctl is None:
@@ -1272,8 +1277,8 @@ class Notch:
         showing_face = mode != "plain" and not wings and not (scene and self._scene[0] != "composer")
         # The little Mint, a shared element: grown into the Mint pane while it shows, back in the wing otherwise.
         self._place_face("pane" if mode == "home" and getattr(self, "_mint_pane_on", False) else "wing")
-        self._rest_dot(rest_dot(mode, bool(getattr(hud, "hidden", False)), bool(prefs.get("mic"))))
-        self._mic_badge(showing_face and self._face_where == "wing" and not prefs.get("mic") and activity is None
+        self._rest_dot(rest_dot(mode, bool(getattr(hud, "hidden", False)), not prefs.muted()))
+        self._mic_badge(showing_face and self._face_where == "wing" and prefs.muted() and activity is None
                         and state not in ("speaking", "thinking", "working") and not _holding(hud))
         self._show_status(state, activity, alert, mode)
         self._countdown(now, mode)
@@ -1313,7 +1318,7 @@ class Notch:
         an agent's news)."""
         island = self._island()
         sign = (getattr(hud, "_state", ""), _holding(hud), getattr(hud, "_activity", None) is not None,
-                getattr(hud, "hidden", False), bool(prefs.get("mic")),
+                getattr(hud, "hidden", False), prefs.muted(), prefs.voice(),
                 bool(getattr(getattr(hud, "chat", None), "is_open", False)), self._inside(mouse), self.progress,
                 self.battery_peek_until, self.search_until, self.drag_until, self.music_peek_until,
                 bool(getattr(island, "shown", False)), prefs.get("notch_idle_face"), self._agents_sign())
@@ -2067,16 +2072,17 @@ class Notch:
         self._setup_pill(on and home and music and not mint_pane and bool(tip_keys) and not waiting, tip_keys,
                          left, top_y)
         if mint_pane:
-            from mint.ui.hud import TITLES
+            from mint.ui.hud import title as state_title
             state = getattr(self.hud, "_state", "")
-            title = "Mic off" if not prefs.get("mic") else (TITLES.get(state, "") or "Listening")
+            title = "Mic off" if prefs.muted() else (state_title(state) or "Listening")
             # The "Set up" chips talk here: what a chip is for (pointer on it), what to do in macOS's box, "connected".
             note = None if words else self._tip_words(time.monotonic())
             if note is not None and note[0]:
                 title = note[0]
             from mint.voice.wake import display_phrase
             hint = words or (note[1] if note is not None else None) or (
-                f"Say “{display_phrase()}”, or press the chat button." if prefs.get("mic")
+                f"Say “{display_phrase()}”, or press the chat button." if prefs.hears()
+                else "Press the chat button and type what you need." if not prefs.voice()
                 else "Press the chat button, or turn the mic on below.")
             said = getattr(self, "_pane_said", None)
             if not words and said and (title, hint) != said and not h["hint"].isHidden() \
@@ -2757,10 +2763,12 @@ class Notch:
 
     def _row(self) -> list:
         """The small row's buttons that apply now (Stop only while something is going on). Claude mode isn't
-        here: it's a tab of the full notch, and "Claude mode" by voice."""
+        here: it's a tab of the full notch, and "Claude mode" by voice. With voice off its own three are gone."""
         busy = getattr(self.hud, "_state", "") in ("thinking", "working", "speaking") or \
             getattr(self.hud, "_activity", None) is not None
-        return [(sym, b) for sym, b in self.buttons if sym != "stop.fill" or busy]
+        voice = prefs.voice()
+        return [(sym, b) for sym, b in self.buttons
+                if (sym != "stop.fill" or busy) and (voice or sym not in VOICE_BUTTONS)]
 
     def _fresh(self) -> bool:
         """The shape just started to open: content arrives staggered behind it (else at once, e.g. a tab change)."""
@@ -2881,7 +2889,7 @@ class Notch:
         AppKit.NSAnimationContext.endGrouping()
 
     def _paint_buttons(self) -> None:
-        mic, voice = bool(prefs.get("mic")), bool(prefs.get("voice"))
+        mic, voice = prefs.hears(), prefs.speaks()
         try:
             from mint.ui import sharing
             shown = sharing.visible()
@@ -2920,9 +2928,9 @@ class Notch:
             kind = "spin"
         elif _holding(self.hud):
             kind = "bars"                       # the hold-to-talk keys are down: listening, the mic setting aside
-        elif not prefs.get("mic") and state in ("paused", "sleeping", "awake"):
+        elif prefs.muted() and state in ("paused", "sleeping", "awake"):
             kind = "mic-off"
-        elif state in ("sleeping", "paused", "offline"):
+        elif state in ("sleeping", "paused", "offline") or (state == "awake" and not prefs.voice()):
             kind = "sleep"
         else:
             kind = "bars"
@@ -3742,7 +3750,7 @@ def enter(animated: bool = True) -> None:
     flight = [Leg(hold(start), 0.32, gaze=target, stretch=False, land=0.32),        # look up, crouch
               Leg(cubic(start, up, near, target), seconds, ease=in_quad, spin=1.5,  # launch, faster and faster
                   scale=(1.0, 0.42), free=True, gaze=target)]
-    hud.orb.apply_state("awake", bool(prefs.get("voice")))
+    hud.orb.apply_state("awake", prefs.speaks())
     AppHelper.callLater(0.32 + seconds * 0.55, lambda: notch._resize(notch.nw + 2 * WING + 22, notch.nh + 16))
     print("  [display: the orb flies into the notch]", flush=True)
     motion._fly(flight, then=_arrive)
@@ -3756,7 +3764,7 @@ def _arrive() -> None:
     window.setAlphaValue_(0.0)
     notch.old_orb = hud.orb if hud.orb is not notch.orb else getattr(notch, "old_orb", hud.orb)
     hud.orb = notch.orb
-    hud.orb.apply_state(getattr(hud, "_state", "awake"), bool(prefs.get("voice")))
+    hud.orb.apply_state(getattr(hud, "_state", "awake"), prefs.speaks())
     try:
         from mint.ui.emotes import emotes
         if emotes.orb is not None:                   # at start-up they attach to hud.orb themselves, later
@@ -3850,7 +3858,7 @@ def _depart() -> None:
     old = getattr(notch, "old_orb", None)
     if old is not None:
         hud.orb = old
-        hud.orb.apply_state(getattr(hud, "_state", "awake"), bool(prefs.get("voice")))
+        hud.orb.apply_state(getattr(hud, "_state", "awake"), prefs.speaks())
         try:
             from mint.ui.emotes import emotes
             emotes.rebind(old)

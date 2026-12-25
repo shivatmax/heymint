@@ -663,10 +663,16 @@ def after_preference(args: dict, result: str) -> None:
     if setting == "activity_timeline" and value in {"clear", "delete", "forget", "erase"}:
         record("setting", "deleting the activity timeline", None, "the timeline was deleted, not set aside.")
         return
-    from mint.core import own_settings
+    from mint.core import own_settings, prefs
     found = own_settings.find(setting)
     key = SETTINGS.get(setting) or (found.key if found and found.level != own_settings.SAFER else None)
     change = _changes.pop(key, None) if key else None
+    if key == "voice_on":       # its microphone can go on with it; neither is guessed from what changed lately (by hand, perhaps)
+        values = own_settings.take_voice_was()
+        if values:
+            _changes.pop("mic", None)
+            record("setting", f"turning Voice {'on' if prefs.voice() else 'off'}", {"kind": "prefs", "values": values})
+        return
     if not change or time.time() - change[2] > 30:
         return
     old, new, _ = change

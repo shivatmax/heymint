@@ -869,6 +869,7 @@ class Lite:
                 "pause": safe(self.toggle_pause),
                 "mic_on": safe(self.mic_on),
                 "settings": safe(lambda: file_ops.open_settings("general")),
+                "voice_on": safe(self.voice_on),
                 "talk_on": safe(self.talk_on),
                 "quit": safe(self.quit_app)}
 
@@ -893,7 +894,7 @@ class Lite:
             self.menubar = menubar.MenuBarItem(self.menu_hooks(), bar=self.bar, paused=self.paused,
                                             recording=self.recording_seconds, usage=self.usage_line,
                                             check=self.check_mint, mic=self.mic_enabled, hidden=self.stay_hidden,
-                                            work=lite_client.read_work, talk=prefs.assistant)
+                                            work=lite_client.read_work, talk=prefs.assistant, voice=prefs.voice)
             self.publish_owns()                    # the full Mint must know the icon is Lite's BEFORE it can be seen
             try:
                 self.menubar.show()
@@ -930,14 +931,21 @@ class Lite:
         if self.menubar is not None:
             self.menubar.refresh()
 
+    def voice_on(self) -> None:
+        """"Turn voice on": the switch in Settings ▸ General, and its microphone. Followed like mic_on."""
+        from mint.core import prefs
+        prefs.hear_again()
+        if self.menubar is not None:
+            self.menubar.refresh()
+
     @staticmethod
     def talk_on() -> None:
-        """"Turn on Talk to Mint": the switch in Settings ▸ General. The Ear sees settings.json change and starts Mint."""
+        """"Turn on the notch and chat": the switch in Settings ▸ General. The Ear sees settings.json change and starts Mint."""
         from mint.core import prefs
         prefs.set("assistant_on", True)
 
     def follow_talk(self) -> None:
-        """Main thread, at start and when the switch moves. While Talk to Mint is off Finder's "Mint File Actions" is Lite's to
+        """Main thread, at start and when the switch moves. While Notch and chat is off Finder's "Mint File Actions" is Lite's to
         answer (the full Mint does it otherwise)."""
         from mint.core import prefs
         if prefs.assistant():
@@ -946,7 +954,7 @@ class Lite:
             _file_ops().setup()
 
     def look_after(self) -> bool:
-        """On the heartbeat. While Talk to Mint is off nobody else looks for new versions or removes old recordings: a small
+        """On the heartbeat. While Notch and chat is off nobody else looks for new versions or removes old recordings: a small
         process does it twice a day in a quiet moment, and ends (upkeep.py). -> whether it was started now."""
         from mint.core import prefs
         if prefs.assistant() or not self.parent.watching():
@@ -1139,7 +1147,7 @@ class Lite:
             self.menubar.set_state("sleeping", False)
 
     def _prefs_changed(self, key: str, value) -> None:
-        if key in ("menubar_icon", "menubar_face", "mic", "stay_hidden", "assistant_on"):
+        if key in ("menubar_icon", "menubar_face", "mic", "voice_on", "stay_hidden", "assistant_on"):
             from PyObjCTools import AppHelper
             AppHelper.callAfter(safe(self.sync_menubar))
         if key == "assistant_on":

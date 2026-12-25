@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
 
-/// What to start. With "Talk to Mint" off (settings "assistant_on") Mint itself never loads: only its Settings window does, in a
+/// What to start. With "Notch and chat" off (settings "assistant_on") Mint itself never loads: only its Settings window does, in a
 /// process of its own that ends with the window; whatever else would have started Mint starts nothing. Pure, for checking.
 enum Start: Equatable {
     case mint, settings, nothing

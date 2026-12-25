@@ -210,6 +210,9 @@ def _live_config() -> types.LiveConnectConfig:
     instruction = (f"{base}\n\nSession started: {now}, the user's local time, {zone}. Always give "
                    f"times and dates in {zone}, never UTC; for the time now, call get_status."
                    + f"\n\n{_permissions_note()}"
+                   + ("" if _prefs.voice() else "\n\nVoice is off: the user types to you in the chat and reads your answers. Never tell "
+                      "them to say something or to use the wake word; tell them to type it or click it. If they want to talk, they type "
+                      "'turn on voice'. (Only in a Google Meet call you joined do they talk to you, and you to them.)")
                    + (f"\n\n{personal}" if personal else "")
                    + (f"\n\n{words}" if words else "")
                    + (f"\n\nWhat you remember from earlier conversations with this user "
@@ -394,13 +397,15 @@ class Mint:
                                     output_uid=str(_prefs.get("output_device") or ""),
                                     defer=_ear.defer_audio(),
                                     quiet_asleep=self._quiet_asleep_wanted(),
-                                    mic_off=not _prefs.get("mic"), media=_others_playing_now())
+                                    mic_off=not _prefs.hears(), media=_others_playing_now())
             if getattr(self.audio, "media", False):
                 self._media_seen = time.monotonic()  # started on the plain mic for a video: the same 10 s hold as later
             echo_cancelled = self.audio.full_duplex
             self.audio.on_reconfigure = self._audio_reconfigured
             self.audio.on_degraded = self._audio_degraded
             self._voice_allowance(self.audio)
+            if not _prefs.voice():
+                self.audio.rest()                # never started: the microphone isn't opened, not even for a moment
             self._print(f"[audio: {self.audio.status}]")
         except Exception as error:
             log.warning("audio engine unavailable (%s); using half duplex", error)
@@ -419,7 +424,7 @@ class Mint:
         self._noise_floor = 0.005
         # Spoken replies. Off = silent: replies appear in the HUD, not the speaker.
         from mint.core import prefs  # noqa: F811
-        self.voice_on = bool(prefs.get("voice"))
+        self.voice_on = prefs.speaks()
         self._silent_reply = False
         self.text_mode = text_mode
         self.ui = ui or _NoUI()
@@ -532,13 +537,31 @@ class Mint:
         self._farewell_bytes = -1           # >= 0 while the goodbye line plays: bytes let through
 
         if hands_free:
-            from mint.voice.wake import MintWake, PreRoll, WakeWord
-            # "Hey Mint" is trained here (wake.MintWake); the others are openWakeWord's.
-            self._wake = (MintWake() if wake_word == "hey_mint"
-                          else WakeWord(wake_word, wake_threshold))
+            from mint.voice.wake import PreRoll
+            self._wake_threshold = wake_threshold
+            self._load_wake()
             # 1.5 s: the whole of "Hey Mint" plus a little, for the voice check.
             self._preroll = PreRoll(seconds=2.0, rate=config.SEND_SAMPLE_RATE)
         self.refresh_voice_lock()
+
+    def _load_wake(self) -> None:
+        """The wake word's models, once Mint may listen: +37 MB that a Mint with its microphone or its voice off never needs, and
+        that macOS doesn't get back while the process lives (measured, Dec 2026)."""
+        from mint.core import prefs
+        if self._wake is not None or not self.hands_free or not prefs.hears():
+            return
+        from mint.voice.wake import MintWake, WakeWord
+        # "Hey Mint" is trained here (wake.MintWake); the others are openWakeWord's.
+        self._wake = (MintWake() if self._wake_word == "hey_mint"
+                      else WakeWord(self._wake_word, getattr(self, "_wake_threshold", 0.5)))
+
+    def _voice_left(self) -> bool:
+        """Voice was switched off, and its models are still in this process."""
+        from mint.core import prefs
+        if prefs.voice():
+            return False
+        lock = sys.modules.get("mint.voice.voicelock")
+        return self._wake is not None or (lock is not None and getattr(lock.lock, "_session", None) is not None)
 
     def _tell_if_custom_broken(self) -> None:
         """custom.json can't be read: say so on screen, once (custom.py)."""
@@ -596,6 +619,9 @@ class Mint:
         """Turn the voice lock on or off to match settings and enrolment. `rebuild`: make an old voiceprint anew from
         the saved recordings (False after that failed: the lock then goes off, rather than shut its owner out)."""
         from mint.core import prefs
+        if not prefs.voice():
+            self._gate = None                    # nobody is listened to: nothing to load, renew or complain about until it is on
+            return
         from mint.voice import voicelock
         lock = voicelock.lock
         outdated = lock.stale or (lock.enrolled and lock.templates is None)
@@ -698,7 +724,8 @@ class Mint:
 
     def _idle_state(self) -> str:
         if self.paused:
-            return "paused"
+            from mint.core import prefs
+            return "paused" if prefs.voice() else "sleeping"      # (no voice: ready for what is typed, nothing is "off")
         return "sleeping" if self.asleep else "awake"
 
     async def wake_up(self, reason: str = "wake word") -> None:
@@ -774,6 +801,12 @@ class Mint:
         self._ptt = False
         dictation.talk.on_level = None
         pcm = dictation.talk.end()
+        from mint.core import prefs
+        if not prefs.voice():
+            self._print("[hold to talk: voice was switched off - what was said is not sent]")
+            self._play_tapped()
+            self._state(self._idle_state())
+            return
         seconds = len(pcm) / 2 / dictation.RATE
         if pcm and getattr(dictation.talk, "slept", lambda: False)():
             self._print("[hold to talk: the Mac slept during the hold - not acted on]")
@@ -1080,6 +1113,20 @@ class Mint:
 
     def set_paused(self, paused: bool) -> None:
         """Microphone fully off (wake word included) while paused."""
+        if paused and self.__dict__.get("meet") is not None:
+            # Switched off during Mint's own Google Meet call: the Mac's microphone goes off, the call is still heard. Paused after it.
+            self._meet_was_paused = True
+            set_mode = getattr(getattr(self, "audio", None), "set_mode", None)
+            if set_mode is not None:
+                set_mode(mic_off=True, reason="the microphone is off")
+            self._audio_rest_later()
+            return
+        self._meet_was_paused = False
+        if not paused:
+            try:
+                self._load_wake()                # (before the microphone: a first "Hey Mint" is heard)
+            except Exception:
+                log.exception("the wake word can't be loaded")
         self.paused = paused
         set_mode = getattr(getattr(self, "audio", None), "set_mode", None)
         if set_mode is not None:
@@ -1108,6 +1155,11 @@ class Mint:
             # is over, or its next typed turn waits for it (see _close_user_audio).
             asyncio.run_coroutine_threadsafe(self._close_user_audio(), self.loop)
 
+    def _mic_idle(self) -> bool:
+        """Nobody listens through the Mac's own microphone: off, or off with Mint in a Google Meet call (it hears the call)."""
+        from mint.core import prefs
+        return self.paused or (self.meet is not None and not prefs.hears())
+
     def _audio_rest_later(self, after: float = 3.0) -> None:
         """Paused with nothing to say: let the audio engine stop (audio_vp.rest) until the mic is on again or Mint
         speaks. Checked again a moment later, so a reply still playing finishes first."""
@@ -1119,7 +1171,7 @@ class Mint:
             from mint.voice import dictation
             if dictation.talk.on or dictation.capturing():
                 self._audio_rest_later(after)           # the talk or dictation keys are held: it is recording
-            elif self.paused and self.meet is None and not self.audio.playing and self.audio_in.empty():
+            elif self._mic_idle() and not self.audio.playing and self.audio_in.empty():
                 rest()
         timer = threading.Timer(after, check)
         timer.daemon = True
@@ -1223,9 +1275,12 @@ class Mint:
                     if not self.asleep and not self._busy:
                         self.go_to_sleep(f"a {name} call started")
                     self.audio.set_mode(in_call=True, reason=f"{name} is in a call: the plain microphone")
-                    self._print(f"[{name} is using the microphone (a call?) - Mint keeps listening for "
-                                f"“Hey {prefs.name()}” only, without echo cancellation]")
-                    self._state(self._idle_state(), f"In a call - say “Hey {prefs.name()}”")
+                    if prefs.hears():
+                        self._print(f"[{name} is using the microphone (a call?) - Mint keeps listening for "
+                                    f"“Hey {prefs.name()}” only, without echo cancellation]")
+                        self._state(self._idle_state(), f"In a call - say “Hey {prefs.name()}”")
+                    else:
+                        self._print(f"[{name} is using the microphone (a call?)]")
                 else:
                     self._mic_lent_to = name
                     await asyncio.to_thread(self.audio.suspend, name)
@@ -1540,6 +1595,8 @@ class Mint:
                 await self._pending_wake_audio(pcm)
                 return
             self._preroll.add(pcm)
+            if self._wake is None:                # (Mint's own call with the voice off: nothing to wake it with)
+                return
             fired = self._wake.heard(pcm)
             self._near_miss(fired)
             if fired and self._wake_is_user():
@@ -2297,9 +2354,10 @@ class Mint:
         self.audio.muted = False
         # The Mac's microphone may be off (Mint "paused"): the call is the microphone now, so Mint listens to it for
         # as long as it lasts (6 Oct: paused, it dropped everything said in the call). The pause comes back after.
-        self._meet_was_paused = self.paused
-        if self.paused:
-            self.set_paused(False)
+        # Not set_paused: the Mac's own microphone isn't listened to, and the wake word isn't loaded. (macOS shows the microphone in use
+        # while Mint speaks: its engine records and plays. It rests again right after, _done_speaking.)
+        self._meet_was_paused, self.paused = self.paused, False
+        self._poke_idle()
         self._print("[in a Google Meet call: listening to the call, talking into it]")
         if self.asleep:
             self.loop.create_task(self.wake_up("meet"))
@@ -3193,6 +3251,7 @@ class Mint:
                 self._heard = self._said = ""
                 self._yes_to = 0
                 self._turn_open = False
+                self._turn_ended_at = time.monotonic()
                 self._turn_levels = []
                 self._reset_verdict()
                 if not self._suppress_turn and self.loop is not None:
@@ -3695,6 +3754,11 @@ class Mint:
             log.error("tool batch crashed", exc_info=error)
             self._print(f"[tool batch crashed: {error!r}]")
 
+    def _goes_on(self, asleep: bool = False) -> bool:
+        """May Mint carry on with a request by itself? Not with one said out loud once the microphone went off (or, `asleep`, once
+        that conversation is over). One that was typed needs neither: with voice off Mint is paused and asleep all the time."""
+        return bool(getattr(self, "_typed_turn", False)) or not (self.paused or (asleep and self.asleep))
+
     async def _autopilot_tick(self, said: str, epoch: int, ended_at: float = 0.0) -> None:
         """After a turn: if the request is only partly done, tell the model to carry on (autopilot.py)."""
         from mint.app import autopilot, control
@@ -3703,7 +3767,7 @@ class Mint:
         # saw running). Any model output after this turn ended means it is still going - its own turn end
         # checks again. Never talk over the user, Mint's own voice or a running tool.
         for _ in range(80):
-            if epoch != self._stop_epoch or control.stopped() or self.session is None or self.paused:
+            if epoch != self._stop_epoch or control.stopped() or self.session is None or not self._goes_on():
                 return
             active = getattr(self, "_model_active_at", 0.0)
             if active > ended_at + 0.05 or self._turn_open or self._busy or self._heard.strip() or \
@@ -3754,7 +3818,7 @@ class Mint:
         from mint.core import permissions
         title = permissions.title(kind)
         self._print(f"[permission: {title} is on]")
-        if self.loop is None or self.session is None or self.paused or self.asleep:
+        if self.loop is None or self.session is None or not self._goes_on(asleep=True):
             return
         epoch = self._stop_epoch
         note = (f"[{title} is on now - the user switched it on. Carry on with what they asked, from where it "
@@ -4208,7 +4272,7 @@ class Mint:
 
     def _done_speaking(self) -> None:
         """Playback drained: reopen the mic and reset the idle clock."""
-        if self.paused:
+        if self._mic_idle():
             self._audio_rest_later()
         self.audio.muted = False              # (whatever the mode is now: a rebuild may have changed it)
         self._last_voice = time.monotonic()
@@ -4834,6 +4898,9 @@ class Mint:
         if setting in switches:
             if not on and asked not in own_settings.OFF:        # never read an odd value as "off"
                 return f"NOT CHANGED: say on or off for {setting} (or status to read it)."
+            if on and setting in ("spoken_replies", "microphone") and not prefs.voice():
+                return ("NOT CHANGED: Voice is off altogether, and this belongs to it. If the user wants to talk to you, they "
+                        "turn on Voice in Settings, General (or ask you: turn on voice).")
             prefs.set(switches[setting], on)
             if setting == "spoken_replies":
                 return ("Spoken replies are ON: you speak again." if on else
@@ -5180,7 +5247,7 @@ class Mint:
                     typing = " Type to send text; Ctrl-C to stop." if sys.stdin and sys.stdin.isatty() else ""
                     if self.hands_free:
                         from mint.voice.wake import display_phrase
-                        word = display_phrase() if type(self._wake).__name__ == "MintWake" else self._wake_word.replace("_", " ")
+                        word = display_phrase() if self._wake_word == "hey_mint" else self._wake_word.replace("_", " ")
                         print(f'\nMint is running (connected to {config.MODEL}). '
                               f'Say "{word}".{typing}\n', flush=True)
                     else:
@@ -5592,6 +5659,12 @@ class Mint:
         while True:
             await asyncio.sleep(15)
             self._window_open()                  # (remembers when a window was last open: no unloading right after)
+            if self._voice_left() and self._unused_for(120) and self._can_unload() and not self._notch_in_use() and \
+                    await asyncio.to_thread(self._nobody_here):
+                # macOS gets the voice's memory back only when the process ends: once, while nobody is at the Mac.
+                from mint.app import power
+                power.restart("voice is off: giving its memory back")
+                return
             if prefs.get("notch_mode") and not ear.stands_in_for_notch():
                 continue                     # an older Ear's only stand-in is the floating orb, hidden in notch mode
             minutes = prefs.get("unload_after_minutes")
@@ -5625,6 +5698,20 @@ class Mint:
                 continue
             self._print(f"[unloading after {idle / 60:.1f} min asleep - Mint Ear listens meanwhile]")
             await asyncio.to_thread(self._unload)
+
+    def _unused_for(self, seconds: float) -> bool:
+        """No request, from here or from the phone, is being answered, and the last one is a while ago."""
+        idle = time.monotonic() - max(self._last_active, self._last_voice)
+        if self._tool_task is not None and not self._tool_task.done():
+            return False
+        # (An open turn nothing came from for a quarter of an hour is one that never ended.)
+        return idle >= (900 if self._turn_open else seconds)
+
+    @staticmethod
+    def _nobody_here() -> bool:
+        """The Mac left alone for a while, with nothing recorded, converted or updated. (Asks Mint Lite: not on the loop.)"""
+        from mint.app import updater
+        return updater.idle_enough() and not updater.pending()
 
     def _notch_in_use(self) -> bool:
         try:
