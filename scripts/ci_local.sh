@@ -4,15 +4,16 @@
 #
 # Everything GitHub's CI checks, on this Mac, before you push: so a pull request goes up once, green.
 #
-#   make ci                         all of it: Python 3.11, 3.12 and 3.13 (about 10-15 minutes)
-#   make ci PYTHONS=3.13            one Python only (quicker while iterating)
+#   make ci                                 all of it, on the Python that Mint.app ships with (about 5 minutes)
+#   make ci PYTHONS="3.11 3.12 3.13"        the tests on every supported Python too: GitHub does that for each pull request
 #
 # Same steps as .github/workflows/ci.yml: licence headers, no personal or local-only files, ruff, the Swift
 # builds, then the tests (parallel, then the timing tests alone) in UTC like the runner. Stricter than CI in one
-# way: no retries, so a flaky test shows up here first. Each Python gets its own venv in .ci/ (made with uv once).
+# way: no retries, so a flaky test shows up here first. Looser in another: one Python by default, so something that fails
+# only on 3.11 or 3.13 shows up on GitHub. Each Python gets its own venv in .ci/ (made with uv once).
 set -uo pipefail
 cd "$(dirname "$0")/.."
-PYTHONS="${PYTHONS:-3.11 3.12 3.13}"
+PYTHONS="${PYTHONS:-3.12}"
 failed=()
 step() { echo; echo "== $*"; }
 fail() { failed+=("$1"); echo "!! FAILED: $1"; }

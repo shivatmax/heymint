@@ -37,8 +37,8 @@ protected; nothing lands there without one.
    new tools go in `mint/tools/` ([how](docs/development.md#where-new-code-goes)). A small app of its own goes in
    `mint-apps/` ([how](mint-apps/README.md)): people install it from Settings. New source files get the
    licence header: `python3 scripts/spdx_headers.py` adds it.
-4. `make ci` must pass before you push: it runs everything GitHub's CI checks (licence headers, local-only
-   files, ruff, the Swift builds, the tests on Python 3.11-3.13) on your Mac. Keep a pull request to one or
+4. `make ci` must pass before you push: it runs the same checks as GitHub's CI (licence headers, local-only
+   files, ruff, the Swift builds, the tests on Python 3.12; GitHub adds 3.11 and 3.13) on your Mac. Keep a pull request to one or
    a few tidy commits: fix locally and amend instead of pushing fix after fix.
 5. Update the docs your change affects, in the same pull request (see the list below).
 6. Open a pull request and fill in the template: what changed and how you tried it. Screen recordings
