@@ -177,7 +177,7 @@ def test_files_hero_has_the_switches_and_the_kinds_are_behind_more(monkeypatch):
     win = _window()
     page = _built(win, "files")
     words = _texts(page.doc)
-    assert words[0] == "File actions"
+    assert words[0] == "Mint Files"
     assert {"AI actions", "Right-click menu in Finder", "Wheel", "Quick wheel", "Wheel shortcut",
             "Full card shortcut", "Which files, and Finder"} <= set(words)
     assert "Kinds of file" not in words and "PDFs" not in [b.title() for b in _buttons(page.doc)]

@@ -1560,7 +1560,8 @@ def _wait_until(test, seconds: float) -> bool:
 def start(setup: bool = True) -> str:
     """Turn Copilot on at once; the first time (no profile yet) a setup window also opens, without holding Copilot back
     (see copilot_profile.gate). `setup=False` skips that."""
-    if setup:
+    from mint.core import parts
+    if setup and parts.on("meetings"):
         from mint.tools import copilot_profile
         return copilot_profile.gate(_start, ok=is_on)
     return _start()
@@ -1569,7 +1570,9 @@ def start(setup: bool = True) -> str:
 def _start() -> str:
     """Turn Copilot on for this call: start the worker and wait until it holds its lock (so "on" is true), one starter at
     a time."""
-    from mint.core import prefs
+    from mint.core import parts, prefs
+    if not parts.on("meetings"):                     # it listens to the call: part of Mint Meetings
+        return parts.off_words("meetings")
     if is_on():
         return "Copilot is already on."
     guard = _Guard()
@@ -1595,6 +1598,9 @@ def _start() -> str:
             return f"Copilot could not start: {error}"
         if not _wait_until(is_on, START_WAIT):
             return "Copilot could not start (the meeting worker log says why)."
+        if not parts.on("meetings"):                 # switched off meanwhile
+            stop()
+            return parts.off_words("meetings")
         return _enabled_hint()
     finally:
         guard.release()
@@ -1712,7 +1718,7 @@ def run_worker() -> int:
     if not lock.take():
         print("  [copilot] already running", flush=True)
         return 0
-    from mint.core import prefs
+    from mint.core import parts, prefs
     from mint.tools import meetings
     meetings.WORKER = True
     sweep_scratch()
@@ -1769,7 +1775,7 @@ def run_worker() -> int:
 
     def stay_on() -> None:
         # Every second: a SIGTERM that arrived (Python runs its handler when this timer calls in, so stopping is
-        # prompt), and every fifth second whether Settings turned Copilot off.
+        # prompt), and every fifth second whether Settings turned Copilot or Mint Meetings off.
         ticks[0] += 1
         if ticks[0] % 5 == 0:
             with contextlib.suppress(Exception):
@@ -1780,7 +1786,7 @@ def run_worker() -> int:
                     seen_profile[0] = key
                     copilot.apply_profile(saved, prof.names(saved, key[1], list(key[2])), key[1] or saved["name"])
                     log.info("copilot: profile updated")
-        if loop.stop_event.is_set() or (ticks[0] % 5 == 0 and prefs.get("copilot") is False):
+        if loop.stop_event.is_set() or (ticks[0] % 5 == 0 and (prefs.get("copilot") is False or not parts.on("meetings"))):
             if not done.is_set():
                 finish()
             return

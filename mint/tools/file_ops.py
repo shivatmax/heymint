@@ -305,7 +305,8 @@ def settings() -> dict:
 
 
 def enabled() -> bool:
-    return bool(settings().get("file_actions_on", True))
+    from mint.core import parts
+    return parts.on("files")
 
 
 def selection_key(paths: list[Path]) -> str:
@@ -1346,17 +1347,23 @@ def setup() -> None:
         listen()
     except Exception:
         log.exception("file actions: listen")
+    threading.Thread(target=sync_quick_action, daemon=True, name="file-actions-setup").start()
 
-    def sync() -> None:
-        try:
-            from mint.core import prefs
-            if prefs.get("file_actions_finder") is False:
-                remove_quick_action()
-            else:
+
+_syncing = threading.Lock()
+
+
+def sync_quick_action() -> None:
+    """Finder's right-click item is there while File Actions is on and its own switch too. (Not on the main thread.)"""
+    try:
+        from mint.core import prefs
+        with _syncing:
+            if enabled() and prefs.get("file_actions_finder") is not False:
                 install_quick_action()
-        except Exception:
-            log.exception("file actions: quick action")
-    threading.Thread(target=sync, daemon=True, name="file-actions-setup").start()
+            else:
+                remove_quick_action()
+    except Exception:
+        log.exception("file actions: quick action")
 
 
 # --- the tool (voice and chat) -----------------------------------------------------------------------------------
@@ -1391,6 +1398,9 @@ def _tool_entry(args: dict) -> str:
     if not paths:
         return "Those files aren't there any more."
     action = str(args.get("action") or "").strip()
+    if (args.get("show") or not action) and not enabled():       # (a conversion that is asked for works all the same)
+        from mint.core import parts
+        return f"NOT DONE: {parts.off_words('files')}"
     if args.get("show") or not action:
         open_panel(paths, action)
         return (f"Showing what can be done with {paths[0].name if len(paths) == 1 else f'{len(paths)} files'}. "

@@ -50,7 +50,7 @@ import objc
 import Quartz
 from PyObjCTools import AppHelper
 
-from mint.core import config, prefs
+from mint.core import config, parts, prefs
 from mint.core.permissions import PERMISSIONS
 from mint.ui import gfx
 
@@ -1944,7 +1944,8 @@ class Onboarding:
         items = self._heading(page, "Shortcuts", "Your keys to me.",
                               "They work in any app. Click a shortcut to change it; Esc cancels.")
         self.key_cards = {}
-        for i, (key, symbol, title, text, modifier_ok) in enumerate(SHORTCUTS):
+        off = {key for key, part in (("dictate", "speech"), ("clipboard", "clipboard")) if not parts.on(part)}
+        for i, (key, symbol, title, text, modifier_ok) in enumerate(s for s in SHORTCUTS if s[0] not in off):
             col, row = i % 2, i // 2
             card = self._card(page, 80 + col * 418, 204 + row * 168, 402, 152,
                               action=lambda k=key, m=modifier_ok: self._record(k, m))
@@ -1969,7 +1970,7 @@ class Onboarding:
         """fn is the dictation key but macOS gives it another job (emoji picker, input source, its own dictation): ask in
         plain words, once, below the cards ("Not now" is remembered: fn_key.should_offer). Never changed without the click."""
         from mint.voice import fn_key
-        if not fn_key.should_offer((prefs.get("shortcuts") or {}).get("dictate"), "auto"):
+        if not parts.on("speech") or not fn_key.should_offer((prefs.get("shortcuts") or {}).get("dictate"), "auto"):
             return []
         globe, shortcut = fn_key.problems("fn")
         note = self._label(page, "Let Mint set the 🌐 key for dictation? (macOS also uses it for emoji)", 80, 548, 480, size=13, rgb=DIM)

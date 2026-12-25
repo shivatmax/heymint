@@ -495,9 +495,9 @@ def test_no_request_allows_nothing_risky():
 
 def test_a_very_long_request_is_read_quickly():
     for words in ("send the ", "don't really send ", "remind me to order ", "until I say ", "send it "):
-        started = time.perf_counter()
+        started = time.thread_time()                       # (its own work: a busy Mac doesn't count)
         harness._risky("Place order and send", words * 2000)
-        assert time.perf_counter() - started < 2
+        assert time.thread_time() - started < 2
 
 
 # --- the tools that ask it ------------------------------------------------------------------------------------

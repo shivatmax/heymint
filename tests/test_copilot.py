@@ -464,7 +464,7 @@ def test_start_waits_for_the_worker_lock_and_spawns_once(tmp_path, monkeypatch):
         assert lock.take()
         held.append(lock)
     monkeypatch.setattr(cp.subprocess, "Popen", popen)
-    monkeypatch.setattr(prefs, "get", lambda k: saved.get(k, False))
+    monkeypatch.setattr(prefs, "get", lambda k: saved.get(k, k == "meetings_on"))
     monkeypatch.setattr(prefs, "set", lambda k, v: saved.__setitem__(k, v))
     assert cp.start().startswith("Copilot is on") and saved["copilot"] is True
     assert spawned[0][1:3] == ["-m", "mint.tools.copilot"]

@@ -114,6 +114,11 @@ def on_change(listener) -> None:
     _listeners.append(listener)
 
 
+def off_change(listener) -> None:
+    if listener in _listeners:
+        _listeners.remove(listener)
+
+
 def changed() -> None:
     nudge.poke()                         # the island / notch rest between events: this is one
     for listener in list(_listeners):
@@ -1092,6 +1097,9 @@ def start(title: str = "", video: bool = False, mic: bool = True) -> str:
     """Record the meeting's audio (the user's mic and the call) - and with `video`, the call's window too,
     into the same folder."""
     global _rec
+    from mint.core import parts
+    if not parts.on("meetings"):
+        return parts.off_words("meetings")
     if LITE:
         from mint.app import lite_client
         if lite_client.mint_recording():
@@ -1137,6 +1145,10 @@ def start(title: str = "", video: bool = False, mic: bool = True) -> str:
             meta["continues"] = earlier.name
         _v2_at_start(meta)
         _write_meta(folder, meta)
+        if not parts.on("meetings"):               # switched off while the title was looked up
+            _drop(rec)
+            shutil.rmtree(folder, ignore_errors=True)
+            return parts.off_words("meetings")
         try:
             proc = subprocess.Popen([str(binary), "record", "--out", str(folder), "--seconds", str(MAX_RECORDING)]
                                     + _mic_args(mic),
@@ -1158,6 +1170,9 @@ def start(title: str = "", video: bool = False, mic: bool = True) -> str:
     changed()
     threading.Thread(target=_reader, args=(rec, started), daemon=True, name="meeting-recorder").start()
     threading.Thread(target=_watch_call, args=(rec,), daemon=True, name="meeting-call-watch").start()
+    if not parts.on("meetings"):                   # switched off just now: who did it saw nothing to stop yet
+        _stop(rec)
+        return parts.off_words("meetings")
     # The first recording may wait on a permission prompt: answer anyway after a few seconds.
     started.wait(8)
     if rec.get("error"):
@@ -1338,6 +1353,23 @@ def stop() -> str:
         if answer is not None:
             return str(answer.get("text") or "")
     return _stop(None)
+
+
+def switched_off() -> None:
+    """Mint Meetings was switched off: Copilot and a recording of this process end; its notes are still written. (Not on the main
+    thread: it takes a moment.)"""
+    if lite_owns():
+        return                                     # (Lite does it)
+    try:
+        from mint.core import prefs
+        if prefs.get("copilot"):                   # (never used: its code isn't loaded to ask)
+            from mint.tools import copilot
+            if copilot.is_on():
+                copilot.stop()
+    except Exception:
+        log.warning("stopping Copilot", exc_info=True)
+    if is_recording():
+        _stop(None)
 
 
 def _stop_video(rec: dict) -> None:

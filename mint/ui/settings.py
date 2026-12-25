@@ -129,7 +129,7 @@ VOICE_FILTERS = [("all", "All 30 voices", ("person.2.fill", _GREY)),
 UNLOAD = [(0, "Never (recommended)", ("bolt.fill", _GREEN),
            "Answers at once (the notch too); keeps ~250-330 MB and costs almost nothing while asleep")] + [
     (m, f"After {words} asleep", ("moon.zzz.fill", _PURPLE),
-     "Wakes a second or two slower; dictation, clipboard and meetings keep working")
+     "Wakes a second or two slower; your Mint apps keep working")
     for m, words in ((5, "5 minutes"), (10, "10 minutes"), (20, "20 minutes"), (30, "30 minutes"), (60, "an hour"))]
 MCP_NAMES = {"claude": "Claude Code", "codex": "Codex"}
 WHERE = [(False, "A floating orb", functools.partial(settings_art.where, False), "Anywhere on screen - drag it"),
@@ -248,6 +248,8 @@ ANCHOR_PAGES = {"keys": "models", "model_keys": "models", "plans": "models", "br
 SEARCH = [
     ("general", "", "General ▸ Name and personality", "name assistant personality your name about you"),
     ("general", "", "General ▸ Talk to Mint on or off", "talk voice assistant off disable turn off memory ram light only apps notch"),
+    ("general", "features", "General ▸ Features on or off",
+     "features feature switch on off turn off turn on disable enable stop dictation clipboard files file actions meetings meeting notes"),
     ("general", "", "General ▸ Start at login", "login start behaviour hidden until needed quit restart"),
     ("general", "", "General ▸ Safety: ask before deleting", "guard safety ask before delete confirm"),
     ("models", "keys", "AI models & agents ▸ API keys", "api key keys gemini openai anthropic groq openrouter xai "
@@ -308,11 +310,11 @@ ADVANCED_PAGES = {"general", "voice", "speaking", "looks", "shortcuts", "files",
 RESTING_PAGES = {"voice": "how it hears you", "speaking": "how it speaks", "switches": "the switches in its notch"}
 RESTING_NOTES = {
     "looks": "Talk to {name} is off, so its orb, notch and sounds don't show.",
-    "shortcuts": "Talk to {name} is off, so its own keys do nothing. Dictation, clipboard, files and app keys work.",
+    "shortcuts": "Talk to {name} is off, so its own keys do nothing. The keys of your Mint apps work.",
     "brain": "Talk to {name} is off. What you keep here is for when you turn it on.",
     "accounts": "Talk to {name} is off, so Telegram and email control rest.",
-    "models": "Talk to {name} is off. Dictation and meeting notes still use the keys; agents rest.",
-    "connectors": "Talk to {name} is off. Apps you connect still take the tasks from your meetings.",
+    "models": "Talk to {name} is off, so agents rest. Mint Dictation and Mint Meetings can still use the keys.",
+    "connectors": "Talk to {name} is off. Mint Meetings can still send tasks to the apps you connect.",
     "storage": "Talk to {name} is off, so the timeline and the screen memory rest.",
 }
 # Settings that are not on their page while it is off: search doesn't offer them.
@@ -1624,7 +1626,7 @@ class SettingsWindow:
         _tint(page.card, PAGE_TINTS["mint_apps"], 0.10, 0.30)
         words = (f"The voice, the chat, the notch and {name}'s jobs. Only want the Mint apps? Turn it off to free about 230 MB of "
                  "memory." if on else
-                 "Off, and using no memory. Dictation, clipboard, meetings, files and your other Mint apps work as before.")
+                 "Off, and using no memory. Your Mint apps work as before.")
         card, top, x, h = page.row(f"Talk to {name}", words, control_w=38,
                                    icon=_symbol_icon("waveform", PAGE_TINTS["mint_apps"]))
         self._drawn["assistant_on"] = prefs.get("assistant_on")
@@ -1644,7 +1646,7 @@ class SettingsWindow:
         alert = AppKit.NSAlert.alloc().init()
         alert.setMessageText_(f"Turn off Talk to {name}?")
         alert.setInformativeText_(f"The voice, the chat, the notch and {name}'s jobs stop, and routines, Telegram and email control wait. "
-                                  "Dictation, clipboard, meetings, files and your Mint apps go on"
+                                  "Your Mint apps go on"
                                   f"{', but Mint Switches is part of the notch and rests too' if parts.has('switches') else ''}.\n\n"
                                   f"{then} You can turn it on again here any time.")
         alert.addButtonWithTitle_("Turn off")
@@ -1666,6 +1668,7 @@ class SettingsWindow:
         name = prefs.name()
         self._part(page, "perms_important", lambda p, f: self._needs_ok_section(p, f["perms"]), skeleton=False)
         self._talk_section(page)
+        self._features_section(page)
         if not prefs.assistant():
             self._dictation_setup(page)
             self._general_resting(page, facts)
@@ -1691,8 +1694,8 @@ class SettingsWindow:
                          + (hotkeys.display(talk_key) if talk_key else "the talk keys")
                          + f" to talk, or {name} answers. Lightest on the battery.")
         self._row_switch(page, "menubar_icon", f"{name} in the menu bar",
-                         "A small icon that shows it is running, even while it rests. Its menu opens Settings, "
-                         "the clipboard and File actions, and quits.")
+                         "A small icon that shows it is running, even while it rests. Its menu has Settings, your Mint apps "
+                         "and Quit.")
         self._row_switch(page, "operator_enabled", "Use apps by itself",
                          f"Ask {name} to do something in an app and it clicks and types there itself - behind your "
                          "windows, without taking your pointer. It asks before anything that can't be undone.")
@@ -1715,8 +1718,65 @@ class SettingsWindow:
                    hint="When something seems stuck, or to stop everything.")
         page.end()
 
+    # --- Dictation, Clipboard, Files and Meetings, each on or off (core/parts.py) ----------------------------------------
+
+    FEATURES = (("speech", "waveform", "Dictation"), ("clipboard", "doc.on.clipboard.fill", "Clipboard"),
+                ("files", "doc.badge.gearshape.fill", "Files"), ("meetings", "video.fill", "Meetings"))
+    # (what it is, what it is while it is off)
+    FEATURE_WORDS = {
+        "speech": ("Talk, and it types where your cursor is.", "Off. Its keys do nothing, and nothing listens for them."),
+        "clipboard": ("Text, pictures and files you copied. Pick one to paste it again.",
+                      "Off. What you copy isn't kept, and what was kept is deleted after its 7 days."),
+        "files": ("Right-click files in Finder or press {files} for a wheel of quick actions.",
+                  "Off. No wheel, no shortcuts, and nothing in Finder's right-click menu."),
+        "meetings": ("Mint takes notes on your calls.", "Off. Calls are left alone; your notes stay."),
+    }
+
+    def _feature_switch(self, view, key: str, x: float, y: float) -> object:
+        """The page is drawn again by _pref_changed: what is on it depends on the switch."""
+        pref = parts.SWITCHED[key]
+        self._drawn[pref] = prefs.get(pref)
+        control = self._switch(view, x, y, parts.on(key), lambda on: prefs.set(pref, bool(on)))
+        control.setAccessibilityLabel_(parts.NAMES[key])
+        return control
+
+    def _features_section(self, page) -> None:
+        """General: the four that everybody has, together, for who doesn't use one of them."""
+        self._anchor(page, "features")
+        page.section("Switch off what you don't use", icon=("switch.2", PAGE_TINTS["mint_apps"]))
+        cols = 2 if page.width >= 440 else 1
+        wide = page.width / cols
+        for n, (key, symbol, title) in enumerate(self.FEATURES):
+            if n % cols == 0:
+                card, top = page.block(ROW + 6)
+            left, mid = (n % cols) * wide + 16, top + (ROW + 6) / 2
+            _symbol_icon(symbol, PAGE_TINTS[key])(card, left, mid - ICON / 2, ICON)
+            self._label(card, title, left + ICON + 12, mid - 9, wide - ICON - 12 - 32 - 50, h=18, size=13)
+            self._feature_switch(card, key, left + wide - 32 - 38, mid - 11)
+        page.end("One that is off doesn't run at all: no shortcut, nothing watching. Its page stays in Mint apps.")
+
+    def _feature_head(self, page, key: str, buttons=()) -> bool:
+        """The card on top of a feature's page: what it is, its switch, and (while it is on) its main button. More rows may follow; the
+        caller closes it. -> is it on?"""
+        on = parts.on(key)
+        tint = PAGE_TINTS[key]
+        page.section()
+        _tint(page.card, tint, 0.10, 0.30)
+        words = self.FEATURE_WORDS[key][0 if on else 1].replace("{files}", self._shortcut_words("files"))
+        width = sum(settings_art.button_width(title, w) + 14 for title, w, _ in buttons)
+        card, top, x, h = page.row(parts.NAMES[key], words, control_w=38 + width,
+                                   icon=_symbol_icon(next(s for k, s, _ in self.FEATURES if k == key), tint))
+        for title, w, handler in buttons:
+            w = settings_art.button_width(title, w)
+            self._button(card, title, x, top + (h - 28) / 2, w, handler, primary=True)
+            x += w + 14
+        self._feature_switch(card, key, x, top + (h - 22) / 2)
+        return on
+
     def _dictation_setup(self, page) -> None:
         """While Talk to Mint is off: dictation has nobody to write it down yet (no key, no model on this Mac) - the way there."""
+        if not parts.on("speech"):
+            return
         from mint.core import gemini_keys
         from mint.voice import dictation, local_speech
         if gemini_keys.keys() if dictation.engine() == "gemini" else local_speech.ready():
@@ -1735,10 +1795,9 @@ class SettingsWindow:
         self._switch(card, x, top + (h - 22) / 2, facts["login"],
                      lambda on: self._background("login", lambda: power.set_start_at_login(on)))
         self._row_switch(page, "menubar_icon", "Icon in the menu bar",
-                         "Its menu opens Settings, meeting notes, the clipboard and File actions, and quits. Without it, open "
-                         "Hey Mint again to get here.")
+                         "Its menu has Settings, your Mint apps and Quit. Without it, open Hey Mint again to get here.")
         self._row_buttons(page, "Quit Hey Mint", [("Quit", 90, lambda: power.quit_fully(reason="Settings"))],
-                          hint="Your Mint apps, dictation and the clipboard stop too.")
+                          hint="Your Mint apps stop too.")
         page.end()
 
     def _repeat_rows(self, page, name: str) -> None:
@@ -2847,15 +2906,17 @@ class SettingsWindow:
         name = prefs.name()
         tint = PAGE_TINTS["shortcuts"]
         page.section("Keyboard shortcuts")
+        dictation = (("dictate", "Dictate at the cursor (hold)", True), ("dictate_toggle", "Dictate hands-free", False))
+        self._drawn.update({pref: prefs.get(pref) for pref in (parts.SWITCHED["speech"], parts.SWITCHED["clipboard"])})
         self._shortcut_rows(page, (("toggle", "Open or close the chat", False),
                                    ("talk_hold", f"Hold to talk to {name}", "chord"),
-                                   ("dictate", "Dictate at the cursor (hold)", True),
-                                   ("dictate_toggle", "Dictate hands-free", False)),
+                                   *(dictation if parts.on("speech") else ())),
                             icons=("bubble.left.fill", "mic.fill", "text.cursor", "waveform"))
         self._rare(page, "More shortcuts", SettingsWindow._more_shortcut_rows,
-                   hint=f"Talk without the wake word, open the clipboard, hide or show {name}.")
-        page.end("Click a shortcut, then press the keys you want (Esc cancels). Dictate: hold, talk, let go. One key "
-                 "on its own works too: Right ⌥, Right ⌘, Right ⌃, Right ⇧ or fn.")
+                   hint="Talk without the wake word, " + ("open the clipboard, " if parts.on("clipboard") else "") + f"hide or show {name}.")
+        page.end("Click a shortcut, then press the keys you want (Esc cancels). Clear switches one off."
+                 + (" Dictate: hold, talk, let go. One key on its own works too: Right ⌥, Right ⌘, Right ⌃, Right ⇧ or fn."
+                    if parts.on("speech") else ""))
 
         page.section("Related settings", icon=("link", tint))
         self._tiles(page, [
@@ -2889,7 +2950,7 @@ class SettingsWindow:
         """Shortcuts ▸ More shortcuts."""
         name = prefs.name()
         self._shortcut_rows(page, (("talk", f"Talk to {name} (no wake word)", False),
-                                   ("clipboard", "Open the clipboard", False),
+                                   *([("clipboard", "Open the clipboard", False)] if parts.on("clipboard") else []),
                                    ("hide", f"Hide or show {name}", False)))
 
     def _shortcut_button(self, button, key: str, modifier_ok: bool) -> None:
@@ -3171,15 +3232,10 @@ class SettingsWindow:
         wheel (preview, Customize…, slots, its two shortcuts). All of it is read live by File Actions in Mint
         Lite."""
         from mint.tools import file_ops
-        hotkeys_display = self._shortcut_words
         blue = PAGE_TINTS["files"]
-        page.section()                                 # the hero: what it is, and the one switch that matters
-        _tint(page.card, blue, 0.10, 0.30)
-        card, top, x, h = page.row("File actions", f"Right-click files in Finder or press "
-                                   f"{hotkeys_display('files')} for a wheel of quick actions.", control_w=38,
-                                   icon=_symbol_icon("square.grid.2x2.fill", blue))
-        self._switch(card, x, top + (h - 22) / 2, bool(prefs.get("file_actions_on") is not False),
-                     lambda on: prefs.set("file_actions_on", on))
+        if not self._feature_head(page, "files"):
+            page.end()
+            return
         card, top, x, h = page.row("AI actions", "Summarise, Translate, Tables to Excel (Claude plan or Gemini).",
                                    control_w=38, icon=_symbol_icon("sparkles", (0.55, 0.42, 0.95)))
         self._switch(card, x, top + (h - 22) / 2, prefs.get("file_actions_ai") is not False,
@@ -3889,17 +3945,16 @@ class SettingsWindow:
 
     def _page_clipboard(self, page, facts: dict) -> None:
         """Mint Clipboard: what it is, its shortcut, screenshots, and clearing it."""
-        tint = PAGE_TINTS["clipboard"]
-
         def open_it() -> None:
             from mint.ui import clipboard_window
             self._background("clipboard-open", clipboard_window.open_anywhere)
-        self._hero(page, "Everything you copied", "Text, pictures and files. Pick one to paste it again.", tint,
-                   "doc.on.clipboard.fill", buttons=[("Open the clipboard", 150, open_it, True)])
-        self._shortcut_rows(page, (("clipboard", "Shortcut", False),))
-        page.end("Click the shortcut, then press the keys you want (Esc cancels).")
-        page.section()
-        self._row_popup(page, "screenshot_to", "Screenshots go to", SCREENSHOTS, w=220)
+        on = self._feature_head(page, "clipboard", [("Open the clipboard", 150, open_it)] if parts.on("clipboard") else [])
+        if on:
+            self._shortcut_rows(page, (("clipboard", "Shortcut", False),))
+            page.end("Click the shortcut, then press the keys you want (Esc cancels).")
+            page.section()
+        if on or prefs.assistant():                  # (also for a screenshot Mint takes when it is asked to)
+            self._row_popup(page, "screenshot_to", "Screenshots go to", SCREENSHOTS, w=220)
 
         def clear_clipboard() -> None:
             from mint.tools import clipboard as clip_tools
@@ -3917,7 +3972,8 @@ class SettingsWindow:
                 clip_tools.delete([h["id"] for h in clip_tools.HISTORY])
             self._background("clipboard-clear", work)
         self._row_buttons(page, "History", [("Clear history", 120, clear_clipboard)],
-                          hint="Kept on this Mac for 7 days. Passwords and keys are never kept.")
+                          hint="Kept on this Mac for 7 days. Passwords and keys are never kept." if on else
+                               "What is left is deleted after its 7 days. Clips you pinned stay.")
         page.end()
 
     MEETING_TINT = (0.2, 0.75, 0.4)
@@ -3965,15 +4021,15 @@ class SettingsWindow:
         from mint.ui import settings_meetings
         self._anchor(page, "meetings")
         recent = facts.get("recent") or []
-        self._hero(page, "Meeting notes",
-                   "Mint takes notes on your calls." + ("" if recent else " They will show up here."),
-                   self.MEETING_TINT, "video.fill", buttons=[("Open Mint notes", 150, self._open_notes, True)])
+        on = self._feature_head(page, "meetings", [("Open Mint notes", 150, self._open_notes)] if parts.on("meetings") or recent else [])
         if recent:
             self._tiles(page, [{"title": m["title"], "sub": m["when"], "rgb": self.MEETING_TINT,
                                 "icon": _symbol_icon("doc.text.fill", self.MEETING_TINT),
                                 "on_click": lambda tile: self._open_notes(), "tooltip": "Open it in Mint notes."}
                                for m in recent], cols=1, tile_h=46.0)
         page.end()
+        if not on:
+            return
 
         page.section("Record calls")
         self._row_switch(page, "meeting_auto_record", "Record meetings automatically",
@@ -4995,6 +5051,9 @@ class SettingsWindow:
         self.page_key = page_for(self.page_key)
         title = page_title(self.page_key)
         left = 0.0
+        # (a page that is all about something that is off has no more rows)
+        more = self.page_key in ADVANCED_PAGES and parts.on(self.page_key) and \
+            (prefs.assistant() or self.page_key not in {"general", *RESTING_PAGES})
         tabs = TABS.get(side_key(self.page_key))
         if tabs:
             title = page_title(side_key(self.page_key))
@@ -5002,9 +5061,9 @@ class SettingsWindow:
             from mint.ui import settings_apps
             self._back_button(content, SIDEBAR + PAD, H - 56)
             left = 36.0
-            settings_apps.pin_button(self, content, W - PAD - (210 if self.page_key in ADVANCED_PAGES else 0), H - 57)
+            settings_apps.pin_button(self, content, W - PAD - (210 if more else 0), H - 57)
         self._label(content, title, SIDEBAR + PAD + left, H - 58, body_w - 2 * PAD - (300 if left else 220) - left, h=28, size=20, bold=True)
-        if self.page_key in ADVANCED_PAGES and (prefs.assistant() or self.page_key not in {"general", *RESTING_PAGES}):
+        if more:
             self._advanced_switch(content, W - PAD - 200, H - 56, 200)
         body_h = H - 70
         if tabs:

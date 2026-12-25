@@ -978,11 +978,12 @@ def pause_shortcuts(on: bool) -> None:
 
 def clashes(value: str) -> str:
     """Mint's own shortcut that already uses these keys ("files"), or ''."""
-    from mint.core import hotkeys
+    from mint.core import hotkeys, parts
     wanted = hotkeys.parse(value or "")
     if wanted is None:
         return ""
     for name, own in (prefs.get("shortcuts") or {}).items():
-        if own and hotkeys.parse(own) == wanted and not (name.startswith("files") and prefs.get("file_actions_on") is False):
+        part = {"files": "files", "files_all": "files", "clipboard": "clipboard", "dictate": "speech", "dictate_toggle": "speech"}.get(name)
+        if own and hotkeys.parse(own) == wanted and (part is None or parts.on(part)):
             return name
     return ""

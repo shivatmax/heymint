@@ -209,7 +209,7 @@ def test_first_time_starts_at_once_and_opens_setup_without_blocking():
 def test_start_runs_copilot_then_asks_for_setup(monkeypatch):
     from mint.core import prefs
     monkeypatch.setattr(prof, "load", lambda: prof.normalize({}))
-    monkeypatch.setattr(prefs, "get", lambda k: False)
+    monkeypatch.setattr(prefs, "get", lambda k: k == "meetings_on")
     monkeypatch.setattr(prefs, "set", lambda k, v: None)
     opened = []
     monkeypatch.setattr(prof, "spawn_setup", lambda: opened.append(1) or True)

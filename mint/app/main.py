@@ -528,7 +528,7 @@ def main() -> int:
         from mint.core import prefs
         from mint.tools import meeting_context
         try:
-            if prefs.get("meeting_brief"):
+            if prefs.get("meeting_brief"):       # (it rests by itself while Mint Meetings is off)
                 meeting_context.start_watch()
         except Exception:
             log.exception("meeting brief")
@@ -649,7 +649,7 @@ def main() -> int:
             presence.chat_note(result)
     presence.on("compact", in_session(compact))
 
-    from mint.core import prefs
+    from mint.core import parts, prefs
 
     def setting_changed(key, value):
         if key == "mic":
@@ -662,9 +662,15 @@ def main() -> int:
         elif key == "voice":
             mint.set_voice(bool(value))
             presence.refresh()
-        elif key in ("shortcuts", "file_actions_on"):
+        elif key == "shortcuts" or key in parts.SWITCHED.values():
             from PyObjCTools import AppHelper
             AppHelper.callAfter(presence.register_shortcuts)
+            if key == parts.SWITCHED["clipboard"]:
+                from mint.tools import clipboard as clip_tools
+                clip_tools.switched()
+            if key == parts.SWITCHED["meetings"] and not value:
+                from mint.tools import meetings
+                threading.Thread(target=meetings.switched_off, daemon=True, name="meetings-off").start()
         elif key == "listen_while_working":
             mint.listen_while_working = bool(value)
         elif key in ("voice_lock", "wake_phrase", "wake_models", "quiet_while_waiting", "wake_sensitivity"):

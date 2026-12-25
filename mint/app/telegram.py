@@ -1217,7 +1217,10 @@ class Bridge:
         self.html(text, markup=markup)
 
     def _clipboard_card(self):
+        from mint.core import parts
         from mint.tools import clipboard as clip_tools
+        if not parts.on("clipboard"):
+            return f"📋 <b>Clipboard</b>\n{parts.off_words('clipboard')}", None
         clip_tools._load()
         rows = list(clip_tools.HISTORY[:8])
         if not rows:
@@ -1627,9 +1630,10 @@ class Bridge:
         count = max(1, min(int(arg), 5)) if str(arg).strip().isdigit() else 1
         found: list[tuple[Path, str, float]] = []
         try:
+            from mint.core import parts
             from mint.tools import clipboard as clip_tools
             clip_tools._load()
-            for h in clip_tools.HISTORY:
+            for h in clip_tools.HISTORY if parts.on("clipboard") else ():      # (off: it doesn't know the newest)
                 if h.get("source") != "screenshot" or h.get("kind") != "image":
                     continue
                 file = Path(str(h["file"])) if h.get("file") else None

@@ -390,15 +390,18 @@ class MenuBarItem:
         menu.addItem_(sep())
         if talk:
             self._row(menu, f"Talk to {name}", "talk")
-        self._row(menu, "Meeting notes", "notes")
-        seconds = self.recording()
-        if seconds is None:
-            self._row(menu, "Record meeting", "record")
-        else:
-            self._row(menu, f"● Stop recording ({int(seconds) // 60}:{int(seconds) % 60:02d})", "record")
-        self._row(menu, "Clipboard history", "clipboard")
-        self._row(menu, "File actions", "files")
         from mint.core import parts
+        if parts.on("meetings"):
+            self._row(menu, "Meeting notes", "notes")
+        seconds = self.recording()
+        if seconds is None and parts.on("meetings"):
+            self._row(menu, "Record meeting", "record")
+        elif seconds is not None:
+            self._row(menu, f"● Stop recording ({int(seconds) // 60}:{int(seconds) % 60:02d})", "record")
+        if parts.on("clipboard"):
+            self._row(menu, "Clipboard history", "clipboard")
+        if parts.on("files"):
+            self._row(menu, "File actions", "files")
         if parts.has("windows"):
             layouts = AppKit.NSMenu.alloc().initWithTitle_("Windows")
             layouts.setAutoenablesItems_(False)
@@ -408,7 +411,8 @@ class MenuBarItem:
             menu.addItem_(parent)
         if work.get("recent"):
             recent_menu(menu, self._row, work["recent"], self.loaded)
-        menu.addItem_(sep())
+        if not menu.itemAtIndex_(menu.numberOfItems() - 1).isSeparatorItem():       # (all of them switched off)
+            menu.addItem_(sep())
         if talk:
             self._row(menu, "Resume everything" if self.paused() else "Pause everything", "pause")
         self._row(menu, "Settings", "settings", ",")

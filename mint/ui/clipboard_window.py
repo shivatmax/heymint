@@ -1125,6 +1125,11 @@ def open_anywhere() -> bool:
     """Open the clipboard window wherever it lives: in Mint Lite when it owns the clipboard (a request over lite.sock),
     else here. -> True when a window was asked to open."""
     from mint.app import lite_client
+    from mint.core import parts
+    if not parts.on("clipboard"):
+        from mint.tools import file_ops
+        file_ops.open_settings("clipboard")          # (its page has the switch)
+        return False
     if not clip_tools.LITE and lite_client.owns("clipboard"):
         if lite_client.request("open_clipboard", timeout=1.5).get("ok"):
             return True

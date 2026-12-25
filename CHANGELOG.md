@@ -13,6 +13,10 @@
   clipboard, meetings, files, window shortcuts and the add-ons go on. Mint Switches lives in the notch, so it rests too. New people can pick
   "I only want the small apps" on the first page of the setup: no key needed, and dictation works with its free voice model. Turn it on
   again in the same place, or from the menu bar icon.
+- **Switch off what you don't use.** Dictation, Clipboard, Files and Meetings each have an on/off switch now, together in Settings ▸
+  General and on top of their own page. All are on, as before. One that is off doesn't run at all: its shortcut and its row in the menu
+  are gone, and nothing watches for it. Without Clipboard nothing you copy is kept, and what was kept still goes after its 7 days; without
+  Meetings your notes stay. Any single shortcut can still be cleared in Settings ▸ Shortcuts.
 - **An update no longer cuts off a file being converted.** Mint waits until File Actions, a dictation or a recording is done before it
   puts a new version in.
 - **Mint Compress keeps a photo's details on macOS 26.** A lighter copy of a big photo lost the name of its camera there. Comes with

@@ -281,7 +281,7 @@ def test_meetings_have_a_hero_call_tiles_and_one_more_row():
     win = _window()
     page = _built(win, "meetings")
     words = _texts(page.doc)
-    assert words[0] == "Meeting notes" and "Record meetings automatically" in words
+    assert words[0] == "Mint Meetings" and "Record meetings automatically" in words
     assert "Open Mint notes" in _titles(page.doc)
     assert {"Zoom", "Google Meet", "Microsoft Teams"} <= {t.item["title"] for t in _tiles(page.doc)}
     assert "More meeting options" in words
