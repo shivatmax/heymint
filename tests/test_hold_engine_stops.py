@@ -88,6 +88,7 @@ def test_the_engine_does_not_rest_while_the_keys_are_held(monkeypatch):
     mint = types.SimpleNamespace(paused=True, meet=None, audio_in=types.SimpleNamespace(empty=lambda: True),
                                  audio=types.SimpleNamespace(playing=False, rest=lambda: rests.append(1)))
     mint._audio_rest_later = lambda after=3.0: session.Mint._audio_rest_later(mint, after)
+    mint._mic_idle = lambda: session.Mint._mic_idle(mint)
     for capture in (d.talk, d._rec):
         monkeypatch.setattr(capture, "on", True)
         mint._audio_rest_later()

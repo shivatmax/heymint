@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
-""""Talk to Mint" off (settings "assistant_on"): the full Mint never loads, Settings opens on its own, Mint Lite looks after the
+""""Notch and chat" off (settings "assistant_on"): the full Mint never loads, Settings opens on its own, Mint Lite looks after the
 rest, and every place that offers something the voice does says so instead. No window, no microphone, no network."""
 import contextlib
 import json
@@ -689,26 +689,26 @@ def test_the_menu_without_the_voice(scratch, pref):
                                 mic=lambda: False, paused=lambda: True, work=lambda: {"running": "x", "recent": [], "asks": "y"})
     shown.show()
     rows = titles(bar.items[0])
-    assert rows[:2] == ["Talk to Mint is off", "Turn on Talk to Mint"]
+    assert rows[:2] == ["The notch and chat are off", "Turn on the notch and chat"]
     for gone in ("Talk to Mint", "Pause everything", "Resume everything", "Turn microphone on", menubar.STOP, menubar.ANSWER):
         assert gone not in rows, gone
     for kept in ("Meeting notes", "Record meeting", "Clipboard history", "File actions", "Settings", "Quit Hey Mint"):
         assert kept in rows, kept
     more = [str(i.title()) for i in row(bar.items[0], "More").submenu().itemArray() if not i.isSeparatorItem()]
     assert more[0] == "Open log" and not {"Open chat", "Go to sleep", "Restart Mint"} & set(more)
-    shown.target.fire_(row(bar.items[0], "Turn on Talk to Mint"))
+    shown.target.fire_(row(bar.items[0], "Turn on the notch and chat"))
     assert calls == ["talk_on"]
     talk[0] = True
     shown.refresh()
     shown.fill(bar.items[0].menu)
-    assert "Talk to Mint" in titles(bar.items[0]) and "Turn on Talk to Mint" not in titles(bar.items[0])
+    assert "Talk to Mint" in titles(bar.items[0]) and "Turn on the notch and chat" not in titles(bar.items[0])
 
 
 # --- Settings -----------------------------------------------------------------------------------------------------------
 
 def _talk_switch(page):
     import AppKit
-    return next(v for v in _views(page.doc) if isinstance(v, AppKit.NSSwitch) and v.accessibilityLabel() == "Talk to Mint")
+    return next(v for v in _views(page.doc) if isinstance(v, AppKit.NSSwitch) and v.accessibilityLabel() == "Notch and chat")
 
 
 def _flip(monkeypatch, on, answer=None):
@@ -735,7 +735,7 @@ def _flip(monkeypatch, on, answer=None):
 def test_the_switch_asks_before_it_turns_everything_off(monkeypatch, fresh_prefs):
     import AppKit
     asked = _flip(monkeypatch, False, AppKit.NSAlertSecondButtonReturn)
-    assert "Turn off Talk to Mint?" in asked and prefs.assistant(), "Cancel leaves it on"
+    assert "Turn off the notch and chat?" in asked and prefs.assistant(), "Cancel leaves it on"
     _flip(monkeypatch, False, AppKit.NSAlertFirstButtonReturn)
     assert not prefs.assistant()
     _flip(monkeypatch, True)                                    # (no question to turn it on)
@@ -746,8 +746,8 @@ def test_general_shows_only_what_still_works(fresh_prefs):
     on = _texts(_built(_window(), "general").doc)
     prefs.set("assistant_on", False)
     off = _texts(_built(_window(), "general").doc)
-    assert "Talk to Mint" in on and "Talk to Mint" in off
-    assert any("using no memory" in w for w in off)
+    assert "Notch and chat" in on and "Notch and chat" in off
+    assert any(w.startswith("Off, and the voice with it.") for w in off) and "Voice" in on and "Voice" not in off
     assert {"Start Hey Mint when I log in", "Icon in the menu bar", "Quit Hey Mint"} <= set(off)
     assert "Name" in on and "Name" not in off
 
@@ -757,7 +757,7 @@ def test_a_page_of_the_voice_offers_to_turn_it_on(key, fresh_prefs):
     prefs.set("assistant_on", False)
     win = _window()
     page = _built(win, key)
-    assert "Talk to Mint is off" in _texts(page.doc) and "Turn on" in _titles(page.doc)
+    assert "The notch and chat are off" in _texts(page.doc) and "Turn on" in _titles(page.doc)
     button = next(b for b in _views(page.doc) if hasattr(b, "title") and str(b.title()) == "Turn on")
     _press(win, button)
     assert prefs.assistant()
@@ -768,7 +768,7 @@ def test_a_mixed_page_says_which_part_rests(key, fresh_prefs):
     def notes():
         page = _built(_window(), key)
         assert not any(w.startswith("This page couldn't load") for w in _texts(page.doc))
-        return [w for w in _texts(page.doc) if "Talk to Mint is off" in w]
+        return [w for w in _texts(page.doc) if "The notch and chat are off" in w]
     assert notes() == []
     prefs.set("assistant_on", False)
     assert notes() == [settings_window.RESTING_NOTES[key].format(name="Mint")]
@@ -787,7 +787,7 @@ def test_no_key_is_asked_for_the_voice(fresh_prefs, monkeypatch):
 def test_the_app_pages_are_the_same_either_way(fresh_prefs):
     for key in ("mint_apps", "speech", "files", "meetings"):
         prefs.set("assistant_on", False)
-        assert not any("Talk to Mint is off" in w for w in _texts(_built(_window(), key).doc)), key
+        assert not any("The notch and chat are off" in w for w in _texts(_built(_window(), key).doc)), key
 
 
 def test_no_meeting_briefs_without_the_voice(fresh_prefs):
@@ -874,7 +874,7 @@ def test_the_setup_check_knows(fresh_prefs, monkeypatch):
     assert doctor.check_key()[0] == doctor.BAD
     prefs.set("assistant_on", False)
     assert doctor.check_key()[0] == doctor.WARN
-    assert doctor.check_process() == (doctor.OK, "Talk to Mint is off; its helper runs (pid 7)", "")
+    assert doctor.check_process() == (doctor.OK, "The notch and chat are off; Mint's helper runs (pid 7)", "")
 
 
 def test_general_says_what_dictation_still_needs(fresh_prefs, monkeypatch):
@@ -914,12 +914,12 @@ def test_meetings_do_not_tell_you_to_talk_to_a_mint_that_is_off(fresh_prefs):
     assert "Say 'OK, do it'" in say(item)
     prefs.set("assistant_on", False)
     assert "Say" not in say(item) and "login bug" in say(item)
-    assert "Talk to Mint" in meeting_review._do_agent({"n": 1}, None)[2]
+    assert "the notch and chat" in meeting_review._do_agent({"n": 1}, None)[2]
 
 
 def test_search_finds_the_switch():
     hits = [title for page, _a, title, words in settings_window.SEARCH if page == "general" and {"disable", "memory"} <= set(words.split())]
-    assert hits == ["General ▸ Talk to Mint on or off"]
+    assert hits == ["General ▸ Voice on or off", "General ▸ Notch and chat on or off"]
 
 
 # --- setup --------------------------------------------------------------------------------------------------------------

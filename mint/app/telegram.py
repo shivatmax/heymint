@@ -315,9 +315,11 @@ class SessionHost:
         mint = self.mint
         if mint is None:
             return {"running": False}
+        from mint.core import prefs
         facts = {"running": getattr(mint, "loop", None) is not None,
                  "connected": getattr(mint, "session", None) is not None,
                  "asleep": bool(getattr(mint, "asleep", False)), "paused": bool(getattr(mint, "paused", False)),
+                 "voice_off": not prefs.voice(),
                  "busy": bool(getattr(mint, "_busy", False))}
         task = getattr(mint, "task", None)
         if task:
@@ -1171,7 +1173,7 @@ class Bridge:
         if not facts.get("running"):
             lines = ["🧠 <b>Mint isn't running.</b>"]
         else:
-            mood = ("paused (microphone off)" if facts.get("paused") else "asleep" if facts.get("asleep")
+            mood = ("ready (voice is off)" if facts.get("voice_off") else "paused (microphone off)" if facts.get("paused") else "asleep" if facts.get("asleep")
                     else "awake")
             lines = [f"🧠 <b>Mint is {mood}</b>" + ("" if facts.get("connected") else ", reconnecting to Gemini") + "."]
             state, note = self.state_now

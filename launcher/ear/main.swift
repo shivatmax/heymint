@@ -45,7 +45,7 @@ func unloadOutcome(status: Int32) -> (unloaded: Bool, wakeAgain: Bool) {
     (status == unloadedCode || status == unloadedHoveredCode, status == unloadedHoveredCode)
 }
 let restartCode: Int32 = 76
-let switchedCode: Int32 = 79              // "Talk to Mint" was switched on or off: start again, onto Settings
+let switchedCode: Int32 = 79              // "Notch and chat" was switched on or off: start again, onto Settings
 
 final class Controller: NSObject, NSApplicationDelegate {
     lazy var ui = EarUI(root: Bundled.root)
@@ -67,7 +67,7 @@ final class Controller: NSObject, NSApplicationDelegate {
     let lite = LiteSupervisor()       // Mint Lite (dictation, clipboard): always running, whether or not Mint is loaded
     var unloadedBefore = false        // the Mint that ran last unloaded itself (idle): the next start is a reload, not news
     var restartAsked = false          // the user asked (menu, ⌃⌥⌘M): start Mint again whatever its exit
-    var onlySettings = false          // the child is Settings on its own ("Talk to Mint" is off)
+    var onlySettings = false          // the child is Settings on its own ("Notch and chat" is off)
     var hangStopped = false           // the watchdog stopped a hung Mint: start it again (with the crash cap)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -84,7 +84,7 @@ final class Controller: NSObject, NSApplicationDelegate {
                                                             queue: .main) { [weak self] note in
             guard let self, let text = note.object as? String, !text.isEmpty else { return }
             if !Settings.talk() {
-                Log.write("[ear] a request came, but Talk to Mint is off")
+                Log.write("[ear] a request came, but Notch and chat is off")
             } else if self.child == nil {
                 self.pendingSay.append(text)
                 self.launch(reason: "say")
@@ -292,7 +292,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         automationTimer?.invalidate()
         automationTimer = nil
         if onlySettings {
-            Log.write("[ear] opening Settings (Talk to Mint is off)")
+            Log.write("[ear] opening Settings (Notch and chat is off)")
         } else if reason != "launch" {
             Log.write("[ear] starting Mint (\(reason))")
         }
@@ -334,7 +334,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             return
         }
         if status == switchedCode && reason == .exit {
-            Log.write("[ear] Talk to Mint is \(Settings.talk() ? "on" : "off")")
+            Log.write("[ear] Notch and chat is \(Settings.talk() ? "on" : "off")")
             stopListener()
             // Settings says it was switched on, and it reads as off here: a file nobody understands. Never a loop.
             if hadOnlySettings && !Settings.talk() { rest(); return }
@@ -342,7 +342,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             return
         }
         if hadOnlySettings {
-            // Its window was closed, or it broke: nothing to bring back (unless Talk to Mint was switched on meanwhile).
+            // Its window was closed, or it broke: nothing to bring back (unless Notch and chat was switched on meanwhile).
             if !(status == unloadedCode && reason == .exit) {
                 Log.write("[ear] Settings stopped (\(reason == .uncaughtSignal ? "signal" : "code") \(status))")
             }
@@ -463,7 +463,7 @@ final class Controller: NSObject, NSApplicationDelegate {
 
     // --- Mint Ear -------------------------------------------------------------------
 
-    /// "Talk to Mint" is off: nothing listens and nothing is drawn; Mint Lite does its jobs, and this waits for the setting
+    /// "Notch and chat" is off: nothing listens and nothing is drawn; Mint Lite does its jobs, and this waits for the setting
     /// (a kernel event, no polling) or for somebody to open Settings.
     func rest() {
         launching = false
@@ -486,11 +486,12 @@ final class Controller: NSObject, NSApplicationDelegate {
         if !Settings.talk() { rest(); return }
         let prefs = Settings.read()
         prefsStamp = Settings.stamp()
-        let micOn = prefs["mic"] as? Bool ?? true
+        let voice = Settings.voice(prefs)
+        let micOn = Settings.hears(prefs)
         let shortcut = (prefs["shortcuts"] as? [String: Any])?["toggle"] as? String ?? "cmd+j"
         listening = true
-        ui.show(name: Settings.name(prefs), paused: !micOn, shortcut: shortcut,
-                notchMode: prefs["notch_mode"] as? Bool ?? false)
+        ui.show(name: Settings.name(prefs), paused: voice && !micOn, shortcut: shortcut,
+                notchMode: prefs["notch_mode"] as? Bool ?? false, voice: voice)
         if micOn { startListener() }
         // Settings edited while only the Ear runs (mic off/on, device, shortcut, name).
         prefsWatcher?.stop()
@@ -530,7 +531,8 @@ final class Controller: NSObject, NSApplicationDelegate {
                     if self.listenerFailures <= 5 {
                         Log.write("[ear] listener stopped (\(done.terminationStatus)); restarting it")
                         DispatchQueue.main.asyncAfter(deadline: .now() + Double(2 * self.listenerFailures)) {
-                            if self.child == nil, self.listening { self.startListener() }
+                            // (Its voice or microphone may have been switched off meanwhile.)
+                            if self.child == nil, self.listening, Settings.hears(Settings.read()) { self.startListener() }
                         }
                     } else {
                         Log.write("[ear] listener keeps failing; the wake word is off until Mint next starts")

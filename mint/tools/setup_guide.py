@@ -184,6 +184,10 @@ def _claude_code() -> dict:
 
 
 def _voice() -> dict:
+    from mint.core import prefs
+    if not prefs.voice():
+        return _r(MISSING, "Voice is off", page="general", need="turn on Voice", step="Turn on Voice near the top of the page. Then "
+                  "train it under Voice, if you like.")
     from mint.voice import voicelock
     lock = voicelock.lock
     if getattr(lock, "stale", False):
@@ -525,8 +529,9 @@ def _tour_lines(statuses: dict) -> tuple[list[str], list[str]]:
 def show_card(statuses: dict | None = None) -> list[dict]:
     rows = groups(statuses)
     todo = sum(1 for r in rows if r["trailing"] != "Ready")
+    from mint.core import prefs
     from mint.tools import cards
-    cards.show(f"What {_name()} can do", subtitle=(f"{todo} need a quick setup - say “set up …”" if todo
+    cards.show(f"What {_name()} can do", subtitle=(f"{todo} need a quick setup - {prefs.ask_word()} “set up …”" if todo
                                                    else "Everything is set up"),
                items=rows, icon="sparkles", tint="mint", seconds=30.0)
     return rows
@@ -559,6 +564,9 @@ def setup_status(args: dict) -> str:
                      "user wants to set it up now.)")
         return text + " Answer in one short sentence."
     statuses = {s["id"]: s for s in summary()}
+    from mint.core import prefs
+    if not prefs.voice():
+        statuses.pop("voice_training", None)           # switched off on purpose: only told when asked about
     if _flag(args.get("tour")):
         try:
             from mint.ui import onboarding

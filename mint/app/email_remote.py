@@ -1972,7 +1972,7 @@ class Channel:
         if not facts.get("running"):
             lines = ["Mint isn't running."]
         else:
-            mood = ("paused (microphone off)" if facts.get("paused") else "asleep" if facts.get("asleep")
+            mood = ("ready (voice is off)" if facts.get("voice_off") else "paused (microphone off)" if facts.get("paused") else "asleep" if facts.get("asleep")
                     else "awake")
             lines = [f"Mint is {mood}" + ("" if facts.get("connected") else ", reconnecting") + "."]
             request = self.request

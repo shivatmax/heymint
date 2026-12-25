@@ -653,14 +653,26 @@ def main() -> int:
 
     def setting_changed(key, value):
         if key == "mic":
-            mint.set_paused(not value)
+            mint.set_paused(not prefs.hears())
+        elif key == "voice_on":
+            mint.set_paused(not prefs.hears())
+            mint.set_voice(prefs.speaks())
+            presence.refresh()
+            from PyObjCTools import AppHelper
+            AppHelper.callAfter(presence.register_shortcuts)      # (the talk keys are the voice's)
+            revoice_later()                           # (the model is told whether the user talks or types)
+            if not prefs.voice():
+                presence.fire("talk_release")         # (the talk keys held right now: nobody sees them let go)
+            if prefs.voice():
+                mint.refresh_voice_lock()             # (left alone while it was off)
+                threading.Thread(target=own_wake_word, daemon=True, name="wake-word-for-name").start()
         elif key == "assistant_on":
             if value is False and power.can_restart():
-                power.restart("Talk to Mint was switched off", code=power.SWITCHED_CODE)
+                power.restart("Notch and chat was switched off", code=power.SWITCHED_CODE)
             elif value is False:                 # run from a terminal: nobody is there to open Settings again
-                power.quit_fully(reason="Talk to Mint was switched off")
+                power.quit_fully(reason="Notch and chat was switched off")
         elif key == "voice":
-            mint.set_voice(bool(value))
+            mint.set_voice(prefs.speaks())
             presence.refresh()
         elif key == "shortcuts" or key in parts.SWITCHED.values():
             from PyObjCTools import AppHelper
@@ -711,11 +723,19 @@ def main() -> int:
         rename_timer[0].start()
 
     def rename_now():
+        print(f"  [assistant renamed: {prefs.name()}]", flush=True)
+        presence.refresh()
+        own_wake_word()
+        mint.refresh_voice_lock()           # reloads the wake model for the name
+        restart = getattr(mint, "new_session", None)
+        if restart is not None and mint.loop is not None:
+            asyncio.run_coroutine_threadsafe(restart("rename"), mint.loop)
+
+    def own_wake_word():
+        """Build "Hey <name>" if there is none yet. (Not while voice is off: when it goes on.)"""
         from mint.voice import wake
         name = prefs.name()
-        print(f"  [assistant renamed: {name}]", flush=True)
-        presence.refresh()
-        if not wake.ready(name):
+        if prefs.voice() and not wake.ready(name):
             presence.action(f"Setting up “Hey {name}”…")
             try:
                 report = wake.train_name(name, progress=presence.action)
@@ -728,13 +748,10 @@ def main() -> int:
             except Exception as error:
                 print(f"  [could not set up 'Hey {name}': {error}; 'Hey Mint' still works]", flush=True)
                 presence.action(f"Could not set up “Hey {name}” - “Hey Mint” still works")
-        mint.refresh_voice_lock()           # reloads the wake model for the name
-        restart = getattr(mint, "new_session", None)
-        if restart is not None and mint.loop is not None:
-            asyncio.run_coroutine_threadsafe(restart("rename"), mint.loop)
+            mint.refresh_voice_lock()
 
     prefs.on_change(setting_changed)
-    if not prefs.get("mic"):
+    if not prefs.hears():
         mint.set_paused(True)
 
     def train_voice(plain: bool = False):
@@ -753,8 +770,8 @@ def main() -> int:
             presence.action(f"{busy_with} is using the microphone - end the call, then train your voice")
             print(f"  [voice training not started: {busy_with} is using the microphone]", flush=True)
             return
-        if not prefs.get("mic"):
-            prefs.set("mic", True)              # enrolment needs the microphone
+        if not prefs.hears():
+            prefs.hear_again()                  # enrolment needs the microphone
         from mint.core import extras
         extras.fetch_in_background(extras.VOICE_MODEL)      # ready by the time the sentences are read
         # Record through the microphone this voiceprint will be checked on: echo cancellation (on speakers) for the
@@ -838,7 +855,7 @@ def main() -> int:
                                              + getattr(mint.audio, "status", "")),
                     "mic_test": lambda on_level, on_done: __import__("mint.voice.mictest", fromlist=["run"]).run(
                         mint, on_level, on_done),
-                    "mic_on": lambda: prefs.set("mic", True),
+                    "mic_on": prefs.hear_again,
                 })
             settings_window[0].show(page)
             if anchor:

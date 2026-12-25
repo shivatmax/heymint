@@ -79,8 +79,9 @@ Small apps that stay out of Mint until you click Install, in **Settings ▸ Mint
 reviewed first, and one that is off uses no memory. They update themselves, and the ones you **pin** stay in the sidebar.
 Dictation, Meetings, Clipboard and Files come with Mint.
 
-**Only want these, and no voice assistant?** Turn off **Talk to Mint** in Settings ▸ General. The voice, the chat and the notch are then not
-loaded at all, which frees about 230 MB of memory. Dictation, Clipboard, Files and Meetings have a switch each in the same place.
+**Rather type than talk?** Turn off **Voice** in Settings ▸ General: nothing listens any more, and the notch and the chat stay.
+**Only want these small apps?** Turn off **Notch and chat** there. The notch, the chat and the voice are then not loaded at all, which frees
+about 230 MB of memory. Dictation, Clipboard, Files and Meetings have a switch each in the same place.
 
 <p align="center">
   <img src="docs/media/readme/apps.webp" width="100%" alt="“Small apps. Add what you like.” Mint's Settings, on the Mint apps page: Mint Face ID is installed with one click, opened, and pinned to the sidebar.">

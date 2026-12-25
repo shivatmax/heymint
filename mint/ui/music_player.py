@@ -438,18 +438,19 @@ class PlayerView:
 
     def update(self, info: dict | None = None) -> None:
         """Repaint from a music.now_playing()/cached() dict (None: the cached one)."""
+        from mint.core import prefs
         if info is None:
             info = _music().cached()
         self.info = dict(info or {})
         info = self.info
         playing = info.get("state") == "playing"
         sig = (info.get("app"), info.get("title"), info.get("artist"), info.get("artwork"), info.get("state"),
-               bool(info.get("running", info.get("app"))))
+               bool(info.get("running", info.get("app"))), ask := prefs.ask_word())
         if sig != self._sig:
             self._sig = sig
             title = info.get("title") or ""
             if not info.get("app"):
-                title, artist = "Nothing playing", "Say “play some music”"
+                title, artist = "Nothing playing", f"{ask.capitalize()} “play some music”"
             elif not title:
                 title, artist = f"{info.get('app')}", "Nothing playing"
             else:

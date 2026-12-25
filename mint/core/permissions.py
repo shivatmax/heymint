@@ -57,14 +57,14 @@ LOSES = {
     "files": "{name} can't search or open files in protected folders, Safari bookmarks or past notifications.",
     "automation": "{name} can't work inside Notes, Mail, Music and similar apps.",
 }
-# The same with "Talk to Mint" off: what is left of Mint that needs it.
+# The same with "Notch and chat" off: what is left of Mint that needs it.
 LOSES_RESTING = {
     "screen": "Mint Peek can't show your windows.",
     "input": "The dictation key doesn't work.",
     "calendar": "Meeting notes don't know a call's name from your calendar.",
     "files": "File Actions can't open files in protected folders.",
     "reminders": "Tasks from a meeting can't go into Reminders.",
-    "automation": "Only for Talk to {name}.",
+    "automation": "Only for the notch and chat, which are off.",
 }
 # What it is for, in Settings' words.
 FOR = {
@@ -210,7 +210,7 @@ _inflight_lock = threading.Lock()
 def loses(kind: str, name: str) -> str:
     """What stops working without it, now."""
     from mint.core import parts, prefs
-    if not prefs.assistant() and kind in ("microphone", "accessibility"):
+    if not prefs.assistant() and kind in ("microphone", "accessibility") or not prefs.voice() and kind == "microphone":
         lost = _resting(kind)
         words = ", and ".join(lost) if lost else "Nothing you have switched on needs it"
         return f"{words[0].upper()}{words[1:]}."
@@ -229,7 +229,7 @@ def _apps(kind: str) -> str:
 
 
 def _resting(kind: str) -> list[str]:
-    """What is switched on, with "Talk to Mint" off, and doesn't work without it."""
+    """What is switched on, with "Notch and chat" (or, for the microphone, "Voice") off, and doesn't work without it."""
     from mint.core import parts, prefs
     speech, meetings = parts.on("speech"), parts.on("meetings")
     if kind == "microphone":
@@ -242,9 +242,17 @@ def _resting(kind: str) -> list[str]:
             *([f"{apps} can't work"] if apps else [])]
 
 
+def mic_needed() -> bool:
+    """Does anything that is switched on use the microphone?"""
+    from mint.core import prefs
+    return (prefs.assistant() and prefs.voice()) or bool(_resting("microphone"))
+
+
 def missing_important(statuses: dict) -> list[str]:
     from mint.core import prefs
     needed = IMPORTANT if prefs.assistant() else [k for k in ("microphone", "accessibility") if _resting(k)]
+    if not mic_needed():
+        needed = [k for k in needed if k != "microphone"]
     return [kind for kind in needed if statuses.get(kind, "allowed") not in ("allowed", CHECKING)]
 
 

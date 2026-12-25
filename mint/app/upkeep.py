@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
-"""What the full Mint looks after by itself, for a Mint whose "Talk to Mint" is off: new versions of Mint and of the Mint apps, and
+"""What the full Mint looks after by itself, for a Mint whose "Notch and chat" is off: new versions of Mint and of the Mint apps, and
 old recordings that have to go. Mint Lite starts it (lite.look_after) twice a day while nobody is at the Mac:
 `python -m mint.app.upkeep <the launcher's pid>`. It does it once and ends, so none of it stays in memory."""
 
@@ -99,7 +99,7 @@ def hold() -> str:
     from mint.core import prefs
     prefs.check_file()
     if prefs.assistant() or lite_client.mint_running():
-        return "Talk to Mint is on: the full Mint updates itself"
+        return "Notch and chat is on: the full Mint updates itself"
     if not (updater.auto() or updater.asked_for()):
         return "automatic updates were switched off"
     if desk.running():

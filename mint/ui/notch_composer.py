@@ -137,6 +137,7 @@ class Composer(Scene):
                                        "Send (Return)", 1.0, ink=AppKit.NSColor.blackColor())
         self.mic = self._round(AppKit.NSMakeRect(w - 10 - SEND_W - 8 - BTN, y, BTN, BTN), "mic.fill", self.mic_clicked,
                                "Talk instead", 0.12)
+        self.mic.setHidden_(self.on_mic is None)
         self._changed()
 
     def _round(self, frame, symbol, fn, tip, fill, ink=None):

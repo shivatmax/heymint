@@ -179,7 +179,7 @@ def quit_fully(*_args, reason: str = "") -> None:
     threading.Thread(target=_shutdown, args=(reason,), name="mint-quit", daemon=True).start()
 
 
-SWITCHED_CODE = 79     # "Talk to Mint" was switched on or off: Mint.app starts what is wanted now, onto Settings (main.swift)
+SWITCHED_CODE = 79     # "Notch and chat" was switched on or off: Mint.app starts what is wanted now, onto Settings (main.swift)
 RESTART_CODE = 76      # Mint.app (the Ear) starts Mint again at once (the same code as notch.RESTART_CODE)
 
 

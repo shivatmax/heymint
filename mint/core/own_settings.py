@@ -40,6 +40,7 @@ SWITCHES: list[Setting] = [
     Setting("listen_while_working", "Keep listening while it works", "general", old="listen_while_working"),
     *_page("voice", "bluetooth_mic:Listen with AirPods' mic"),
     *_page("voice", "voice_lock:Voice lock|addressee_check:Ignore talk meant for others", SAFER),
+    Setting("voice_on", "Voice", "general", WORDS),
     Setting("voice", "Spoken replies", "speaking", old="spoken_replies"),
     Setting("word_animation", "Word-by-word captions", "speaking", old="word_animation"),
     Setting("face", "Face on the orb", "looks", old="face"),
@@ -89,7 +90,7 @@ CHOICES = (
     ("screenshot_to", "Screenshots go to", "clipboard", "SCREENSHOTS", "screenshot_to"),
 )
 # What people call some of them.
-ALSO = {"file_actions_on": ("files", "file actions"), "dictation_on": ("dictation",),
+ALSO = {"voice_on": ("hey mint", "wake word"), "file_actions_on": ("files", "file actions"), "dictation_on": ("dictation",),
         "clipboard_on": ("clipboard", "clipboard history"), "meetings_on": ("meetings", "meeting notes")}
 _IDS = {"mic": "microphone", "instant_commands": "instant_commands", "storage_folder": "storage_folder"}
 _ALL = (SWITCHES + [Setting(key, title, page, FIXED, old) for key, title, page, _, old in CHOICES]
@@ -148,6 +149,8 @@ def where(setting: Setting) -> str:
 
 
 def _value_words(setting: Setting) -> str:
+    if setting.key in ("mic", "voice") and not prefs.voice():
+        return "OFF for now (Voice is off, so nothing is heard or said)"
     value = parts.on(setting.page) if setting.key in parts.SWITCHED.values() else prefs.get(setting.key)
     choice = next((c for c in CHOICES if c[0] == setting.key), None)
     if choice:
@@ -161,6 +164,13 @@ def _value_words(setting: Setting) -> str:
         from mint.core import config
         return str(config.storage())
     return "ON" if value else "OFF"
+
+
+def _voice_parts() -> str:
+    """With Voice on: what of it is on. (Somebody who says "voice" may mean only one of the two.)"""
+    mic, spoken = bool(prefs.get("mic")), bool(prefs.get("voice"))
+    return (f"Its microphone is {'ON' if mic else 'OFF: nothing is heard until microphone is on'}. Spoken replies are "
+            f"{'ON' if spoken else 'OFF: if the user wants to hear you, set spoken_replies on'}.")
 
 
 def missing(setting: Setting) -> str:
@@ -177,7 +187,7 @@ def describe(setting: Setting) -> str:
     if missing(setting):
         return missing(setting)
     return (f"{prefs.name()}'s own setting '{title(setting)}' is {_value_words(setting)} ({where(setting)}). Not a "
-            "macOS setting: don't look in System Settings.")
+            "macOS setting: don't look in System Settings." + (f" {_voice_parts()}" if setting.key == "voice_on" and prefs.voice() else ""))
 
 
 def user_words() -> str:
@@ -192,21 +202,58 @@ def user_words() -> str:
 
 
 _FILLER = re.compile(r"\b(?:hey|hi|ok|okay|mint|please|can|could|would|will|you|now|thanks|thank|for|me|the|my|"
-                     r"setting|switch|option|feature|in|mints|settings)\b")
+                     r"setting|switch|option|feature|in|mints|settings|again)\b")
 
 
-def asked_on(setting: Setting, request: str) -> bool:
-    """Did the user's own words ask to turn this on, and nothing else? (Anything left over - "never mind", "Alex
+def asked_on(setting: Setting, request: str, off: bool = False) -> bool:
+    """Did the user's own words ask to turn this on (`off`: off), and nothing else? (Anything left over - "never mind", "Alex
     said", a condition - refuses.)"""
     said, name = _norm(request), _norm(setting.title)
     words = name.split()
-    phrases = [name, *ALSO.get(setting.key, ())] + [" ".join(words[:n]) for n in range(len(words) - 1, 2, -1)]
+    also = () if off else ALSO.get(setting.key, ())            # ("turn off the wake word" isn't "turn off voice": that is more)
+    phrases = [name, *also] + [" ".join(words[:n]) for n in range(len(words) - 1, 2, -1)]
+    way, verb = ("off", "disable") if off else ("on", "enable")
     for phrase in map(re.escape, phrases):
-        found = re.search(rf"\b(?:(?:turn|switch) (?:back )?on (?:the )?{phrase}|enable (?:the )?{phrase}|"
-                          rf"(?:turn|switch) (?:the )?{phrase} (?:setting |switch )?(?:back )?on)\b", said)
+        found = re.search(rf"\b(?:(?:turn|switch) (?:back )?{way} (?:the )?{phrase}|{verb} (?:the )?{phrase}|"
+                          rf"(?:turn|switch) (?:the )?{phrase} (?:setting |switch )?(?:back )?{way})\b", said)
         if found:
             return not _FILLER.sub(" ", said[:found.start()] + " " + said[found.end():]).split()
     return False
+
+
+_voice_was: dict = {}
+
+
+def take_voice_was() -> dict:
+    """What the last request to turn Voice on or off changed, as it was before (for undo.py): {} when it changed nothing."""
+    was = dict(_voice_was)
+    _voice_was.clear()
+    return was
+
+
+def _change_voice(setting: Setting, on: bool) -> str:
+    """Voice as a whole: on and off only in the user's own words, since off ends all listening. A model that says "voice" may mean
+    the spoken replies or the microphone, so every answer names those."""
+    _voice_was.clear()
+    asked = asked_on(setting, user_words(), off=not on)
+    if on and prefs.voice() and (prefs.get("mic") or not asked):
+        return f"'Voice' is already on. {_voice_parts()}"
+    if not on and not prefs.voice():
+        return "'Voice' is already off."
+    if on and not asked:
+        return (f"NOT CHANGED: 'Voice' is turned on only when the user asks in their own words ('turn on voice'), or in "
+                f"{where(setting)}. Ask them; don't do it for them.")
+    if on:
+        _voice_was.update({key: False for key, was in (("mic", prefs.get("mic")), ("voice_on", prefs.voice())) if not was})
+        prefs.hear_again()                       # (with its microphone: a voice that can't hear would be no use)
+        return f"Mint's setting 'Voice' is now on. {_voice_parts()}"
+    if not asked:
+        return ("NOT CHANGED: 'Voice' ends all listening and talking, so it goes off only when the user says exactly that ('turn off "
+                "voice'). To only stop speaking: spoken_replies off. To only stop listening: microphone off.")
+    _voice_was["voice_on"] = True
+    prefs.set(setting.key, False)
+    return ("Mint's setting 'Voice' is now off: nothing listens any more, the talk keys do nothing and you answer in text. The "
+            "notch and the chat stay. Tell the user how it comes back: type 'turn on voice' in the chat, or Settings, General.")
 
 
 def change(setting: Setting, value: str) -> str:
@@ -224,6 +271,8 @@ def change(setting: Setting, value: str) -> str:
         on = value in ON
     else:
         return f"NOT CHANGED: say on or off for '{title(setting)}' (or status to read it)."
+    if setting.key == "voice_on":
+        return _change_voice(setting, on)
     if on == now:
         return f"'{title(setting)}' is already {'on' if on else 'off'}."
     if setting.level == SAFER and not on:

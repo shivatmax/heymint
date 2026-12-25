@@ -131,7 +131,10 @@ DEFAULTS: dict = {
     # Who is let into Mint's call without asking: everyone (whoever has the link) / first / ask (Telegram).
     "meet_admit": "everyone",
     "word_animation": True,
-    # "Talk to Mint" (Settings ▸ General). Off: the full Mint - voice, chat, notch, jobs - never loads (launcher/ear), and
+    # "Voice" (Settings ▸ General). Off: no wake word, no microphone, no spoken replies and no talk keys, and none of their models
+    # are loaded; the notch, the chat and the jobs stay. "mic" and "voice" below are the quick buttons of a voice that is on.
+    "voice_on": True,
+    # "Notch and chat" (Settings ▸ General). Off: the full Mint - voice, chat, notch, jobs - never loads (launcher/ear), and
     # everything that is Mint Lite's goes on: dictation, clipboard, meetings, files, windows, the Mint apps.
     "assistant_on": True,
     # The small apps that come with Mint, each on its own page of Settings ▸ Mint apps and in General (core/parts.on). Off, nothing
@@ -460,8 +463,39 @@ def _migrate(values: dict) -> bool:
 
 
 def assistant() -> bool:
-    """Is "Talk to Mint" on?"""
+    """Is "Notch and chat" on, the full Mint?"""
     return is_on("assistant_on")             # (launcher/ear reads it the same way)
+
+
+def voice() -> bool:
+    """Is "Voice" on: talking to Mint, and Mint talking?"""
+    return is_on("voice_on")                 # (launcher/ear reads it the same way)
+
+
+def ask_word() -> str:
+    """How the user asks Mint for something, for the sentences on the screen: "say", or "type" with voice off."""
+    return "say" if voice() else "type"
+
+
+def hears() -> bool:
+    """May Mint listen: voice is on, and its microphone button too."""
+    return voice() and bool(get("mic"))
+
+
+def speaks() -> bool:
+    """Are replies said out loud?"""
+    return voice() and bool(get("voice"))
+
+
+def muted() -> bool:
+    """The microphone button is off, which is worth showing. (With voice off there is no microphone to be off.)"""
+    return voice() and not get("mic")
+
+
+def hear_again() -> None:
+    """Somebody asks to be heard: the voice and its microphone, whichever was off."""
+    set("mic", True)                         # (first: with voice on again it is heard at once)
+    set("voice_on", True)
 
 
 def is_on(key: str) -> bool:

@@ -485,8 +485,11 @@ async def _reconnect_when_quiet(mint) -> None:
 async def _reconnect_quietly(mint) -> None:
     await asyncio.sleep(1.5)
     for _ in range(60):
-        playing = getattr(mint.audio, "playing", False)
-        if not playing and not getattr(mint, "_busy", False) and mint.audio_in.empty():
+        # (An answer in text plays nothing: its turn is looked at. 3 s after its end Mint has decided whether to carry on.)
+        last = max(getattr(mint, "_model_active_at", -9.0), getattr(mint, "_turn_ended_at", -9.0))
+        answering = getattr(mint, "_turn_open", False) or time.monotonic() - last < 3.0
+        if not answering and not getattr(mint.audio, "playing", False) and not getattr(mint, "_busy", False) \
+                and mint.audio_in.empty():
             break
         await asyncio.sleep(0.5)
     session = mint.session

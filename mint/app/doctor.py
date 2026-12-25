@@ -188,7 +188,10 @@ def _permission(kind: str, title: str, required: bool = False):
 
 
 def check_microphone():
-    return _permission("microphone", "Microphone", required=True)
+    from mint.core import permissions, prefs
+    if not permissions.mic_needed():
+        return OK, "not needed: nothing that is switched on uses it", ""
+    return _permission("microphone", "Microphone", required=prefs.voice())
 
 
 def check_accessibility():
@@ -260,7 +263,7 @@ def _mint_pids() -> list[int]:
 
 
 def _resting() -> bool:
-    """Talk to Mint is off: no voice, no chat, and no process of theirs."""
+    """Notch and chat is off: no voice, no chat, and no process of theirs."""
     from mint.core import prefs
     return not prefs.assistant()
 
@@ -269,8 +272,8 @@ def check_process():
     if _resting():
         from mint.app import lite_client
         lite = lite_client.read_owner()
-        return (OK, f"Talk to Mint is off; its helper runs (pid {lite['pid']})", "") if lite else \
-            (WARN, "Talk to Mint is off, and its helper isn't running", "open Hey Mint.app")
+        return (OK, f"The notch and chat are off; Mint's helper runs (pid {lite['pid']})", "") if lite else \
+            (WARN, "The notch and chat are off, and Mint's helper isn't running", "open Hey Mint.app")
     pids = _mint_pids()
     if not pids:
         return WARN, "not running", "open Mint.app (or Hey Mint.app)"

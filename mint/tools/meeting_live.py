@@ -460,7 +460,8 @@ def prompt_text(item: dict) -> str:
     from mint.core import prefs
     if not prefs.assistant():                       # nobody to say it to: the review after the call has the tasks
         return f"For after the call - {label}: {item.get('text', '')}{due}"
-    return f"{label}: {item.get('text', '')}{due}? Say 'OK, do it'"
+    how = "Say 'OK, do it'" if prefs.voice() else "Type 'OK, do it' in the chat"
+    return f"{label}: {item.get('text', '')}{due}? {how}"
 
 
 def _default_hook(text: str, item: dict) -> None:

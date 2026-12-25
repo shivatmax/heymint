@@ -1500,16 +1500,31 @@ does nothing, its row in the menu bar icon's menu is gone, and nothing listens o
 - Only one shortcut in the way? Clear it in **Settings ▸ Shortcuts**, or on the app's page. Mint Windows, Mint Switches and the
   add-ons have a switch or **Remove** on their own page.
 
-### Only the small apps: Talk to Mint off
+### Type instead of talk: Voice off
 
-**Settings ▸ General ▸ Talk to Mint** switches off everything that is the assistant: the voice and the wake word, the chat, the orb
+**Settings ▸ General ▸ Voice** switches off only the talking. Nothing listens for "Hey Mint", the microphone is off, answers come as text,
+and the talk keys (fn+⌃ and ⌃⌥Space) do nothing. The notch, the chat (⌘J), jobs, routines, Telegram and the Mint apps stay as they are,
+and so does dictation, which has a switch of its own.
+
+- The notch and the chat lose the buttons that are only for talking: the microphone, the speaker and sleep.
+- Turn it on again in the same place, with **Turn voice on** in the menu bar icon's menu, or by typing "turn on voice" in the chat. The microphone comes on
+  with it; spoken replies are as you had them.
+- The wake word and the voice check aren't loaded while Voice is off. If they were loaded already, Mint restarts by itself once, when
+  nobody has used the Mac for a while and nothing is under way, because macOS gets the memory back only then.
+- A Google Meet call you ask Mint to join is still a conversation: it hears you through the call, and talks in it. The Mac's own
+  microphone isn't listened to, though macOS shows it in use for the moments Mint speaks.
+- Only the microphone off for a moment? Use the microphone button in the notch. Hold-to-talk still works then.
+
+### Only the small apps: Notch and chat off
+
+**Settings ▸ General ▸ Notch and chat** switches off everything that is the assistant: the voice and the wake word, the chat, the orb
 and the notch (with Mint Switches in it), jobs, routines, meeting briefs, Telegram and email control. It isn't resting then, it isn't loaded, so it uses no
 memory (about 230 MB less) and nothing listens for "Hey Mint".
 
 These go on: dictation, the clipboard history, meeting notes, File Actions, window shortcuts and the Mint apps you added. The menu
-bar icon stays, and says **Talk to Mint is off**. New versions of Mint and of the apps still go in by themselves while you're away.
+bar icon stays, and says **The notch and chat are off**. New versions of Mint and of the apps still go in by themselves while you're away.
 
-- Turn it on again in the same place, or with **Turn on Talk to Mint** in the menu bar icon's menu. While Settings is still
+- Turn it on again in the same place, or with **Turn on the notch and chat** in the menu bar icon's menu. While Settings is still
   downloading something, Mint starts when that is finished; **Start now** doesn't wait.
 - New here? **I only want the small apps** on the first page of the setup does the same. Settings then asks for the two permissions
   that dictation, meetings and window shortcuts need.

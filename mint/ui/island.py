@@ -105,8 +105,10 @@ STILL_AFTER, STILL_PACE = 3.0, 0.1     # a waiting card: its pace after a moment
 
 
 def _hearing() -> str:
-    """Can the user answer by saying it: "yes", "asleep" (the wake phrase first) or "off" (no microphone)."""
+    """Can the user answer by saying it: "yes", "asleep" (the wake phrase first), "off" (no microphone) or "no" (voice is off)."""
     from mint.core import prefs
+    if not prefs.voice():
+        return "no"
     if not prefs.get("mic"):
         return "off"
     state = str(getattr(island.hud, "_state", "") or "")
@@ -495,6 +497,7 @@ class MeetingScene(Scene):
             self.bars = None
             view.setToolTip_("Recording - click to open the recorder")
         elif self.mode == "recording":
+            from mint.core import prefs
             self.dot(view, 8, mid - 4, 8, RED, blink=True)
             self.clock = self.label(view, _stamp(meetings.elapsed()), 22, mid - 9, 52, size=14, mono=True)
             self.bars = _Bars(view, 76, mid, RED)
@@ -509,7 +512,7 @@ class MeetingScene(Scene):
             self.button(view, "minus", self.minimise, 154, mid - 12, DIM, size=24, symbol_size=10,
                         tip="Make it a tiny pill (still recording)")
             self.button(view, "xmark", self.hide_recorder, 180, mid - 12, DIM, size=24, symbol_size=9,
-                        tip="Hide the recorder (still recording - say 'show the recorder')")
+                        tip=f"Hide the recorder (still recording - {prefs.ask_word()} 'show the recorder')")
         elif self.mode in ("starting", "stopping"):
             self.spinner(view, 8, mid - 8)
             self.label(view, "Starting…" if self.mode == "starting" else "Saving…", 30, mid - 9, 90, size=13)
@@ -1605,6 +1608,8 @@ class AskScene(_StuckCard):
             hint = "Too long to show here. Type an answer to read it all."
         elif self.hearing == "off":
             hint = "Your microphone is off: click or type."
+        elif self.hearing == "no":
+            hint = "Click, or type your answer."
         elif self.ask["approval"]:
             hint = f"{wake} first, then “yes” or “no”." if self.hearing == "asleep" else "Or say “yes” or “no”."
         else:

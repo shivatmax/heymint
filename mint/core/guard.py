@@ -924,7 +924,9 @@ class _GuardCard:
         self.body.setStringValue_("\n".join(str(x) for x in d.lines[:8]))
         with _lock:
             waiting = sum(1 for q in _pending.values() if not q.event.is_set())
-        self.hint.setStringValue_("Say “yes” or “no”" + (f" · “yes to all” for all {waiting}" if waiting > 1 else "")
+        from mint.core import prefs
+        self.hint.setStringValue_(("Say “yes” or “no”" + (f" · “yes to all” for all {waiting}" if waiting > 1 else "")
+                                   if prefs.voice() else "Your click decides" + (f" · {waiting} waiting" if waiting > 1 else ""))
                                   + (" · also on Telegram" if p.phone else ""))
         text_w = W - 2 * pad - 46
         self.title.setFrameSize_(AppKit.NSMakeSize(text_w, 40))

@@ -247,7 +247,8 @@ ANCHOR_PAGES = {"keys": "models", "model_keys": "models", "plans": "models", "br
 # earlier one wins.
 SEARCH = [
     ("general", "", "General ▸ Name and personality", "name assistant personality your name about you"),
-    ("general", "", "General ▸ Talk to Mint on or off", "talk voice assistant off disable turn off memory ram light only apps notch"),
+    ("general", "", "General ▸ Voice on or off", "voice talk speak hey mint wake word mic microphone off disable turn off memory ram battery"),
+    ("general", "", "General ▸ Notch and chat on or off", "notch chat assistant off disable turn off hide remove memory ram light only apps"),
     ("general", "features", "General ▸ Features on or off",
      "features feature switch on off turn off turn on disable enable stop dictation clipboard files file actions meetings meeting notes"),
     ("general", "", "General ▸ Start at login", "login start behaviour hidden until needed quit restart"),
@@ -306,19 +307,20 @@ SEARCH = [
 # Pages with rows that only "All settings" shows: they get the Essentials | All settings switch at the top.
 ADVANCED_PAGES = {"general", "voice", "speaking", "looks", "shortcuts", "files", "accounts", "connectors", "models",
                   "meetings", "help", "storage", "speech"}
-# "Talk to Mint" off (General): what a page of the voice says instead, and the line on top of a page that is partly about it.
-RESTING_PAGES = {"voice": "how it hears you", "speaking": "how it speaks", "switches": "the switches in its notch"}
+# "Notch and chat" off (General): what a page of the voice says instead, and the line on top of a page that is partly about it.
+RESTING_PAGES = {"voice": "how {name} hears you", "speaking": "how {name} speaks", "switches": "the switches in the notch"}
 RESTING_NOTES = {
-    "looks": "Talk to {name} is off, so its orb, notch and sounds don't show.",
-    "shortcuts": "Talk to {name} is off, so its own keys do nothing. The keys of your Mint apps work.",
-    "brain": "Talk to {name} is off. What you keep here is for when you turn it on.",
-    "accounts": "Talk to {name} is off, so Telegram and email control rest.",
-    "models": "Talk to {name} is off, so agents rest. Mint Dictation and Mint Meetings can still use the keys.",
-    "connectors": "Talk to {name} is off. Mint Meetings can still send tasks to the apps you connect.",
-    "storage": "Talk to {name} is off, so the timeline and the screen memory rest.",
+    "looks": "The notch and chat are off, so the orb, the notch and the sounds don't show.",
+    "shortcuts": "The notch and chat are off, so {name}'s own keys do nothing. The keys of your Mint apps work.",
+    "brain": "The notch and chat are off. What you keep here is for when you turn them on.",
+    "accounts": "The notch and chat are off, so Telegram and email control rest.",
+    "models": "The notch and chat are off, so agents rest. Mint Dictation and Mint Meetings can still use the keys.",
+    "connectors": "The notch and chat are off. Mint Meetings can still send tasks to the apps you connect.",
+    "storage": "The notch and chat are off, so the timeline and the screen memory rest.",
 }
+VOICE_PAGES = ("voice", "speaking")            # ... and with only "Voice" off, these two
 # Settings that are not on their page while it is off: search doesn't offer them.
-RESTING_LABELS = {"General ▸ Name and personality", "General ▸ Safety: ask before deleting", "Accounts ▸ Telegram",
+RESTING_LABELS = {"General ▸ Name and personality", "General ▸ Voice on or off", "General ▸ Safety: ask before deleting", "Accounts ▸ Telegram",
                   "Accounts ▸ Email control", "Shortcuts ▸ Apple Shortcuts"}
 # Pages that show permissions: read again every PERM_EVERY seconds while one is on screen.
 _WINDOWS: "weakref.WeakSet" = weakref.WeakSet()     # windows and sheets to redraw on a change (none kept alive)
@@ -1617,21 +1619,42 @@ class SettingsWindow:
         # A short wait: the rows that are slow show Checking… and the watch fills them in.
         return {"perms": permissions.snapshot(set(self._perm_asked), timeout=PERM_FIRST_WAIT)}
 
-    # --- Talk to Mint, on or off --------------------------------------------------------------------------------------
+    # --- Voice, and Notch and chat, on or off -------------------------------------------------------------------------
 
     def _talk_section(self, page) -> None:
-        """General: the switch for everything that is the full Mint. Off, it isn't loaded at all."""
-        name, on = prefs.name(), prefs.assistant()
+        """General: two switches. Voice is the listening and the speaking alone: the notch and the chat stay. Notch and chat is
+        everything that is the full Mint: off, it isn't loaded at all (and there is no voice either)."""
+        name, on, voice = prefs.name(), prefs.assistant(), prefs.voice()
+        self._drawn.update({key: prefs.get(key) for key in ("assistant_on", "voice_on")})
         page.section()
         _tint(page.card, PAGE_TINTS["mint_apps"], 0.10, 0.30)
-        words = (f"The voice, the chat, the notch and {name}'s jobs. Only want the Mint apps? Turn it off to free about 230 MB of "
+        if on:
+            card, top, x, h = page.row("Voice", f"Say “Hey {name}” and talk, and hear the answers. Rather type? Turn it off: nothing "
+                                       "listens any more, and the notch and the chat stay." if voice else
+                                       f"Off. Nothing listens for “Hey {name}”. The notch, the chat and dictation work as before.",
+                                       control_w=38, icon=_symbol_icon("waveform", PAGE_TINTS["mint_apps"]))
+            self._switch(card, x, top + (h - 22) / 2, voice, self._voice_switched).setAccessibilityLabel_("Voice")
+        words = (f"{name} in the notch, the chat and its jobs. Only want the Mint apps? Turn it off to free about 230 MB of "
                  "memory." if on else
-                 "Off, and using no memory. Your Mint apps work as before.")
-        card, top, x, h = page.row(f"Talk to {name}", words, control_w=38,
-                                   icon=_symbol_icon("waveform", PAGE_TINTS["mint_apps"]))
-        self._drawn["assistant_on"] = prefs.get("assistant_on")
-        control = self._switch(card, x, top + (h - 22) / 2, on, self._talk_switched)
-        control.setAccessibilityLabel_(f"Talk to {name}")
+                 "Off, and the voice with it. Your Mint apps work as before.")
+        card, top, x, h = page.row("Notch and chat", words, control_w=38,
+                                   icon=_symbol_icon("rectangle.topthird.inset.filled", PAGE_TINTS["mint_apps"]))
+        self._switch(card, x, top + (h - 22) / 2, on, self._talk_switched).setAccessibilityLabel_("Notch and chat")
+        page.end()
+
+    @staticmethod
+    def _voice_switched(on: bool) -> None:
+        """At once, in the running Mint (main.setting_changed); this page is drawn again by _pref_changed."""
+        if on:
+            prefs.hear_again()
+        else:
+            prefs.set("voice_on", False)
+
+    def _voice_off_page(self, page, key: str) -> None:
+        """A page of the voice while Voice is off."""
+        self._drawn["voice_on"] = prefs.get("voice_on")
+        self._hero(page, "Voice is off", f"This page is about {RESTING_PAGES[key].format(name=prefs.name())}. Turn it on to use it.",
+                   page_tint(key), "waveform.slash", buttons=[("Turn on", 90, lambda: self._voice_switched(True), True)])
         page.end()
 
     def _talk_switched(self, on: bool) -> None:
@@ -1644,8 +1667,9 @@ class SettingsWindow:
         then = ("Settings closes and comes back in a few seconds." if power.can_restart() else
                 f"{name} was started from a terminal, so it quits.")
         alert = AppKit.NSAlert.alloc().init()
-        alert.setMessageText_(f"Turn off Talk to {name}?")
-        alert.setInformativeText_(f"The voice, the chat, the notch and {name}'s jobs stop, and routines, Telegram and email control wait. "
+        alert.setMessageText_("Turn off the notch and chat?")
+        only = "Only want it to stop listening? Turn off Voice instead: the notch stays.\n\n" if prefs.voice() else ""
+        alert.setInformativeText_(f"{only}The notch, the chat, the voice and {name}'s jobs stop, and routines, Telegram and email control wait. "
                                   "Your Mint apps go on"
                                   f"{', but Mint Switches is part of the notch and rests too' if parts.has('switches') else ''}.\n\n"
                                   f"{then} You can turn it on again here any time.")
@@ -1657,10 +1681,10 @@ class SettingsWindow:
             self.refresh(keep_scroll=True)
 
     def _talk_off_page(self, page, key: str) -> None:
-        """A page of the voice while Talk to Mint is off."""
+        """A page of the voice while Notch and chat is off."""
         name = prefs.name()
         self._drawn["assistant_on"] = prefs.get("assistant_on")
-        self._hero(page, f"Talk to {name} is off", f"This page is about {RESTING_PAGES[key]}. Turn it on to use it.",
+        self._hero(page, "The notch and chat are off", f"This page is about {RESTING_PAGES[key].format(name=prefs.name())}. Turn them on to use it.",
                    page_tint(key), "moon.zzz.fill", buttons=[("Turn on", 90, lambda: self._talk_switched(True), True)])
         page.end()
 
@@ -1675,7 +1699,8 @@ class SettingsWindow:
             return
         page.section("Assistant")
         self._row_text(page, "assistant_name", "Name", "Mint",
-                       hint=f"You wake it with “Hey {name}”. A new name gets its own wake word (about a minute).")
+                       hint=f"You wake it with “Hey {name}”. A new name gets its own wake word (about a minute)." if prefs.voice() else
+                       "What it is called, here and in the chat.")
         self._row_text(page, "user_name", "Your name", "What should it call you?")
         self._rare(page, "Personality and about you", SettingsWindow._about_rows, name,
                    hint="How it speaks, and what it should know about you.")
@@ -1687,12 +1712,15 @@ class SettingsWindow:
         self._switch(card, x, top + (h - 22) / 2, facts["login"],
                      lambda on: self._background("login", lambda: power.set_start_at_login(on)))
         talk_key = (prefs.get("shortcuts") or {}).get("talk_hold") or ""
+        voice = prefs.voice()
         from mint.core import hotkeys
         self._row_switch(page, "stay_hidden", "Hidden until needed",
-                         ("Just the plain notch until you point at it, hold "
-                          if prefs.get("notch_mode") else "No orb on screen until you hold ")
-                         + (hotkeys.display(talk_key) if talk_key else "the talk keys")
-                         + f" to talk, or {name} answers. Lightest on the battery.")
+                         (("Just the plain notch until you point at it, hold "
+                           if prefs.get("notch_mode") else "No orb on screen until you hold ")
+                          + (hotkeys.display(talk_key) if talk_key else "the talk keys")
+                          + f" to talk, or {name} answers." if voice else
+                          f"Just the plain notch until you point at it or {name} answers." if prefs.get("notch_mode") else
+                          f"No orb on screen until {name} answers.") + " Lightest on the battery.")
         self._row_switch(page, "menubar_icon", f"{name} in the menu bar",
                          "A small icon that shows it is running, even while it rests. Its menu has Settings, your Mint apps "
                          "and Quit.")
@@ -1779,7 +1807,7 @@ class SettingsWindow:
         return on
 
     def _dictation_setup(self, page) -> None:
-        """While Talk to Mint is off: dictation has nobody to write it down yet (no key, no model on this Mac) - the way there."""
+        """While Notch and chat is off: dictation has nobody to write it down yet (no key, no model on this Mac) - the way there."""
         if not parts.on("speech"):
             return
         from mint.core import gemini_keys
@@ -1793,7 +1821,7 @@ class SettingsWindow:
         page.end()
 
     def _general_resting(self, page, facts: dict) -> None:
-        """General while Talk to Mint is off: only what still does something."""
+        """General while Notch and chat is off: only what still does something."""
         from mint.app import power
         page.section("Behaviour")
         card, top, x, h = page.row("Start Hey Mint when I log in", control_w=38)
@@ -1810,8 +1838,8 @@ class SettingsWindow:
         from mint.screen import repeat
         self._row_switch(page, repeat.PREF, "Repeat things it has done",
                          f"{name} keeps the buttons and menus of a screen job that worked, and does the same request "
-                         "again without thinking it through. Kept on this Mac; what you typed isn't kept. Say "
-                         f"\"do that again\", or \"name that one…\".")
+                         "again without thinking it through. Kept on this Mac; what you typed isn't kept. "
+                         f"{prefs.ask_word().capitalize()} \"do that again\", or \"name that one…\".")
 
         def forget(which: str):
             def go() -> None:
@@ -1859,14 +1887,16 @@ class SettingsWindow:
 
     def _behaviour_rows(self, page) -> None:
         """General ▸ More behaviour options: the technical rows of Behaviour."""
-        self._row_switch(page, "listen_while_working", "Keep listening while it works",
-                         "Say “stop” any time to cut it off.")
+        if prefs.voice():
+            self._row_switch(page, "listen_while_working", "Keep listening while it works",
+                             "Say “stop” any time to cut it off.")
         self._row_switch(page, "share_visible", "Visible in screen sharing",
                          "Shows in Meet, Zoom and screenshots. Off hides Mint from them (the eye button does "
                          "the same).")
-        self._row_popup(page, "follow_up_seconds", "Keep listening after a reply", FOLLOW_UP,
-                        f"Then it waits for “{__import__('mint.voice.wake', fromlist=['x']).display_phrase()}” again. "
-                        "Talk not meant for Mint never keeps it open.", w=230)
+        if prefs.voice():
+            self._row_popup(page, "follow_up_seconds", "Keep listening after a reply", FOLLOW_UP,
+                            f"Then it waits for “{__import__('mint.voice.wake', fromlist=['x']).display_phrase()}” again. "
+                            "Talk not meant for Mint never keeps it open.", w=230)
         self._row_popup(page, "guard", "Ask before deleting or changing", GUARD_LEVELS,
                         "Mint (and its helpers, and Claude Code when connected) explains and waits for your "
                         "yes - at the Mac or on Telegram.", w=300)
@@ -1894,6 +1924,14 @@ class SettingsWindow:
         if not prefs.assistant():
             self._talk_off_page(page, "voice")
             self._devices_section(page, facts)           # dictation and meetings use them too
+            return
+        if not prefs.voice():
+            self._voice_off_page(page, "voice")
+            if facts["enrolled"] or facts["stale"]:
+                page.section()
+                self._forget_row(page, "Deletes the voiceprint and the recordings from when you trained it.")
+                page.end()
+            self._devices_section(page, facts)
             return
         name = prefs.name()
         active = facts.get("active") or [f"Hey {name}"]
@@ -1957,8 +1995,10 @@ class SettingsWindow:
         self._row_switch(page, "addressee_check", "Ignore talk meant for others",
                          f"Things you say to other people, not to {prefs.name()}.")
         if facts["enrolled"]:
-            self._row_buttons(page, "Forget my voice", [("Forget", 90, lambda: self._act("forget_voice"))],
-                              hint="Deletes your voiceprint. Anyone's voice can wake it again.")
+            self._forget_row(page, "Deletes your voiceprint. Anyone's voice can wake it again.")
+
+    def _forget_row(self, page, hint: str) -> None:
+        self._row_buttons(page, "Forget my voice", [("Forget", 90, lambda: self._act("forget_voice"))], hint=hint)
 
     def _mic_test_section(self, page, phrase: str) -> None:
         """Is Mint hearing me? A live level, "Hey Mint" caught or not, and what is in the way (mictest.py)."""
@@ -2253,11 +2293,14 @@ class SettingsWindow:
 
         page.section("Replies", icon=("text.bubble.fill", PAGE_TINTS["speaking"]))
         self._row_switch(page, "voice", "Spoken replies", "Off: replies appear as text only.")
-        self._row_popup(page, "reply_language", "Answer in", LANGUAGES, w=250,
-                        hint=f"Automatic: the language you speak. Or make {name} always use one.")
+        self._row_language(page)
         self._rare(page, "Speaking style", SettingsWindow._speaking_more_rows,
                    hint="Pace, mood or accent for every voice, and word-by-word captions.", button="Choose")
         page.end()
+
+    def _row_language(self, page) -> None:
+        self._row_popup(page, "reply_language", "Answer in", LANGUAGES, w=250,
+                        hint=f"Automatic: the language you {'speak' if prefs.voice() else 'write'}. Or make {prefs.name()} always use one.")
 
     def _speaking_more_rows(self, page) -> None:
         """Voice ▸ Speaking ▸ Speaking style: how every voice says it, and the captions."""
@@ -2393,8 +2436,9 @@ class SettingsWindow:
                    hint="What the notch shows: words, controls, music, files, calendar, battery, search.")
         key = (prefs.get("shortcuts") or {}).get("hide") or ""
         from mint.core import hotkeys
-        page.end(f"To hide {name}, use the menu bar or {hotkeys.display(key) if key else 'Shortcuts'}: it "
-                 f"comes out when you say Hey {name} and hides again when it goes back to sleep.")
+        page.end(f"To hide {name}, use the menu bar or {hotkeys.display(key) if key else 'Shortcuts'}" + (
+            f": it comes out when you say Hey {name} and hides again when it goes back to sleep." if prefs.hears() else
+            ". The same brings it back."))
 
         page.section("Sounds")
         self._row_switch(page, "ui_sounds", "Little sounds",
@@ -2514,7 +2558,7 @@ class SettingsWindow:
         self._note_link(page, "Their usage limits are on the Usage page.", "Usage ▸", lambda: self.select("usage"))
 
     def _coding_apps_resting(self, page, meet: dict, facts: dict) -> None:
-        """While Talk to Mint is off: reading the meeting notes is all that works without it (a program of its own). What was
+        """While Notch and chat is off: reading the meeting notes is all that works without it (a program of its own). What was
         connected before can be taken away, and nothing new is offered."""
         apps = (("claude", "Claude Code"), ("codex", "Codex"))
         rows = [(key, name) for key, name in apps if key in meet]
@@ -2531,7 +2575,7 @@ class SettingsWindow:
                                        "recorded (read-only).", control_w=38)
             self._switch(card, x, top + (h - 22) / 2, bool(meet[key]), lambda on, key=key: self._toggle_mcp(key, meetings=True))
         for title, off in old:
-            self._row_buttons(page, title, [("Disconnect", 110, off)], hint="Connected before. It rests while Talk to Mint is off.")
+            self._row_buttons(page, title, [("Disconnect", 110, off)], hint="Connected before. It rests while the notch and chat are off.")
         page.end()
 
     def _agent_option_rows(self, page, facts: dict) -> None:
@@ -2732,7 +2776,8 @@ class SettingsWindow:
                      lambda on: prefs.set("notch_switches", on))
         if not prefs.get("notch_mode"):
             self._row_buttons(page, f"{name} isn't in the notch", [("Move it there", 120, self._into_notch, True)],
-                              hint="The switches live in the open notch. By voice they work either way.")
+                              hint="The switches live in the open notch. " +
+                              ("By voice" if prefs.voice() else "From the chat") + " they work either way.")
 
         def every(on: bool) -> None:
             switches.show_all(on)
@@ -2912,13 +2957,16 @@ class SettingsWindow:
         tint = PAGE_TINTS["shortcuts"]
         page.section("Keyboard shortcuts")
         dictation = (("dictate", "Dictate at the cursor (hold)", True), ("dictate_toggle", "Dictate hands-free", False))
-        self._drawn.update({pref: prefs.get(pref) for pref in (parts.SWITCHED["speech"], parts.SWITCHED["clipboard"])})
+        self._drawn.update({pref: prefs.get(pref) for pref in (parts.SWITCHED["speech"], parts.SWITCHED["clipboard"], "voice_on")})
+        voice = prefs.voice()                            # (off, its keys do nothing)
         self._shortcut_rows(page, (("toggle", "Open or close the chat", False),
-                                   ("talk_hold", f"Hold to talk to {name}", "chord"),
+                                   *((("talk_hold", f"Hold to talk to {name}", "chord"),) if voice else ()),
                                    *(dictation if parts.on("speech") else ())),
-                            icons=("bubble.left.fill", "mic.fill", "text.cursor", "waveform"))
+                            icons=("bubble.left.fill", *(("mic.fill",) if voice else ()), "text.cursor", "waveform"))
         self._rare(page, "More shortcuts", SettingsWindow._more_shortcut_rows,
-                   hint="Talk without the wake word, " + ("open the clipboard, " if parts.on("clipboard") else "") + f"hide or show {name}.")
+                   hint=(lambda words: words[0].upper() + words[1:])(
+                       ("talk without the wake word, " if voice else "") + ("open the clipboard, " if parts.on("clipboard") else "")
+                       + f"hide or show {name}."))
         page.end("Click a shortcut, then press the keys you want (Esc cancels). Clear switches one off."
                  + (" Dictate: hold, talk, let go. One key on its own works too: Right ⌥, Right ⌘, Right ⌃, Right ⇧ or fn."
                     if parts.on("speech") else ""))
@@ -2954,7 +3002,7 @@ class SettingsWindow:
     def _more_shortcut_rows(self, page) -> None:
         """Shortcuts ▸ More shortcuts."""
         name = prefs.name()
-        self._shortcut_rows(page, (("talk", f"Talk to {name} (no wake word)", False),
+        self._shortcut_rows(page, (*([("talk", f"Talk to {name} (no wake word)", False)] if prefs.voice() else []),
                                    *([("clipboard", "Open the clipboard", False)] if parts.on("clipboard") else []),
                                    ("hide", f"Hide or show {name}", False)))
 
@@ -3098,8 +3146,8 @@ class SettingsWindow:
         page.section("Your Apple Shortcuts", icon=("play.rectangle.fill", (0.4, 0.45, 0.95)))
         theirs = facts["theirs"]
         if not theirs:
-            page.text("None yet. Make one in the Shortcuts app (a Home scene, a Focus, a playlist) - then say “run "
-                      "<its name>”.", size=12, alpha=0.7)
+            page.text("None yet. Make one in the Shortcuts app (a Home scene, a Focus, a playlist) - then "
+                      f"{prefs.ask_word()} “run <its name>”.", size=12, alpha=0.7)
         ran_label: list = []
 
         def user_rows(p, names: list) -> None:
@@ -3189,7 +3237,7 @@ class SettingsWindow:
                 state["listening"] = True
 
                 def heard(made: str, how: str) -> None:
-                    state["status"] = {"added": f"Added “{made}” ✓ - say “run {made}”.",
+                    state["status"] = {"added": f"Added “{made}” ✓ - {prefs.ask_word()} “run {made}”.",
                                        "not added": f"“{made}” wasn't added (no click in 5 minutes). Create opens it "
                                                     "again."}.get(how, state["status"])
                     later(self.refresh)
@@ -3885,7 +3933,7 @@ class SettingsWindow:
         self._row_switch(page, "screen_memory", "Screen memory",
                          "Remembers the text of what you look at, so you can ask “what was that page I saw this "
                          "morning?”. Kept on this Mac for 14 days. Never passwords, password managers or private "
-                         "windows. Say “stop remembering” to pause it.")
+                         f"windows. {prefs.ask_word().capitalize()} “stop remembering” to pause it.")
         self._row_switch(page, "screen_memory_ocr", "Also read text from pictures",
                          "For apps that don't share their text, screen memory can read it from the window's picture "
                          "on this Mac. Off by default: it keeps Mint about 30 MB bigger once used.")
@@ -4175,14 +4223,15 @@ class SettingsWindow:
                           hint="What was recorded or skipped, and why.")
         page.end()
         page.section("During and after the call")
+        tell = "say" if prefs.voice() else "type"
         self._row_switch(page, "meeting_offer", "Offer to take notes on calls",
                          "Zoom, Teams, FaceTime, Slack… and Meet, Zoom or Teams in your browser. Never for ChatGPT, "
                          "Claude or Gemini voice, or dictation.")
         self._row_switch(page, "meeting_live", "Suggest actions during the call",
                          "When someone says \"create a ticket for this\", Mint suggests it"
-                         + (" - say \"OK, do it\"" if prefs.assistant() else "") + ". Pauses in Low Power Mode.")
+                         + (f" - {tell} \"OK, do it\"" if prefs.assistant() else "") + ". Pauses in Low Power Mode.")
         card, top, x, h = page.row("Copilot on calls",
-                                   "A Copilot button on the call pill" + (", or say \"turn on copilot\"" if prefs.assistant() else "")
+                                   "A Copilot button on the call pill" + (f", or {tell} \"turn on copilot\"" if prefs.assistant() else "")
                                    + ". When someone asks "
                                    "you a question, a private card (not in screen shares) suggests an answer. Text "
                                    "only: Mint never speaks in the call.", control_w=38)
@@ -5020,6 +5069,13 @@ class SettingsWindow:
             if key in RESTING_NOTES:
                 self._drawn["assistant_on"] = prefs.get("assistant_on")
                 self._note_link(page, RESTING_NOTES[key].format(name=prefs.name()), "Turn on", lambda: self._talk_switched(True))
+        if prefs.assistant() and not prefs.voice() and key == "speaking":
+            self._voice_off_page(page, key)
+            page.section("Replies", icon=("text.bubble.fill", PAGE_TINTS["speaking"]))      # (they come as text)
+            self._row_language(page)
+            self._row_switch(page, "word_animation", "Word-by-word captions")
+            page.end()
+            return page
         waits = self.actions.get("starts_after")
         first = waits() if waits else ""
         if first:
@@ -5131,7 +5187,8 @@ class SettingsWindow:
         left = 0.0
         # (a page that is all about something that is off has no more rows)
         more = self.page_key in ADVANCED_PAGES and parts.on(self.page_key) and \
-            (prefs.assistant() or self.page_key not in {"general", *RESTING_PAGES})
+            (prefs.assistant() or self.page_key not in {"general", *RESTING_PAGES}) and \
+            (prefs.voice() or self.page_key not in VOICE_PAGES)
         tabs = TABS.get(side_key(self.page_key))
         if tabs:
             title = page_title(side_key(self.page_key))

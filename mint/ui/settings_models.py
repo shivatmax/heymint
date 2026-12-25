@@ -364,7 +364,7 @@ def _keys_section(win, page, facts: dict) -> None:
     if not have:
         win._row_buttons(page, "Gemini key", [("Add key", 100, lambda: _ask_key(win, "GEMINI_API_KEY", "Gemini Key 1",
                                                                                   required=True), True)],
-                         hint=("Required - Mint's voice runs on it." if prefs.assistant() else "Meeting notes are written with it.")
+                         hint=(("Required - Mint's voice runs on it." if prefs.voice() else "Required - the chat runs on it.") if prefs.assistant() else "Meeting notes are written with it.")
                          + " Free at aistudio.google.com/apikey.", icon="gemini")
     for env, value in have:
         first = env == "GEMINI_API_KEY"
