@@ -808,6 +808,19 @@ def _no_real_banners(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_browsers(monkeypatch):
+    """No test asks the browsers running on this Mac about their tabs (Apple events, no subprocess to guard)."""
+    try:
+        from mint.tools import browser_tabs
+    except ImportError:
+        yield
+        return
+    monkeypatch.setattr(browser_tabs, "instances", lambda bundle: [])
+    monkeypatch.setattr(browser_tabs, "_ask", lambda pid, what: None)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _private_lite_dir(monkeypatch):
     """Mint Lite's files (lite.pid, lite.sock, meeting-ready.json, the recording marker) go to a scratch folder for
     every test, not the package root - a release commits that root. A short /tmp path: a socket path is limited to

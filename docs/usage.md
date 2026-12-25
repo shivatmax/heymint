@@ -471,7 +471,7 @@ An in-person recording (no call) only stops when you stop it.
 - **The meeting pill** (at the top of the screen when Mint Lite records): drag it by its body anywhere out of the
   way; it stays there, in every state and after a restart, until you drag it again (double-click it to put it back
   at the top centre). **×** on "Writing notes…" hides it while the notes are written; "Notes ready" still comes.
-- **Works with:** Google Meet in any browser, Zoom, Teams, Slack huddles, FaceTime, Webex.
+- **Works with:** Google Meet in any browser, Zoom, Teams, Slack huddles (the app, or Slack in a browser), FaceTime, Webex.
 - **Two tracks:** the call's audio (a Core Audio tap: macOS's "System Audio Recording Only" permission,
   no screen recording, no virtual driver) and your microphone. The mic is "You"; the call is everyone
   else, with names filled in when the conversation makes them clear. Without headphones your microphone also

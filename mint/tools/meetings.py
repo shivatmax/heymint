@@ -54,6 +54,11 @@ KEEP_WAV = os.environ.get("MINT_MEETING_KEEP_WAV") == "1"
 MEETING_SITES = re.compile(r"meet\.google\.com/[a-z]{3,4}-|teams\.(?:microsoft|live)\.com|zoom\.us/(?:wc|j)/|"
                            r"app\.zoom\.us|whereby\.com/|app\.slack\.com/huddle|meet\.jit\.si/|webex\.com/|around\.co/|"
                            r"discord\.com/channels/|gotomeet(?:ing)?\.com/|ringcentral\.com/", re.I)
+# Slack on the web opens a huddle in a window of its own that has no address (it starts as about:blank and is filled by
+# the Slack tab, which stays on /client/...): only its title says Slack. See huddle_window.
+SLACK_TAB = re.compile(r"^https://(?:[\w-]+\.)*slack(?:-gov)?\.com/", re.I)
+SLACK_TITLE = re.compile(r"(?:^|\s)[-\u2013|]\s+Slack\b(?P<after>(?:\s*\[[^\]]*\])?\W*)$", re.I)
+NO_ADDRESS = re.compile(r"^(?:about:blank(?:[#?].*)?|missing value)?$", re.I)
 CHROME_FAMILY = {"com.google.Chrome": "Google Chrome", "com.brave.Browser": "Brave Browser",
                  "com.microsoft.edgemac": "Microsoft Edge", "company.thebrowser.Browser": "Arc"}
 # Meeting apps (and their helpers) by bundle id: one of them playing sound means the call is still on.
@@ -83,6 +88,7 @@ MAX_RECORDING = 4 * 3600   # the recorder stops by itself after this (its --seco
 END_GRACE = 45             # default of prefs "meeting_end_grace": seconds with the call off the mic AND silent -> stop
 AUTO_STOP_POLL = 5         # how often the call is checked while recording (seconds)
 MEETING_DEBOUNCE = 15      # seconds a call must hold the mic before it is offered / auto-recorded
+TABS_BUDGET = 4.0          # no further copy of a browser is asked for its tabs after this long
 TAB_CACHE_TTL = 4.0        # a browser's tabs are read at most this often
 RESUME_AFTER = 120         # an unfinished meeting folder untouched this long, with no recorder, is picked up
 RETRY_WINDOW = 7 * 86400   # a failed / partial meeting keeps its raw WAVs this long for action=retry (sweep_audio)
@@ -316,19 +322,52 @@ def _calendar_title() -> str:
         return ""
 
 
+BROWSER_SITES = ("Google Meet", "Teams", "Zoom", "Slack huddle", "Discord", "Webex", "Call")     # what _site_name says
+
+
 def _site_name(url: str) -> str:
     return ("Google Meet" if "meet.google" in url else "Teams" if "teams." in url else
             "Zoom" if "zoom.us" in url else "Slack huddle" if "slack.com" in url else
             "Discord" if "discord.com" in url else "Webex" if "webex.com" in url else "Call")
 
 
+def huddle_window(url: str, title: str, slack_open: bool) -> bool:
+    """Is this tab the window Slack on the web holds a huddle in? It has no address of its own and Slack's title
+    ("Ana Ruiz (DM) - Northwind - Slack"), next to a Slack tab in the same browser (`slack_open`: it is what opened and
+    fills it). A window that took over the Slack tab's address is known by the microphone Slack puts after its title.
+    An ordinary Slack tab is no huddle, whatever else in the browser uses the microphone."""
+    slack = SLACK_TITLE.search(title or "")
+    if not slack:
+        return False
+    if NO_ADDRESS.match(url or ""):
+        return slack_open
+    return bool(SLACK_TAB.match(url)) and "\U0001f3a4" in slack["after"]
+
+
+def _huddle_title(tab: str) -> str:
+    """"Ana Ruiz (DM) - Northwind - Slack" -> "Huddle with Ana Ruiz", "design (Channel) - ..." -> "Huddle in #design";
+    "" when the title names nobody ("- Northwind - Slack", the Huddles page)."""
+    text = re.sub(r"^(?:[*!\u2022]|\(\d+\)|\s)+", "", SLACK_TITLE.sub("", tab or ""))
+    marked = re.match(r"(.+?)\s*\((DM|Channel)\)(?:\s+-\s|$)", text, re.I)
+    if marked:
+        who = marked[1]
+        return f"Huddle with {who}" if marked[2].upper() == "DM" else f"Huddle in #{who.lstrip('#')}"
+    if text.startswith("-"):
+        return ""                                       # "- Northwind": the window before anybody is in it
+    name, dash, _workspace = text.partition(" - ")       # ("Ana Ruiz, Jo Park - Acme - Europe - 2 new items")
+    if not dash or name.lower() in ("huddle", "huddles"):
+        return ""
+    return name if name.lower().startswith("huddle") else f"Huddle: {name}"
+
+
 def _tab_script(name: str) -> str:
-    if name == "Safari":
-        return ('tell application "Safari" to repeat with w in windows\nrepeat with t in tabs of w\n'
-                'set out to out & (URL of t) & tab & (name of t) & linefeed\nend repeat\nend repeat')
-    return (f'tell application "{name}" to repeat with w in windows\n'
-            f'repeat with t in tabs of w\nset out to out & (URL of t) & tab & (title of t) & linefeed\n'
-            f'end repeat\nend repeat')
+    """Every tab as "address<tab>title". One that can't be read (it is just closing) is left out, not the whole list."""
+    # (the separators are made outside "tell": inside it `tab` is the browser's word for a tab, not the character, and no
+    # title ever arrived)
+    title = "name" if name == "Safari" else "title"
+    return ('set {sep, nl} to {character id 9, character id 10}\n'
+            f'tell application "{name}" to repeat with w in windows\nrepeat with t in tabs of w\ntry\n'
+            f'set out to out & (URL of t) & sep & ({title} of t) & nl\nend try\nend repeat\nend repeat')
 
 
 _running_cache: dict = {"at": -1e9, "ids": set()}
@@ -350,7 +389,29 @@ def _running_bundles() -> set[str]:
 
 def _read_tabs(name: str) -> list[tuple[str, str]]:
     """[(url, title)] of every tab of a RUNNING browser (the caller checked; this never launches one, opens or
-    focuses anything). One osascript, up to 4 s - never on a fast poll without the cache (meeting_tab)."""
+    focuses anything). Chrome, Brave and Edge are asked by process number, every running copy (browser_tabs, about 0.05 s):
+    a script by name reaches only one copy, or fails when that is an agent's. When one did not answer, and for the others,
+    one osascript, up to 4 s. Never on a fast poll without the cache (meeting_tab)."""
+    from mint.tools import browser_tabs
+    copies = browser_tabs.instances(next((b for b, n in CHROME_FAMILY.items() if n == name), ""))
+    tabs, missed, began = [], not copies, time.monotonic()
+    for pid in copies:
+        if time.monotonic() - began > TABS_BUDGET:
+            missed = True
+            break
+        found = browser_tabs.read(pid)
+        if found is None and pid == copies[0]:            # the user's own (open longest) may just have been busy
+            found = browser_tabs.read(pid)
+        if found is None:
+            missed = True
+        tabs += found or []
+    if missed:
+        tabs += [tab for tab in _script_tabs(name) if tab not in tabs]
+    return tabs
+
+
+def _script_tabs(name: str) -> list[tuple[str, str]]:
+    """The same, asked with a script by the browser's name (macOS asks the user for permission the first time)."""
     try:
         done = subprocess.run(["osascript", "-e", f'set out to ""\n{_tab_script(name)}\nreturn out'],
                               capture_output=True, text=True, timeout=4)
@@ -374,7 +435,11 @@ def meeting_tabs(name: str, ttl: float = TAB_CACHE_TTL) -> list[tuple[str, str]]
         hit = _tab_cache.get(name)
         if hit and now - hit[0] < ttl:
             return list(hit[1])
-    found = [(_site_name(url), title) for url, title in _read_tabs(name) if MEETING_SITES.search(url)]
+    tabs = _read_tabs(name)
+    slack_open = any(SLACK_TAB.match(url) for url, _title in tabs)
+    # A huddle's window is only there during the huddle; a Teams or Discord tab may be open all day: huddles first.
+    found = [("Slack huddle", title) for url, title in tabs if huddle_window(url, title, slack_open)]
+    found += [(_site_name(url), title) for url, title in tabs if MEETING_SITES.search(url)]
     with _lock:
         _tab_cache[name] = (time.monotonic(), found)
     return list(found)
@@ -386,16 +451,17 @@ def meeting_tab(name: str, ttl: float = TAB_CACHE_TTL) -> tuple[str, str]:
     return found[0] if found else ("", "")
 
 
-def _browser_call() -> tuple[str, str]:
-    """(site, tab title) of a call open in a running Chromium browser or Safari, else ("", "")."""
+def _browser_call(site: str = "") -> tuple[str, str]:
+    """(site, tab title) of a call open in a running Chromium browser or Safari - of that `site` when given - else
+    ("", "")."""
     running = _running_bundles()
     names = [name for bundle, name in CHROME_FAMILY.items() if bundle in running]
     if "com.apple.Safari" in running:
         names.append("Safari")
     for name in names:
-        site, title = meeting_tab(name, ttl=0)
-        if site:
-            return site, title
+        for found in meeting_tabs(name, ttl=0):
+            if found[0] and site in ("", found[0]):
+                return found
     return "", ""
 
 
@@ -433,7 +499,15 @@ def meeting_caller(users: list[dict], tabs=None, running=None, outputs=None, kee
     lower-cased bundle ids playing sound; `running` the running bundle ids; `tabs` reads a browser's tabs.
     `keep`: the key of the browser call being tracked - it stays the call while its meeting tab is still open and the
     browser still plays sound, although the mic was let go (muted), so a muted call is not taken for an ended one."""
-    read = tabs or meeting_tab
+    def calls_in(name: str) -> list[tuple[str, str]]:
+        return [c for c in ([tabs(name)] if tabs else meeting_tabs(name)) if c[0]]
+
+    def tracked(parent: str, calls: list[tuple[str, str]]) -> tuple[str, str] | None:
+        """The call being tracked, while its tab is still there and doesn't say it is over: tabs that change places, or
+        another meeting tab, don't make it a new call."""
+        held = next((c for c in calls if keep == f"{parent}:{c[0]}" and not tab_over(c[1])), None)
+        # (A Teams or Discord tab stays open all day: a huddle that starts then is the call, not that tab.)
+        return None if held and held[0] in ("Teams", "Discord") and calls[0][0] == "Slack huddle" else held
     outputs = {o.lower() for o in (outputs or ())}
     for user in users:
         bundle = str(user.get("bundle") or "")
@@ -452,16 +526,17 @@ def meeting_caller(users: list[dict], tabs=None, running=None, outputs=None, kee
         asked.add(parent)
         if parent not in (_running_bundles() if running is None else running):
             continue                                  # asking would launch it
-        site, _title = read(BROWSER_NAMES[parent])
-        if site:
-            return {"key": f"{parent}:{site}", "name": site, "user": user}
+        calls = calls_in(BROWSER_NAMES[parent])
+        call = tracked(parent, calls) or next(iter(calls), None)
+        if call:
+            return {"key": f"{parent}:{call[0]}", "name": call[0], "user": user}
     if keep and ":" in keep:
-        parent, _, held = keep.partition(":")
+        parent = keep.partition(":")[0]
         if parent in BROWSER_NAMES and any(o.startswith(parent.lower()) for o in outputs) and \
                 parent in (_running_bundles() if running is None else running):
-            site, title = read(BROWSER_NAMES[parent])
-            if site == held and not ENDED_TAB.search(title or ""):
-                return {"key": keep, "name": site, "user": {"bundle": parent, "name": BROWSER_NAMES[parent]},
+            call = tracked(parent, calls_in(BROWSER_NAMES[parent]))
+            if call:
+                return {"key": keep, "name": call[0], "user": {"bundle": parent, "name": BROWSER_NAMES[parent]},
                         "muted": True}
     return None
 
@@ -489,23 +564,36 @@ def _untitled(title: str) -> bool:
     return name in ("", "meeting", "call", "call call") or name.removesuffix(" call") in _CALL_APPS
 
 
+def _app_call() -> str:
+    """"Zoom call": the meeting app on the microphone now, or ""."""
+    app = meeting_status().get("call_app")
+    return f"{app} call" if app and app != "browser" else ""
+
+
+_huddle = {"title": ""}         # the last name guess_title took from a huddle's window (not the calendar's, not the user's)
+
+
 def guess_title() -> str:
     """From the calendar event now, else the call's browser tab, else the meeting app in use."""
+    _huddle["title"] = ""
     title = _calendar_title()
     if title:
         return title
-    site, tab = _browser_call()
+    call = str(on_call().get("app") or "")
+    if call and call not in BROWSER_SITES:
+        return _app_call()                          # a call in the Zoom app: not named after a Teams tab left open
+    site, tab = _browser_call(call)
+    if site == "Slack huddle":
+        _huddle["title"] = _huddle_title(tab)[:80]
+        return _huddle["title"] or f"{site} call"
     if site:
-        # "Meet - Weekly sync" -> "Weekly sync"; "Meet - abc-defg-hij" says nothing -> "Google Meet call".
-        tab = re.sub(r"^(?:Meet|Google Meet|Microsoft Teams|Zoom)\s*[-–|:]\s*", "", tab).strip()
-        tab = re.sub(r"\s*[-–|]\s*(?:Google Meet|Microsoft Teams|Zoom|Slack)$", "", tab).strip()
-        if tab and not re.fullmatch(r"[a-z]{3,4}-[a-z]{4}-[a-z]{3}|Meet|Google Meet|Microsoft Teams|Zoom", tab):
-            return tab[:80]
+        # Only Google Meet's title is the meeting's: "Meet - Weekly sync". Teams and Zoom put the page there ("Chat",
+        # "Zoom Meeting"), "Meet - abc-defg-hij" says nothing, and a tab nobody is known to be in may be an old one.
+        named = re.fullmatch(r"(?:Google )?Meet\s*[-\u2013|:]\s*(.+)", tab) if call == site == "Google Meet" else None
+        if named and not re.fullmatch(r"[a-z]{3,4}-[a-z]{3,4}-[a-z]{3,4}", named[1]):
+            return named[1][:80]
         return f"{site} call"
-    app = meeting_status().get("call_app")
-    if app and app != "browser":
-        return f"{app} call"
-    return ""
+    return _app_call()
 
 
 # --- Recording ----------------------------------------------------------------------------
@@ -828,8 +916,18 @@ def _reader(rec: dict, started: threading.Event) -> None:
 
 # A meeting tab that says the call is over (Meet "You left the meeting" / "Rejoin", Zoom "Meeting ended", Teams
 # "You left" / "Thanks for joining"): its sound is not the call.
-ENDED_TAB = re.compile(r"you left|left the meeting|meeting ended|call ended|has ended|thanks for joining|rejoin|"
-                       r"removed from the", re.I)
+ENDED_TAB = re.compile(r"(?:you(?:'ve|\u2019ve| have)? left(?: the (?:meeting|call|webinar))?|"
+                       r"(?:the |this |your )?(?:meeting|call|webinar)(?: has| was)?(?: been)? ended(?: (?:by|for) .*)?|"
+                       r"thanks for joining.*|rejoin(?: (?:the )?(?:meeting|call))?|"
+                       r"you(?:'ve|\u2019ve| have| were)?(?: been)? removed from .*)[.!]?", re.I)
+_TAB_BRAND = re.compile(r"\s*[-\u2013|]\s*(?:Google Meet|Meet|Microsoft Teams|Zoom)$", re.I)
+
+
+def tab_over(title: str) -> bool:
+    """Does this meeting tab's title say the call is over? The whole title must: "Rejoin rate review" is a meeting."""
+    return bool(ENDED_TAB.fullmatch(_TAB_BRAND.sub("", " ".join(str(title or "").split()))))
+
+
 BROWSER_MUTED_MAX = 20 * 60    # a browser call that let go of the mic (muted) counts this long on its sound alone
 
 
@@ -896,7 +994,7 @@ def _call_active(recorder_pid: int, state: dict | None = None) -> bool | None:
         return False
     if now - state.get("mic_at", state["since"]) >= BROWSER_MUTED_MAX:
         return False
-    return any(site and not ENDED_TAB.search(title) for site, title in tabs)
+    return any(site and not tab_over(title) for site, title in tabs)
 
 
 def end_grace() -> float:
@@ -1032,6 +1130,8 @@ def start(title: str = "", video: bool = False, mic: bool = True) -> str:
         folder.mkdir(parents=True)
         os.chmod(folder, 0o700)
         meta = {"title": title, "started": now.isoformat(timespec="seconds"), "status": "recording"}
+        if title == _huddle["title"]:
+            meta["named_by"] = "huddle"             # the next huddle with the same person has the same name
         earlier = _earlier_part(title, now)
         if earlier is not None:
             meta["continues"] = earlier.name
@@ -1279,7 +1379,9 @@ def _earlier_part(title: str, now: dt.datetime) -> Path | None:
             continue
         if 0 <= (now - ended).total_seconds() <= CONTINUE_WITHIN:
             # Untitled calls share a name ("Meeting", "Zoom call"): one that ended by itself and the next are two calls.
-            return None if _untitled(title) and meta.get("stopped_because") == "the call ended" else folder
+            # (So do two huddles with the same person, see start().)
+            named_by_mint = _untitled(title) or meta.get("named_by") == "huddle"
+            return None if named_by_mint and meta.get("stopped_because") == "the call ended" else folder
     return None
 
 

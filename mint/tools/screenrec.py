@@ -643,11 +643,21 @@ def call_window(app: str = "", title: str = "") -> dict | None:
         rows = windows()
     except RuntimeError:
         return None
-    words = [w for w in re.findall(r"[a-z0-9]+", (title or "").lower()) if len(w) > 2]
+    if app.lower() == "slack huddle":
+        # Slack in a browser: its huddle window ends in a microphone; else the smallest of its windows, which is the
+        # huddle's next to the big one with the chats. (Not the Slack app's window: this call isn't in it.)
+        from mint.tools import meetings
+        slack = [w for w in rows if meetings.browser_bundle(str(w.get("bundle") or ""))
+                 and re.search(r"(?:^|\s)[-\u2013|]\s+Slack\b", w.get("title") or "", re.I)]
+        marked = [w for w in slack if "\U0001f3a4" in w["title"]]
+        return min(marked or slack, key=lambda w: w["frame"][2] * w["frame"][3], default=None)
     for w in rows:
-        name = (w.get("title") or "").lower()
-        if re.search(r"\bmeet\b|google meet|microsoft teams|zoom meeting|huddle", name) or \
-                (words and all(x in name for x in words[:3])):
+        if re.search(r"\bmeet\b|google meet|microsoft teams|zoom meeting|huddle", (w.get("title") or "").lower()):
+            return w
+    # Then by the meeting's name - after every window was looked at: its agenda may be open in front of it.
+    words = [w for w in re.findall(r"[a-z0-9]+", (title or "").lower()) if len(w) > 2][:3]
+    for w in rows:
+        if words and set(words) <= set(re.findall(r"[a-z0-9]+", (w.get("title") or "").lower())):
             return w
     if app and app.lower() not in ("helper", "browser"):
         return find_window(app, rows)
