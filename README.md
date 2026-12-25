@@ -67,10 +67,20 @@ https://github.com/user-attachments/assets/165b3c07-b49e-4b4e-9660-080de831b36c
 ## Add-ons: take what you want, or make your own
 
 Small apps that stay out of Mint until you click Install, in **Settings ▸ Mint apps ▸ Get more**. They are free, each one is
-reviewed first, and one that is off uses no memory.
+reviewed first, and one that is off uses no memory. They update themselves, and the ones you **pin** stay in the sidebar.
+Dictation, Meetings, Clipboard and Files come with Mint.
+
+<p align="center">
+  <img src="docs/media/readme/apps.webp" width="100%" alt="“Small apps. Add what you like.” Mint's Settings, on the Mint apps page: Mint Face ID is installed with one click, opened, and pinned to the sidebar.">
+</p>
+<p align="center">
+  <img src="docs/media/readme/face.webp" width="49%" alt="“Look. Blink. You're in.” A drawing of a locked Mac: Mint Face ID says “Looking for you”, “Blink to unlock” and “Hello, Alex”, and the desktop opens.">
+  <img src="docs/media/readme/settings.webp" width="49%" alt="“Settings made simple.” A short sidebar: Mint apps on top, four pages, the apps you pinned, and blocks for the rest at the bottom.">
+</p>
 
 | Add-on | What it does |
 |---|---|
+| **Mint Face ID** | Look at your locked Mac and blink, and it unlocks. The camera is off while you work |
 | **Mint Peek** | Your windows as pictures from the Dock, and <kbd>⌥Tab</kbd> through all of them |
 | **Mint Quit** | Close an app's last window and the app quits, instead of staying open in the Dock |
 | **Mint Windows** | Halves, corners, thirds and grids: with shortcuts, by dragging to an edge, or from the notch |
@@ -78,7 +88,6 @@ reviewed first, and one that is off uses no memory.
 | **Mint Widgets** | 22 soft widgets on your desktop: calendar, clocks, weather, notes, to do, focus timer and more, with themes |
 | **Mint Compress** | Files into a small zip or 7z with <kbd>⌃⌥Z</kbd>, and archives back into files |
 | **Mint Drops** | What you copied in the last two minutes, one click away, to paste one thing or several |
-| **Mint Face ID** | Look at your locked Mac and blink, and it unlocks. The camera is off while you work |
 
 **Anyone can make one.** An add-on is a folder in [`mint-apps`](mint-apps): one small file that describes it, and your Swift
 code. Mint draws its Settings page for you, and `make try-app APP=your-folder` puts it in your own Mint. Open a pull request, and once

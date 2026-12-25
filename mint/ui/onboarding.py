@@ -108,6 +108,12 @@ TOUR = (
     ("envelope.fill", PINK, "Email, handled",
      "I read and sort the new mail and draft the replies. Nothing is sent until you say so.",
      ("anything important in my inbox?", "draft a reply to Nina"), "notch-mail"),
+    ("square.grid.2x2.fill", GREEN, "Small apps you add",
+     "Window previews, desktop widgets, zip files and more. Add only the ones you want, in Settings ▸ Mint apps.",
+     ("install Mint Peek", "which Mint apps can I add?"), "mint-apps"),
+    ("faceid", (0.23, 0.69, 0.56), "Unlock with your face",
+     "Add Mint Face ID, then look at your locked Mac and blink: it unlocks. Your face never leaves this Mac.",
+     ("install Mint Face ID",), "face-id"),
     ("arrow.down.circle.fill", (1.0, 0.36, 0.33), "Downloads from YouTube",
      "Say “download this video” on any page: YouTube and about 1,800 other sites, saved to Downloads.",
      ("download the video on this page", "save it in 4K"), "island-download"),
@@ -2278,7 +2284,8 @@ class Onboarding:
         self.player_end = None
         self.video_frame = frame
         self.counter = self._pill(frame, "", 624 - 78, 14, 64, 26, lambda: None, primary=False, size=11)
-        self.counter.glass.removeFromSuperview()
+        if getattr(self.counter, "glass", None) is not None:      # (before macOS 26 there is none)
+            self.counter.glass.removeFromSuperview()
         self.counter.glass = None
         self.counter.layer().setBackgroundColor_(_cg(INK, 0.62))
         self.counter.label.setTextColor_(_ns(WHITE))
