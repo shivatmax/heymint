@@ -1741,6 +1741,44 @@ class ResultScene(_StuckCard):
         _later(work)
 
 
+class StarScene(_StuckCard):
+    """"Like Mint?": one ask for a star on GitHub, shown once ever (app/star.py). Under everything, notices too."""
+
+    key = "star"
+    priority = 19
+    still = True
+    ICON, TINT, TITLE = "star.fill", (1.0, 0.82, 0.4), "Like Mint?"
+
+    def provide(self, now):
+        from mint.app import star
+        return self if star.showable() else None
+
+    def signature(self):
+        return "star"
+
+    def _words(self):
+        return ("I'll only ask this once.",
+                "Mint is free and open source. A star on GitHub helps other people find it.", "")
+
+    def _buttons(self):
+        from mint.app import star
+        return [("Star on GitHub", lambda: _later(star.open_page), True, "right", "Star Hey Mint on GitHub"),
+                ("No thanks", star.close, False, "right", "No thanks, close this card")]
+
+    def build(self, view, width, height):
+        from mint.app import star
+        super().build(view, width, height)
+        star.seen()
+        if not self.said:
+            self.said.add("star")
+            _announce(f"{self.TITLE} {self._words()[1]}")
+
+    def tick(self, now):
+        from mint.app import star
+        reading = island.rect is not None and island._inside(AppKit.NSEvent.mouseLocation())
+        star.seen(keep=4.0 if reading else 0.0)  # (also when it was drawn on a locked screen)
+
+
 class FailedScene(_StuckCard):
     """"Couldn't finish": the user's own screen run failed (operator.failed_card()). Try again, or Close; it leaves
     by itself a while after it has been seen."""
@@ -2033,7 +2071,7 @@ class NoticeCard(InfoCard):
     is reading (InfoCard's), and below it - it shows once that card is gone, while its own time lasts."""
 
     key = "notice"
-    priority = 20                 # under every other card and scene (the lowest, a tracker that just started, is 25)
+    priority = 20                 # under every other card and scene but StarScene (the next, a tracker that just started, is 25)
     WAIT = 600.0                  # s it may wait behind other cards before it is dropped unseen
     shown_for = 12.0              # s on screen once it is first shown
 
@@ -2235,7 +2273,7 @@ class Island:
         self.drop = DropScene()
         scenes = (MeetingScene(), ScreenScene(), TeachScene(), TutorScene(), VideoScene(), TrackerScene(),
                   DictationScene(), VideoEditScene(), DownloadScene(), ConvertScene(), OperatorScene(), AskScene(),
-                  FailedScene(), ResultScene(), self.drop)
+                  FailedScene(), ResultScene(), StarScene(), self.drop)
         self.providers = [scene.provide for scene in scenes]
         self._hide_bubble_while_shown()
 

@@ -1160,6 +1160,9 @@ class Notch:
         # talking: the notch grows into it for a few seconds, then folds back (hover brings it all back).
         pushed = (now < self.search_until and self.tab == "search" or agent_push and self.tab == "agents") \
             and not chat_open
+        if alert is not None or scene or pushed or caption or self.progress:
+            from mint.app import star
+            star.step_aside()                   # (any island card covers these: the ask for a star must not)
         if shown_island or guests:
             mode = "wrap"
             width, height = self._wrap(island.rect if shown_island else None, guests, compact_w)

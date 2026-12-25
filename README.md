@@ -12,9 +12,12 @@ Say “Hey Mint”. It talks back, sees your screen, and clicks and types for yo
 
 [![Download for macOS](https://img.shields.io/badge/Download_for_macOS-FFD166?style=for-the-badge&logo=apple&logoColor=0B1114)](https://github.com/shivatmax/heymint/releases/latest)
 [![See the guide](https://img.shields.io/badge/See_the_guide-5FE0CF?style=for-the-badge&labelColor=5FE0CF)](https://hey-mint.pages.dev/)
+[![Star on GitHub](https://img.shields.io/badge/Star_on_GitHub-0B4B46?style=for-the-badge&logo=github&logoColor=white)](https://github.com/shivatmax/heymint)
 
 [![Latest release](https://img.shields.io/github/v/release/shivatmax/heymint?color=0B4B46&label=release)](https://github.com/shivatmax/heymint/releases/latest)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0-0B4B46)](LICENSE)
+
+If Mint is useful to you, a star helps other people find it.
 
 </div>
 

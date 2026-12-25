@@ -89,6 +89,7 @@ DEFAULTS: dict = {
     "notch_search": True,       # notch mode: Spotlight in the notch - files and apps, grids, drag out
     "notch_switches": True,     # notch mode: the Switches tab - dark mode, keep awake, hidden files, the Dock (switches.py)
     "switches": {},             # which switches that tab shows: {key: bool}, only what the user changed (Settings ▸ Mint apps ▸ Switches)
+    "star_ask": {},             # the one ask for a GitHub star (app/star.py): {"done", "since", "asked"}
     "home_tips_dismissed": [],  # notch mode: "Set up" chips (notch_tips) the user closed with their ×
     # The character system (plans/grokbot-notch-overhaul.md)
     "status_badge": True,       # a little badge on Mint's face: dots while working, red on error, green when done

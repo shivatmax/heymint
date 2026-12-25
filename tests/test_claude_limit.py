@@ -528,8 +528,9 @@ def test_a_notice_waits_behind_every_other_card():
     except ImportError:
         from mint import island as isl
     others = [c.priority for c in vars(isl).values() if isinstance(c, type) and issubclass(c, isl.Scene)
-              and c is not isl.NoticeCard and isinstance(getattr(c, "priority", 0), int) and c.priority > 0]
+              and c not in (isl.NoticeCard, isl.StarScene) and isinstance(getattr(c, "priority", 0), int) and c.priority > 0]
     assert isl.NoticeCard.priority < min(others + [25])         # 25: a tracker that just started (set per frame)
+    assert isl.StarScene.priority < isl.NoticeCard.priority     # (the ask for a star never covers a notice)
 
 
 def test_a_notice_waits_unseen_behind_a_recording_and_then_shows_its_time(monkeypatch):
