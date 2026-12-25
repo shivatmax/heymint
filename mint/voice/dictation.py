@@ -1270,7 +1270,9 @@ def _save_rows(rows: list[dict], known: set | None = None) -> None:
 def _remember(text: str, seconds: float, pcm: bytes = b"", info: dict | None = None) -> None:
     """History (Settings ▸ Mint apps ▸ Dictation): the text, how it was heard and - unless switched off - the recording, so it
     can be transcribed again with another model. Kept: the newest `dictation_history_keep` (50)."""
-    from mint.core import prefs
+    from mint.core import parts, prefs
+    if not parts.has("speech"):                      # removed while this one was written: it may have been told to delete them all
+        return
     with _lock:
         try:
             row = {"at": time.time(), "seconds": round(seconds, 1), "text": text}

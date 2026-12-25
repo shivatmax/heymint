@@ -418,9 +418,28 @@ clears it, and every time the card opens nothing is selected.
 | "what did I copy before?", "bring back the second one" | `history`, `restore` |
 | "clear the clipboard" | `clear` |
 
-The history keeps the last 30 copies in memory only (nothing is written to disk), and only
-the last few images. Anything a password manager marks as hidden, and text that looks like a
-password, key or card number, is never kept, and Mint never pastes into a password field.
+The history is kept on this Mac only, for 7 days and 500 clips unless you choose otherwise. Anything a password manager marks as
+hidden is never kept. Text that looks like a password, key or card number shows masked for 15 minutes and is never written to
+disk. Mint never pastes into a password field.
+
+**In the window:** just type to search, or press the button beside the search box to see only links, pictures, screenshots, files
+or what you copied in one app. **↑ ↓** and **Return** paste, **⇧Return** pastes without formatting, **⌘1** to **⌘9** paste one of
+the first nine at once. Right-click a clip to paste it in upper or lower case or on one line, open a link, show a file in Finder, pin
+it, or never keep copies from that app.
+
+**Settings ▸ Mint apps ▸ Mint Clipboard:**
+
+| Setting | Choices |
+|---|---|
+| Keep copies | 1, 7, 14 or 30 days, 3 months, 1 year, until I delete it |
+| Keep at most | 150, 500, 1,000 or 3,000 clips |
+| Space for pictures | 250 MB to 10 GB; when it is full the oldest pictures go first |
+| Clear | the last hour, today, or everything (pins stay) |
+| Pause for a while | 15 minutes, 1 hour or 8 hours |
+| What is kept | text, pictures and files each on or off; bold, links and tables; how long keys and tokens show; apps to leave out |
+| The clipboard window | a click picks, pastes or copies; opens beside Mint, at the pointer or in the middle; normal or tall |
+
+A limit that would delete something now says how many and asks first. Pinned clips (up to 100) always stay.
 
 ### Guards on every tool call
 
@@ -855,7 +874,7 @@ click it to open the chat.
   - **Screenshots** that macOS saves as a file show when the small preview in the corner is gone; ⌃⇧⌘4 (to the clipboard) shows at once.
     macOS may ask once if Mint may look at the folder they go to, usually the Desktop.
   - **Not shown:** what a password app marks as hidden, and what comes from your iPhone's clipboard. Other things that look like a
-    password, key or card number show as dots. It is all in memory: nothing is saved. Mint Clipboard (⌃⌥V) is the one that remembers for 7 days.
+    password, key or card number show as dots. It is all in memory: nothing is saved. Mint Clipboard (⌃⌥V) is the one that remembers.
 - **Mint Face ID** (from Get more): unlocks your Mac when it sees you and you blink. Its window opens the first time; later it is under
   **Faces and password** on the app's page.
   - **Set up:** enter your Mac's password once (macOS has no other way in, so Mint Face ID types it for you), then add your face: macOS asks
@@ -1490,15 +1509,22 @@ Mint says so once on screen, keeps the last version that worked and never rewrit
 **Meetings**; the same switch is on top of each one's page. All four are on until you change them. Off, that one doesn't run: its shortcut
 does nothing, its row in the menu bar icon's menu is gone, and nothing listens or watches for it.
 
-- **Clipboard** off: what you copy isn't kept, and the copies that were kept are deleted when they are 7 days old. Pinned clips stay.
+- **Clipboard** off: what you copy isn't kept, and the copies that were kept are deleted when their time is up. Pinned clips stay.
 - **Meetings** off: Mint doesn't notice calls or offer notes. A recording that is running is ended and its notes are still written;
   Copilot stops too.
   The notes you have stay, and open from the page.
 - **Files** off: the wheel and the item in Finder's right-click menu are gone. Asking Mint to convert a file still works.
 - **Dictation** off: its page still has your last dictations and the voice model, so you can delete them - and what meetings use to write down a call.
 - By voice: "turn off dictation", "turn on the clipboard".
-- Only one shortcut in the way? Clear it in **Settings ▸ Shortcuts**, or on the app's page. Mint Windows, Mint Switches and the
-  add-ons have a switch or **Remove** on their own page.
+- Only one shortcut in the way? Clear it in **Settings ▸ Shortcuts**, or on the app's page.
+
+### Remove an app that came with Mint
+
+Dictation, Clipboard, Files and Meetings are Mint apps like the others: each page ends with **About**, with the app's own version, what
+that version brought, and **Remove**. A removed one is gone from Settings, the menu and the shortcuts. For Clipboard and Dictation you
+can tick a box to delete what they kept too; meeting notes and your files always stay. **Settings ▸ Mint apps ▸ Get more ▸ Install**
+brings it back at once, also offline. By voice: "remove Mint Meetings", "install Mint Clipboard". Their new versions come with
+Mint's own updates.
 
 ### Type instead of talk: Voice off
 

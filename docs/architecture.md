@@ -390,18 +390,38 @@ automation is waited for. The launcher (about 10 MB) then only watches `settings
   Switched on while Settings is still downloading or installing something, Mint starts when that is done (30 minutes at most); the
   page says so and has "Start now".
 
-## Dictation, Clipboard, Files and Meetings, on or off
+## Dictation, Clipboard, Files and Meetings: on, off or removed
 
 `mint.core.parts.SWITCHED` maps each of the four to its setting (`dictation_on`, `clipboard_on`, `file_actions_on`, `meetings_on`; all true
 unless switched off), and `parts.on(key)` is the one question everybody asks: Lite, the full Mint's fallbacks, both menus, the tools and Settings.
 
 - **Mint Lite** loads the code of what is on (`Lite.load`); `Lite.follow_parts` starts and stops them, one change at a time, when a
   setting changes in any process. It keeps claiming the job of one that is off in `lite.pid` ("owns"), so the full Mint doesn't take it over.
-- **What was kept** still goes when it is due: with the clipboard off, Lite looks once a day for copies older than 7 days (`Lite.old_copies`).
+- **What was kept** still goes when it is due: with the clipboard off, Lite looks once a day for copies whose time is up (`Lite.old_copies`).
   The same for meetings: an unfinished recording still gets its notes (`Lite.old_meetings`).
 - A tool that is asked for one that is off answers with `parts.off_words(key)`: where to turn it on. What needs none of it still works:
   "make this a PDF" converts the file with Mint Files off, and a copy or a screenshot Mint makes goes on the clipboard (without a history).
 - All four share Lite's process and most of its imports, so one that is off saves little memory (0.3 to 1 MB each); what goes is its work.
+
+- **Removed** is one step more: `parts.remove(key)` switches it off (that is what stops it) and then notes `false` in `mint_parts`, so
+  `parts.has(key)` is false and its page, tile and rows are gone too. `parts.add(key)` does it the other way round. `parts.forget(key)`
+  deletes what it kept (copies and pins; past dictations and, unless meetings use it, the voice model), only when the box was ticked.
+- **Versions.** `mint.core.own_apps.APPS` has the version, "What's new" and the words of each of the six apps in Mint. Their code
+  runs inside Mint, with the microphone and Accessibility, so a new version comes only with an update of Mint, never on its own.
+
+## Mint Clipboard
+
+`mint.tools.clipboard` keeps the history, `mint.ui.clipboard_window` shows it, and `mint.core.clip_rules` holds the choices
+(`clipboard_*` settings) both ask each time. All of it is in `clipboard/` in Mint's folder (mode 700): `history.json`, `pins.json`,
+`images/`, and `texts/` for what is too long for the list (over 4,000 characters; the list holds the first 2,000) and for
+formatting (`.rtf`, `.html`). A file that no clip or pin names is deleted at the next save.
+
+- `_over()` is the one place that says what is too old, too many or too big. It runs at each copy, once an hour in the watcher, when a
+  rule changes (`rule_changed`), and before Settings deletes anything (`would_go`).
+- **Where a copy is from** is the app in front at this look or at the last one, or what the clipboard says itself
+  (`org.nspasteboard.source`). If either is in "Never keep from", the copy is left out: someone may change the app within the second.
+- **A pause** counts as switched off in the watcher, and ends by the clock.
+- The window builds only the rows in sight (`fill`), so 3,000 clips open as fast as 30.
 
 ## What a resting Mint costs
 
@@ -421,7 +441,7 @@ an edge is on. The tab reads the window in front on a background thread every 2 
 
 The small apps inside Mint (windows, switches, files, dictation, clipboard, meetings) are one entry in the Settings
 sidebar: `settings.MINT_APPS`, drawn as tiles by `mint.ui.settings_apps`. A new one needs its page in `settings.PAGES`, a
-colour, and a line and a scene in `settings_apps`.
+colour, a line and a scene in `settings_apps`, and its version and words in `mint.core.own_apps`.
 
 **Optional parts.** Mint Windows and Mint Switches are for who installs them (`mint.core.parts`, setting `mint_parts`; who used one
 before it was optional keeps it, `prefs._migrate`). Their code ships with Mint (about 120 KB), so Install is a setting: without it the

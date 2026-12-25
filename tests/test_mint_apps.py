@@ -216,7 +216,7 @@ def test_the_list_leaves_out_what_it_cannot_read(monkeypatch):
 
 
 def test_offline_it_asks_again_soon(monkeypatch):
-    """A first look without a network must not hide the apps for ten minutes."""
+    """A first look without a network must not hide the apps for long."""
     now, asked = [1000.0], []
 
     def get(*_args, **_kw):
@@ -230,7 +230,10 @@ def test_offline_it_asks_again_soon(monkeypatch):
     now[0] += mint_apps.LOOK_AGAIN + 1
     assert mint_apps.look() and len(asked) == 2
     now[0] += mint_apps.LOOK_AGAIN + 1
-    assert not mint_apps.look() and len(asked) == 2                                      # it is there: every ten minutes
+    assert not mint_apps.look() and len(asked) == 2                                      # it is there: once a minute
+    now[0] += 61
+    mint_apps.look()
+    assert len(asked) == 3                                                               # (a new app shows when the page opens again)
 
 
 def test_one_that_is_going_counts_no_more(monkeypatch):
@@ -929,11 +932,13 @@ def test_tiles_to_get_more_and_a_page_before_and_after(monkeypatch, tmp_path, ag
     monkeypatch.setattr(settings_apps, "_look", lambda owner: None)
     prefs.set("mint_parts", {"windows": True, "switches": True})
     win = _window()
-    assert "Get more" not in _words(_built(win, "mint_apps"))                    # nothing to get: no empty part
+    page = _built(win, "mint_apps")                                              # nothing to get, as far as it knows
+    assert "Get more" in _words(page) and settings_apps.LOOKING in _words(page) and "get_more" in win._anchors
+    assert "Get more" in [str(b.title()) for b in _all(page.doc, __import__("AppKit").NSButton)]
     offer(monkeypatch, tmp_path)
     page = _built(win, "mint_apps")
     tiles = {str(t.accessibilityLabel()): t for t in _all(page.doc, settings_apps.MintAppTile)}
-    assert "Get more" in _words(page) and list(tiles)[-1] == "Mint Tally, Counts words, Install" and len(tiles) == 7
+    assert settings_apps.NOTHING_MORE not in _words(page) and list(tiles)[-1] == "Mint Tally, Counts words, Install" and len(tiles) == 7
     opened = []
     monkeypatch.setattr(win, "select", lambda key, anchor="": opened.append(key))
     list(tiles.values())[-1].on_click(None)
@@ -943,7 +948,7 @@ def test_tiles_to_get_more_and_a_page_before_and_after(monkeypatch, tmp_path, ag
         str(b.title()) for b in _all(_built(win, "app:tally").doc, __import__("AppKit").NSButton)]
     app = mint_apps.install("tally")
     page = _built(win, "mint_apps")
-    assert "Get more" not in _words(page)
+    assert settings_apps.NOTHING_MORE in _words(page)
     assert str(_all(page.doc, settings_apps.MintAppTile)[-1].accessibilityLabel()) == "Mint Tally, Counts words, ⌃⌥T"
     monkeypatch.setattr(settings_apps, "app_facts", lambda key: {"helper": True, "allowed": {"accessibility": "ask"},
                                                                  "now": {"ready": True, "text": "", "taken": ["open_keys"]}})
@@ -953,6 +958,47 @@ def test_tiles_to_get_more_and_a_page_before_and_after(monkeypatch, tmp_path, ag
                   "Remove it from this Mac", "By Alex."):
         assert words in after, words
     assert settings.page_title("app:tally") == "Mint Tally" and settings.page_tint("app:tally") == app.tint
+
+
+@pytest.mark.parametrize("key", ["app:tally", "mint_apps", "windows"])
+@pytest.mark.parametrize("changed", [False, True])
+def test_a_page_opened_first_is_not_drawn_over_and_over(key, changed, monkeypatch, tmp_path, agy):  # noqa: F811
+    """Straight to an app's page (a pin, a search, the voice), without the Mint apps page before it: each draw looks for the list."""
+    place()
+    monkeypatch.setattr(settings_apps, "app_facts", lambda _key: {})
+    monkeypatch.setattr(settings.SettingsWindow, "_front", lambda self: None)
+    monkeypatch.setattr(settings.SettingsWindow, "_perm_watch", lambda self, gen: None)
+    looks, waiting, drawn = [], [], []
+    monkeypatch.setattr(mint_apps, "look", lambda: looks.append(1) or (changed and len(looks) == 1))
+    monkeypatch.setattr(settings_apps._sw.AppHelper, "callAfter", lambda act, *args: waiting.append((act, args)))
+    monkeypatch.setattr(settings_apps, "threading",
+                        type("Now", (), {"Thread": lambda target, **_kw: type("T", (), {"start": staticmethod(target)})}))
+    win = settings.SettingsWindow({"audio_status": lambda: "ok"})
+    fill = win._fill
+    monkeypatch.setattr(win, "_fill", lambda: drawn.append(1) or fill())
+    again = settings_apps._again
+    win.show(key)
+    try:
+        drawn.clear()
+        for _ in range(12):
+            turn, waiting[:] = list(waiting), []
+            for act, args in turn:
+                if act is again:
+                    act(*args)
+        assert len(drawn) == (changed and key != "windows")
+    finally:
+        win.window.close()
+
+
+@pytest.mark.parametrize("manifest", sorted((ROOT / "mint-apps").glob("*/app.json")), ids=lambda path: path.parent.name)
+def test_the_line_on_its_tile_is_not_cut_off_and_it_has_a_scene(manifest, monkeypatch):
+    monkeypatch.setattr(settings_apps, "_look", lambda owner: None)
+    app = place(json.loads(manifest.read_text(encoding="utf-8")) | {"mint": "1.0.0"})
+    tile = [t for t in _all(_built(_window(), "mint_apps").doc, settings_apps.MintAppTile)
+            if str(t.accessibilityLabel()).startswith(app.name)][0]
+    line = [v for v in _all(tile, __import__("AppKit").NSTextField) if str(v.stringValue()) == app.about][0]
+    assert line.cell().cellSize().width <= line.frame().size.width, app.about
+    assert tile.scene is not None
 
 
 def test_settings_has_a_switch_for_the_updates_of_all_and_of_each(monkeypatch, tmp_path, agy):  # noqa: F811

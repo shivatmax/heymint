@@ -674,15 +674,17 @@ def main() -> int:
         elif key == "voice":
             mint.set_voice(prefs.speaks())
             presence.refresh()
-        elif key == "shortcuts" or key in parts.SWITCHED.values():
+        elif key == "shortcuts" or key in parts.SWITCHED.values() or key == parts.PREF:
             from PyObjCTools import AppHelper
             AppHelper.callAfter(presence.register_shortcuts)
-            if key == parts.SWITCHED["clipboard"]:
+            if key in (parts.SWITCHED["clipboard"], parts.PREF):        # (installed by itself: its switch may be on already)
                 from mint.tools import clipboard as clip_tools
                 clip_tools.switched()
             if key == parts.SWITCHED["meetings"] and not value:
                 from mint.tools import meetings
                 threading.Thread(target=meetings.switched_off, daemon=True, name="meetings-off").start()
+        elif key.startswith("clipboard_") and "mint.tools.clipboard" in sys.modules:
+            sys.modules["mint.tools.clipboard"].rule_changed(key)
         elif key == "listen_while_working":
             mint.listen_while_working = bool(value)
         elif key in ("voice_lock", "wake_phrase", "wake_models", "quiet_while_waiting", "wake_sensitivity"):

@@ -57,7 +57,8 @@ SWITCHES: list[Setting] = [
     *_page("windows", "window_keys_on:Keyboard shortcuts"),
     *_page("files", "file_actions_on:Mint Files"),
     *_page("speech", "dictation_on:Mint Dictation"),
-    *_page("clipboard", "clipboard_on:Mint Clipboard", WORDS),
+    *_page("clipboard", "clipboard_on:Mint Clipboard|clipboard_text:Keep text|clipboard_pictures:Keep pictures|"
+                        "clipboard_files:Keep files|clipboard_formatting:Keep bold, links and tables", WORDS),
     *_page("meetings", "meetings_on:Mint Meetings", WORDS),
     *_page("models", "notch_agents_bar:Agents bar under the notch|agent_checks:Check their work|"
                      "agent_open_on_done:Pop up when one finishes"),
@@ -88,6 +89,10 @@ CHOICES = (
     ("position", "Orb position", "looks", "POSITIONS", "position"),
     ("motion", "How much it moves", "looks", "MOTION", ""),
     ("screenshot_to", "Screenshots go to", "clipboard", "SCREENSHOTS", "screenshot_to"),
+    ("clipboard_days", "Keep copies", "clipboard", "CLIP_DAYS", ""),
+    ("clipboard_most", "Keep at most", "clipboard", "CLIP_MOST", ""),
+    ("clipboard_space", "Space for pictures", "clipboard", "CLIP_SPACE", ""),
+    ("clipboard_secret_minutes", "Show keys and tokens for", "clipboard", "CLIP_SECRETS", ""),
 )
 # What people call some of them.
 ALSO = {"voice_on": ("hey mint", "wake word"), "file_actions_on": ("files", "file actions"), "dictation_on": ("dictation",),
@@ -175,10 +180,11 @@ def _voice_parts() -> str:
 
 def missing(setting: Setting) -> str:
     """The app this setting belongs to when that isn't installed (core/parts.py), said for the user; "" = it is there."""
-    part = {"notch_windows": "windows", "notch_switches": "switches"}.get(setting.key, setting.page)
+    part = {"notch_windows": "windows", "notch_switches": "switches",
+            "screenshot_to": "general"}.get(setting.key, setting.page)       # (Mint takes screenshots without Mint Clipboard too)
     if parts.has(part):
         return ""
-    title_ = parts.OPTIONAL[part]
+    title_ = parts.title(part)
     return (f"'{title(setting)}' belongs to {title_}, which isn't installed. Tell the user; if they want it, the mac tool's "
             f"mint_app installs it (or Settings ▸ Mint apps).")
 
@@ -216,6 +222,19 @@ def asked_on(setting: Setting, request: str, off: bool = False) -> bool:
     for phrase in map(re.escape, phrases):
         found = re.search(rf"\b(?:(?:turn|switch) (?:back )?{way} (?:the )?{phrase}|{verb} (?:the )?{phrase}|"
                           rf"(?:turn|switch) (?:the )?{phrase} (?:setting |switch )?(?:back )?{way})\b", said)
+        if found:
+            return not _FILLER.sub(" ", said[:found.start()] + " " + said[found.end():]).split()
+    return False
+
+
+def asked_to_install(setting: Setting, request: str) -> bool:
+    """Did the user's own words ask for that app itself ("install Mint Clipboard", "bring back meetings"), and nothing else?"""
+    said = _norm(request)
+    for phrase in map(re.escape, (_norm(setting.title), *ALSO.get(setting.key, ()))):
+        # ("get meeting notes" asks for the notes, "get Mint Meetings" and "get meetings back" for the app)
+        found = (re.search(rf"\b(?:(?:re)?install|bring back|put back) (?:the )?{phrase}(?: app)?(?: back| again)?\b", said)
+                 or re.search(rf"\b(?:add|get|put) (?:the )?{phrase}(?: app)?(?: back| again)\b", said)
+                 or re.search(rf"\b(?:add|get) (?:the )?(?:{phrase} app|{phrase if phrase.startswith('mint') else 'mint ' + phrase})\b", said))
         if found:
             return not _FILLER.sub(" ", said[:found.start()] + " " + said[found.end():]).split()
     return False

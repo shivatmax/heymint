@@ -271,24 +271,29 @@ def _words_row(win, page) -> None:
                   w=280)
 
 
+def still_here(win, page, facts: dict) -> None:
+    """Dictation is off or was removed: what is on this Mac all the same - the last words, and a model's 700 MB."""
+    if facts.get("history"):
+        _recent_card(win, page, facts)
+    meetings = parts.on("meetings")                      # (they are written down with the same model and words)
+    if meetings or any(m.get("installed") and not m.get("role") for m in facts.get("models", [])):
+        _model_card(win, page, facts)
+    if meetings:
+        page.section("For your meetings", ("video.fill", MODEL_RGB))
+        _language_row(win, page)
+        _words_row(win, page)
+        _meetings_rows(page, facts, prefs.name())
+        page.end()
+
+
 def page(win, page, facts: dict) -> None:
     from mint.voice import speech_text
     name = prefs.name()
 
     on = win._feature_head(page, "speech")
     page.end()
-    if not on:                                           # what is still on this Mac: the last words, and a model's 700 MB
-        if facts.get("history"):
-            _recent_card(win, page, facts)
-        meetings = parts.on("meetings")                  # (they are written down with the same model and words)
-        if meetings or any(m.get("installed") and not m.get("role") for m in facts.get("models", [])):
-            _model_card(win, page, facts)
-        if meetings:
-            page.section("For your meetings", ("video.fill", MODEL_RGB))
-            _language_row(win, page)
-            _words_row(win, page)
-            _meetings_rows(page, facts, name)
-            page.end()
+    if not on:
+        still_here(win, page, facts)
         return
 
     if _fn_wanted():

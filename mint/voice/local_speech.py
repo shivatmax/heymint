@@ -329,6 +329,12 @@ def _tell(on_change) -> None:
             log.debug("download progress listener failed", exc_info=True)
 
 
+def kept(model_id: str) -> bool:
+    """Is a copy of Mint's own on this Mac, or on its way?"""
+    own = _own(entry(model_id))
+    return downloading(model_id) or own.exists() or own.with_name(own.name + ".part").exists()
+
+
 def remove(model_id: str) -> str:
     """Delete Mint's own copy (a file in another app's cache is left alone). -> what happened, in words."""
     model = entry(model_id)

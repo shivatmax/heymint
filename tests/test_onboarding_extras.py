@@ -96,7 +96,7 @@ def test_it_shows_what_can_be_added_and_what_is_always_there(page, store):
     words = _words(show(page).view)
     assert set(page.extra_buttons) == {"app:tally", "windows", "switches"}
     for name in ("Mint Tally", "What tally does", "Mint Windows", "Mint Switches", "Mint Files", "Mint Dictation",
-                 "Mint Clipboard", "Mint Meetings", "Always there"):
+                 "Mint Clipboard", "Mint Meetings", "Comes with Mint"):
         assert name in words, name
     assert page.settle(lambda: store.looks == 1)
     assert not page.next_button.isHidden() and not parts.has("windows") and not store.here       # nothing by itself

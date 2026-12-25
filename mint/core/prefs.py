@@ -142,6 +142,18 @@ DEFAULTS: dict = {
     "dictation_on": True,
     "clipboard_on": True,
     "meetings_on": True,
+    # Mint Clipboard (core/clip_rules.py has the choices): days a copy is kept (0 = until it is deleted), how many, MB of pictures.
+    "clipboard_days": 7,
+    "clipboard_most": 500,
+    "clipboard_space": 500,
+    "clipboard_text": True, "clipboard_pictures": True, "clipboard_files": True,      # what is kept
+    "clipboard_skip_apps": [],          # bundle identifiers: what is copied in these isn't
+    "clipboard_secret_minutes": 15,     # a copied key or token shows in the list this long (memory only); 0 = never
+    "clipboard_formatting": False,      # bold, links and tables are kept and pasted too
+    "clipboard_click": "pick",          # a click on a clip: pick / paste / copy
+    "clipboard_place": "mint",          # where its window opens: mint / pointer / center
+    "clipboard_size": "normal",         # normal / tall
+    "clipboard_paused_until": 0,        # (time.time())
     "voice": True,
     "mic": True,
     # ⌘J opens the console and closes it again; Esc closes it too. "close" is
@@ -168,7 +180,7 @@ DEFAULTS: dict = {
     # The Mint apps that were added (tools/mint_apps.py): {id: {"on", "version", "auto", "set": {option: value}}}.
     "mint_apps_pinned": [],             # page keys ("speech", "app:peek"): rows of their own in the Settings sidebar
     "mint_apps_auto_update": True,      # new versions of them go in by themselves ("auto": False = not this one)
-    "mint_parts": {},           # Mint's own optional apps that are installed: {"windows": True, "switches": True} (core/parts.py)
+    "mint_parts": {},           # Mint's own apps: added ones True ({"windows": True}), removed ones False ({"files": False}) (core/parts.py)
     "mint_apps": {},
     # File Actions (file_ops.py): "Mint File Actions" in Finder's right-click ▸ Quick Actions menu.
     "file_actions_finder": True,
@@ -381,6 +393,7 @@ _values: dict = {}
 _mtime = None
 _listeners: list = []
 _damaged = False               # the file on disk can't be read: copied aside before it is written over
+_lost = False                  # ... and nothing was known from before either (it was so when Mint started)
 
 
 def _mtime_now():
@@ -391,16 +404,18 @@ def _mtime_now():
 
 
 def _load() -> dict:
-    global _damaged
+    global _damaged, _lost
     try:
         stored = json.loads(PATH.read_text(encoding="utf-8-sig"))         # (some editors put a mark in front)
         _damaged = not isinstance(stored, dict)
+        _lost = _damaged and (_lost or not _values)
         return stored if isinstance(stored, dict) else dict(_values)
     except FileNotFoundError:
-        _damaged = False
+        _damaged = _lost = False
         return {}
     except (OSError, ValueError) as error:            # not JSON, or not even text
         _damaged = True
+        _lost = _lost or not _values
         log.warning("settings.json unreadable, keeping current settings: %s", error)
         print(f"  [settings.json is not valid JSON, ignoring the edit: {error}]", flush=True)
         return dict(_values)
@@ -504,6 +519,16 @@ def is_on(key: str) -> bool:
     return not (isinstance(value, (bool, int, float)) and value == 0)
 
 
+KEEP_ALL = {"clipboard_days": 0, "clipboard_most": 3000, "clipboard_space": 10000}       # (the most that core/clip_rules.py offers)
+
+
+def lost() -> bool:
+    """settings.json can't be read and what was chosen isn't known: nothing is deleted because of a default then."""
+    with _lock:
+        _ensure_loaded()
+        return _lost
+
+
 def is_set(key: str) -> bool:
     """Has the user (or Mint for them) chosen this setting, rather than it being the default?"""
     with _lock:
@@ -533,7 +558,11 @@ def get(key: str):
 
 
 def _save() -> None:
-    global _mtime, _damaged
+    global _mtime, _damaged, _lost
+    if _lost:                     # nobody chose the defaults that count from now on: they delete none of the kept copies
+        for key, all_of_it in KEEP_ALL.items():
+            _values.setdefault(key, all_of_it)
+        _lost = False
     if _damaged:
         try:                      # the user's choices are still in there: keep them, don't write over the only copy
             shutil.copy2(PATH, PATH.with_name(PATH.name + ".damaged"))

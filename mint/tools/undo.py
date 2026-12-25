@@ -134,6 +134,27 @@ def drop(once: str) -> None:
         log.info("undo: could not drop %s: %s", once, error)
 
 
+def forget(kind: str) -> None:
+    """Nothing of this kind can be undone any more: what it would put back is deleted ("Clear everything" of Mint Clipboard)."""
+    def without(spec):
+        if not isinstance(spec, dict) or spec.get("kind") != "steps":
+            return None if isinstance(spec, dict) and spec.get("kind") == kind else spec
+        steps = [s for s in map(without, spec.get("steps") or ()) if s is not None]
+        return {**spec, "steps": steps} if steps else None              # (the other steps of one request stay)
+    try:
+        with _lock:
+            rows = _load()
+            kept = [{**r, "inverse": without(r.get("inverse"))} for r in rows]
+            kept = [new for new, r in zip(kept, rows, strict=True) if new["inverse"] is not None or r.get("inverse") is None]
+            if kept != rows:
+                _save(kept)
+            if kind == "clipboard" and (JOURNAL.parent / "undo").is_dir():
+                for picture in (JOURNAL.parent / "undo").glob("clip-*.png"):
+                    picture.unlink(missing_ok=True)
+    except Exception as error:
+        log.info("undo: could not forget %s: %s", kind, error)
+
+
 @contextmanager
 def together(kind: str, summary: str):
     """Everything recorded inside is one entry: "Chrome left, Slack right" is undone in one go."""
@@ -688,6 +709,10 @@ def _prefs(spec: dict):
         from mint.knowledge import screen_memory
         if not screen_memory.user_asked("on"):        # never widened by an undo alone: the user's own words only
             return screen_memory.REFUSED.format(what="turn screen memory on"), None
+    from mint.core import parts
+    for part, switch in parts.SWITCHED.items():
+        if switch in values and not parts.has(part):      # (on and yet not there: it would never start)
+            return f"FAILED: {parts.off_words(part)}", None
     now = {key: prefs.get(key) for key in values}
     for key, value in values.items():
         prefs.set(key, value)

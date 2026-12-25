@@ -71,7 +71,7 @@ import AppKit
 import objc
 from PyObjCTools import AppHelper
 
-from mint.core import parts, prefs
+from mint.core import clip_rules, parts, prefs
 from mint.ui import feel, settings_art
 from mint.ui.brands import BRANDS, ICON  # noqa: F401 - used here and by tests
 from mint.ui.brands import brand as _brand
@@ -192,6 +192,8 @@ WINDOW_REPEAT = [("size", "Changes the size", ("arrow.left.and.right", _BLUE), "
                  ("none", "Does nothing", ("minus", _GREY))]
 WINDOW_GAP = [(0, "None", ("rectangle.split.2x1.fill", _GREY)), (4, "A little", ("rectangle.split.2x1", _BLUE), "4 points"),
               (8, "Some", ("rectangle.split.2x1", _BLUE), "8 points"), (16, "A lot", ("rectangle.split.2x1", _BLUE), "16 points")]
+CLIP_DAYS, CLIP_MOST, CLIP_SPACE, CLIP_SECRETS = clip_rules.DAYS, clip_rules.MOST, clip_rules.SPACE, clip_rules.SECRETS
+CLIP_CLICK, CLIP_PLACE, CLIP_SIZE = clip_rules.CLICK, clip_rules.PLACE, clip_rules.SIZE
 SCREENSHOTS = [("both", "A file and the clipboard", ("square.on.square.fill", _BLUE)),
                ("clipboard", "The clipboard only", ("doc.on.clipboard.fill", _PURPLE)),
                ("file", "A file only", ("doc.fill", _TEAL))]
@@ -280,7 +282,8 @@ SEARCH = [
     ("windows", "", "Mint Windows ▸ Halves and corners",
      "window windows all of an app layout layouts snap snapping tile tiling half halves third thirds corner maximise maximize rectangle "
      "magnet drag edge side by side grid stack cascade gap space display resize arrange"),
-    ("clipboard", "", "Mint Clipboard", "clipboard copy copied paste history screenshot screenshots clear shortcut keys"),
+    ("clipboard", "", "Mint Clipboard", "clipboard copy copied paste history screenshot screenshots clear shortcut keys days "
+                                          "how long keep pause formatting plain secrets never apps pictures space"),
     ("mint_apps", "", "Mint apps", "mint apps small apps tools windows switches files dictation clipboard meetings"),
     ("mint_apps", "get_more", "Mint apps ▸ Get more", "get add more install apps add-ons addons extensions store"),
     ("mint_apps", "", "Mint apps ▸ Pin an app", "pin unpin favourite favorite sidebar shortcut app quick"),
@@ -984,6 +987,7 @@ class SettingsWindow:
         self._perm_busy = False                             # a permissions read is under way
         self._perm_fast_until = 0.0                         # after an Allow click: look every second for a while
         self._perm_gen = 0                                  # one watch loop per window
+        self._pause_shown = 0                               # the pause of Mint Clipboard whose end the page waits for
         self._drawn: dict = {}                              # pref key -> the value its control shows
 
     # --- building blocks -------------------------------------------------------------
@@ -1754,7 +1758,7 @@ class SettingsWindow:
     FEATURE_WORDS = {
         "speech": ("Talk, and it types where your cursor is.", "Off. Its keys do nothing, and nothing listens for them."),
         "clipboard": ("Text, pictures and files you copied. Pick one to paste it again.",
-                      "Off. What you copy isn't kept, and what was kept is deleted after its 7 days."),
+                      "Off. What you copy isn't kept."),
         "files": ("Right-click files in Finder or press {files} for a wheel of quick actions.",
                   "Off. No wheel, no shortcuts, and nothing in Finder's right-click menu."),
         "meetings": ("Mint takes notes on your calls.", "Off. Calls are left alone; your notes stay."),
@@ -1774,19 +1778,23 @@ class SettingsWindow:
         return control
 
     def _features_section(self, page) -> None:
-        """General: the four that everybody has, together, for who doesn't use one of them."""
+        """General: the four that come with Mint, together, for who doesn't use one of them."""
+        self._drawn[parts.PREF] = prefs.get(parts.PREF)
+        there = [row for row in self.FEATURES if parts.has(row[0])]
+        if not there:
+            return
         self._anchor(page, "features")
         page.section("Switch off what you don't use", icon=("switch.2", PAGE_TINTS["mint_apps"]))
         cols = 2 if page.width >= 440 else 1
         wide = page.width / cols
-        for n, (key, symbol, title) in enumerate(self.FEATURES):
+        for n, (key, symbol, title) in enumerate(there):
             if n % cols == 0:
                 card, top = page.block(ROW + 6)
             left, mid = (n % cols) * wide + 16, top + (ROW + 6) / 2
             _symbol_icon(symbol, PAGE_TINTS[key])(card, left, mid - ICON / 2, ICON)
             self._label(card, title, left + ICON + 12, mid - 9, wide - ICON - 12 - 32 - 50, h=18, size=13)
             self._feature_switch(card, key, left + wide - 32 - 38, mid - 11)
-        page.end("One that is off doesn't run at all: no shortcut, nothing watching. Its page stays in Mint apps.")
+        page.end("One that is off doesn't run at all: no shortcut, nothing watching. Its page in Mint apps can remove it, too.")
 
     def _feature_head(self, page, key: str, buttons=()) -> bool:
         """The card on top of a feature's page: what it is, its switch, and (while it is on) its main button. More rows may follow; the
@@ -2971,16 +2979,17 @@ class SettingsWindow:
                  + (" Dictate: hold, talk, let go. One key on its own works too: Right ⌥, Right ⌘, Right ⌃, Right ⇧ or fn."
                     if parts.on("speech") else ""))
 
-        page.section("Related settings", icon=("link", tint))
-        self._tiles(page, [
+        related = [(key, tile) for key, tile in (("files",
             {"title": "Mint Files", "sub": "The wheel and its keys", "rgb": PAGE_TINTS["files"],
              "icon": _symbol_icon("square.grid.2x2.fill", PAGE_TINTS["files"]),
-             "on_click": lambda tile: self.show("files"), "tooltip": "The wheel, its two shortcuts and Finder."},
+             "on_click": lambda tile: self.show("files"), "tooltip": "The wheel, its two shortcuts and Finder."}), ("speech",
             {"title": "Mint Dictation", "sub": "How it's written down", "rgb": PAGE_TINTS["speech"],
              "icon": _symbol_icon("text.cursor", PAGE_TINTS["speech"]),
-             "on_click": lambda tile: self.show("speech"), "tooltip": "On this Mac or Gemini, words, history."}],
-            cols=2, tile_h=52.0)
-        page.end()
+             "on_click": lambda tile: self.show("speech"), "tooltip": "On this Mac or Gemini, words, history."})) if parts.has(key)]
+        if related:
+            page.section("Related settings", icon=("link", tint))
+            self._tiles(page, [tile for _, tile in related], cols=2, tile_h=52.0)
+            page.end()
 
         # Apple Shortcuts (the Shortcuts app): `shortcuts list` can be slow, so the keys above never wait for it.
         self._anchor(page, "shortcuts")                  # the Apple Shortcuts connector's Settings
@@ -3993,41 +4002,135 @@ class SettingsWindow:
                        hint="Apps screen memory always leaves out, separated by commas.")
 
     def _facts_clipboard(self) -> dict:
-        from mint.tools import clipboard  # noqa: F401 - imported here, off the main thread
-        return {}
+        """How many copies are kept and what they take (off the main thread: it looks through their folder)."""
+        from mint.tools import clipboard
+        clips, used = clipboard.usage()
+        return {"clips": clips, "bytes": used}
 
     def _page_clipboard(self, page, facts: dict) -> None:
-        """Mint Clipboard: what it is, its shortcut, screenshots, and clearing it."""
+        """Mint Clipboard: its shortcut and a pause, the history (how long, how many, what it takes, clearing it), what is kept, and
+        its window. The choices are in core/clip_rules.py."""
+
         def open_it() -> None:
             from mint.ui import clipboard_window
             self._background("clipboard-open", clipboard_window.open_anywhere)
         on = self._feature_head(page, "clipboard", [("Open the clipboard", 150, open_it)] if parts.on("clipboard") else [])
         if on:
             self._shortcut_rows(page, (("clipboard", "Shortcut", False),))
+            self._clip_pause_row(page)
             page.end("Click the shortcut, then press the keys you want (Esc cancels).")
-            page.section()
+            page.section("History", icon=("clock.fill", PAGE_TINTS["clipboard"]))
+            self._clip_rule(page, "clipboard_days", "Keep copies", CLIP_DAYS, "days")
+            self._clip_rule(page, "clipboard_most", "Keep at most", CLIP_MOST, "most")
+            self._clip_rule(page, "clipboard_space", "Space for pictures", CLIP_SPACE, "space",
+                            "When it is full, the oldest pictures go first.")
+        else:
+            page.end()
+            page.section("History", icon=("clock.fill", PAGE_TINTS["clipboard"]))
+        self._clip_usage_row(page, facts)
+        page.end("It stays on this Mac. Pinned clips are always kept; passwords from a password manager never are." if on else
+                 f"What is left is kept {clip_rules.days_words()}. Clips you pinned stay.")
         if on or prefs.assistant():                  # (also for a screenshot Mint takes when it is asked to)
+            page.section("Choices", icon=("slider.horizontal.3", PAGE_TINTS["clipboard"]))
+        if on:
+            self._rare(page, "What is kept", SettingsWindow._clip_kept_rows,
+                       hint="Text, pictures and files, formatting, keys and tokens, and apps to leave out.")
+            self._rare(page, "The clipboard window", SettingsWindow._clip_window_rows,
+                       hint="What a click does, where it opens and how big it is.")
+        if on or prefs.assistant():
             self._row_popup(page, "screenshot_to", "Screenshots go to", SCREENSHOTS, w=220)
+            page.end()
 
-        def clear_clipboard() -> None:
-            from mint.tools import clipboard as clip_tools
-            alert = AppKit.NSAlert.alloc().init()
-            alert.setMessageText_("Clear the clipboard history?")
-            alert.setInformativeText_("Everything you copied in the last 7 days is deleted from this Mac, except pinned "
-                                      "clips. This can't be undone.")
-            alert.addButtonWithTitle_("Clear")
-            alert.addButtonWithTitle_("Cancel")
-            if alert.runModal() != AppKit.NSAlertFirstButtonReturn:
+    def _clip_pause_row(self, page) -> None:
+        from mint.ui import settings_apps
+        self._drawn["clipboard_paused_until"] = prefs.get("clipboard_paused_until")
+        left = clip_rules.paused()
+        if left:
+            until = time.strftime("%H:%M", time.localtime(time.time() + left))
+            if self._pause_shown != prefs.get("clipboard_paused_until"):       # when it is over, no setting changes: look again then
+                self._pause_shown = prefs.get("clipboard_paused_until")
+                AppHelper.callLater(left + 1, settings_apps._again, self, "clipboard")
+            self._row_buttons(page, f"Paused until {until}", [("Go on now", 100, lambda: self._clip_pause(0))],
+                              hint="What you copy isn't kept until then.")
+            return
+        settings_apps.menu_row(self, page, "Pause for a while", "What you copy in that time isn't kept.", "Pause",
+                               [(words, lambda minutes=minutes: self._clip_pause(minutes)) for minutes, words in clip_rules.PAUSES])
+
+    def _clip_pause(self, minutes: float) -> None:
+        clip_rules.pause(minutes)
+        self.refresh(keep_scroll=True)
+
+    def _clip_rule(self, page, key: str, title: str, options, what: str, hint: str = "") -> None:
+        """A limit of the history. One that deletes something now asks first."""
+        def chosen(control) -> None:
+            value = values[control.indexOfSelectedItem()]
+            if value == prefs.get(key):
                 return
+            from mint.tools import clipboard
+            from mint.ui import settings_apps
+            gone = clipboard.would_go(**{what: value * 1_000_000 if what == "space" else value})
+            before = clipboard.would_go()
+            if gone > before and not settings_apps.sure(
+                    f"Delete {gone - before:,} older cop{'y' if gone - before == 1 else 'ies'}?",
+                    f"With “{dict(options)[value]}” they are deleted from this Mac now. Pinned clips stay. This can't be undone.", "Delete")[0]:
+                control.selectItemAtIndex_(values.index(prefs.get(key)) if prefs.get(key) in values else 0)
+                settings_art.fit(control, w)
+                return
+            self._drawn[key] = value
+            prefs.set(key, value)
+            self._background("clipboard-rules", clipboard.tidy, lambda _r: settings_apps._again(self, "clipboard"))
+        values = [value for value, _ in options]
+        if prefs.get(key) not in values:             # (a hand edit: _popup shows it at the end)
+            values.append(prefs.get(key))
+        w = settings_art.fit_width(_menu(settings_art.popup(AppKit.NSMakeRect(0, 0, 160, 26)), options), 160, page.width * 0.55)
+        card, top, x, h = page.row(title, hint, control_w=w)
+        popup = self._popup(card, key, options, x, top + (h - 26) / 2, w)
+        popup.setAccessibilityLabel_(title)
+        self._on(popup, chosen)
 
-            def work() -> None:
-                clip_tools._load()
-                clip_tools.delete([h["id"] for h in clip_tools.HISTORY])
-            self._background("clipboard-clear", work)
-        self._row_buttons(page, "History", [("Clear history", 120, clear_clipboard)],
-                          hint="Kept on this Mac for 7 days. Passwords and keys are never kept." if on else
-                               "What is left is deleted after its 7 days. Clips you pinned stay.")
-        page.end()
+    def _clip_usage_row(self, page, facts: dict) -> None:
+        from mint.ui import settings_apps
+        clips, used = facts.get("clips", 0), facts.get("bytes", 0)
+        if not clips:
+            page.row("Nothing is kept now", "")
+            return
+        size = f"{used / 1e9:.1f} GB" if used >= 1e9 else f"{max(1, round(used / 1e6))} MB"
+        settings_apps.menu_row(self, page, f"{clips:,} clip{'s' * (clips != 1)}, {size}", "", "Clear", [
+            ("The last hour", lambda: self._clip_clear("the last hour", 3600)),
+            ("Today", lambda: self._clip_clear("today", None)),
+            ("Everything", lambda: self._clip_clear("", 0))])
+
+    def _clip_clear(self, words: str, seconds: float | None) -> None:
+        """seconds: how far back; None = since midnight, 0 = all of it."""
+        from mint.tools import clipboard
+        from mint.ui import settings_apps
+        now = time.localtime()
+        since = 0.0 if seconds == 0 else time.time() - seconds if seconds else \
+            time.mktime((now.tm_year, now.tm_mon, now.tm_mday, 0, 0, 0, 0, 0, -1))
+        if settings_apps.sure("Clear the clipboard history?" if not words else f"Delete what you copied {'in ' * (words != 'today')}{words}?",
+                              "It is deleted from this Mac, except for pinned clips. This can't be undone.", "Delete")[0]:
+            self._background("clipboard-clear", lambda: clipboard.clear_since(since),
+                             lambda _r: settings_apps._again(self, "clipboard"))
+
+    def _clip_kept_rows(self, page) -> None:
+        """Mint Clipboard ▸ What is kept (in a sheet)."""
+        from mint.ui import settings_apps
+        self._row_switch(page, "clipboard_text", "Keep text")
+        self._row_switch(page, "clipboard_pictures", "Keep pictures", "Screenshots too.")
+        self._row_switch(page, "clipboard_files", "Keep files", "Only where they are: a file you delete is gone.")
+        self._row_switch(page, "clipboard_formatting", "Keep bold, links and tables",
+                         "Then they are pasted too. ⇧Return in the clipboard pastes the text alone.")
+        self._row_popup(page, "clipboard_secret_minutes", "Show keys and tokens for", CLIP_SECRETS, w=150,
+                        hint="Hidden behind dots, and never saved on disk.")
+        settings_apps.app_list(self, page, "Never keep from", "What you copy in these apps isn't kept.", clip_rules.skipped_apps(),
+                               lambda new: prefs.set("clipboard_skip_apps", new), clip_rules.SKIP_MOST,
+                               lambda: self.window is not None and self.refresh(keep_scroll=True))
+
+    def _clip_window_rows(self, page) -> None:
+        """Mint Clipboard ▸ The clipboard window (in a sheet)."""
+        self._row_popup(page, "clipboard_click", "A click on a clip", CLIP_CLICK, w=150, hint="A double-click always pastes.")
+        self._row_popup(page, "clipboard_place", "Where it opens", CLIP_PLACE, w=150)
+        self._row_popup(page, "clipboard_size", "Size", CLIP_SIZE, w=150)
 
     MEETING_TINT = (0.2, 0.75, 0.4)
     # The apps shown as tiles at first (the rest: More…), and each one's little picture.
@@ -5083,9 +5186,14 @@ class SettingsWindow:
             # Switched on in Settings on its own, in the middle of something (desk.py):
             self._note_link(page, f"{prefs.name()} starts as soon as this is finished: {first}.", "Start now",
                             lambda: self._act("start_now"))
-        if not parts.has(key):                  # Mint Windows or Mint Switches, not installed: its page offers it
+        if not parts.has(key):                  # one of Mint's own apps, not installed: its page offers it
             from mint.ui import settings_apps
             settings_apps.part_page(self, page, key)
+            if key == "speech":                 # (a voice model may still be here, and meetings are written down with it)
+                facts = self._facts(key)
+                if facts is not None and facts[0]:
+                    from mint.ui import settings_speech
+                    settings_speech.still_here(self, page, facts[1])
             return page
         facts = (True, {}) if key in PARTS_ONLY else self._facts(key)
         if facts is None:
@@ -5097,7 +5205,7 @@ class SettingsWindow:
             return page
         try:
             self._page_added(page, value) if key.startswith(ADDED) else getattr(self, f"_page_{key}")(page, value)
-            if key in parts.OPTIONAL:
+            if key in MINT_APPS:
                 from mint.ui import settings_apps
                 settings_apps.part_remove(self, page, key)
             if key not in PARTS_ONLY:
@@ -5455,9 +5563,9 @@ class SettingsWindow:
             return
         scroll = getattr(self, "_scroll", None)
         y = scroll.contentView().bounds().origin.y if keep_scroll and scroll is not None else 0.0
-        pending = self.__dict__.pop("_pending_scroll", 0.0)
-        if keep_scroll:
-            y = max(y, pending)                       # a rebuild while the page was still loading
+        pending, landed = self.__dict__.pop("_pending_scroll", (0.0, 0.0))
+        if keep_scroll and abs(y - landed) < 1.0:     # a rebuild while the page was still loading (and nobody scrolled since)
+            y = max(y, pending)
         field = getattr(self, "_search_field", None)
         first = self.window.firstResponder()
         searching = field is not None and first is not None and first == field.currentEditor()
@@ -5474,10 +5582,10 @@ class SettingsWindow:
         if y and self._scroll is not None:
             clip = self._scroll.contentView()
             doc_h = self._scroll.documentView().frame().size.height
-            if doc_h - clip.bounds().size.height < y:
-                self._pending_scroll = y          # still short ("Loading…"): the next rebuild goes back there
-            y = min(y, max(0.0, doc_h - clip.bounds().size.height))
+            wanted, y = y, min(y, max(0.0, doc_h - clip.bounds().size.height))
             clip.scrollToPoint_(AppKit.NSMakePoint(0, y))
+            if y < wanted:                        # still short ("Loading…"): the next rebuild goes back there
+                self._pending_scroll = wanted, clip.bounds().origin.y
             self._scroll.reflectScrolledClipView_(clip)
         self.window.setTitle_(f"{prefs.name()} Settings")
         from mint.ui import settings_sheets

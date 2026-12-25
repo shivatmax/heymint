@@ -1394,6 +1394,8 @@ class Notch:
         for module, attr in (("mint.ui.clipboard_window", "window"), ("mint.ui.image_card", "card"), ("mint.core.guard", "card")):
             owner = getattr(sys.modules.get(module), attr, None)
             panel = getattr(owner, "panel", None)
+            if module.endswith("clipboard_window") and prefs.get("clipboard_place") != "mint":
+                continue                         # (it was chosen to open somewhere else)
             if panel is not None and panel.isVisible() and panel.alphaValue() > 0.3:
                 found.append((module, panel))
         for key, window in found:
