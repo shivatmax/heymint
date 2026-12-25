@@ -15,7 +15,8 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Hey Mint", "item": "https://hey-mint.pages.dev/"}, {"@type": "ListItem", "position": 2, "name": "Notch app", "item": "https://hey-mint.pages.dev/notch-app"}]}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What can I do with the notch on my MacBook?", "acceptedAnswer": {"@type": "Answer", "text": "On its own, macOS leaves it empty. With Mint it shows your music, calendar and battery, holds files, finds things, and is where you talk to the assistant."}}, {"@type": "Question", "name": "Does it work on a Mac without a notch?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The same shape hangs from the middle of the menu bar. Or Mint can be a small round face in a corner."}}, {"@type": "Question", "name": "Do I need the voice part?", "acceptedAnswer": {"@type": "Answer", "text": "No. You can turn the microphone off and use the notch by hand. Setting Mint up does ask for a free Gemini API key."}}, {"@type": "Question", "name": "Is it heavy on the battery?", "acceptedAnswer": {"@type": "Answer", "text": "Mint is built to stay open all day on a Mac with 8 GB of memory. Every release is measured against limits for memory and idle work, and the numbers are in the repository."}}]}</script>
 <link rel="preload" href="assets/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/mint.css"><link rel="stylesheet" href="assets/landing.css"><link rel="stylesheet" href="assets/pages.css"></head>
+<link rel="stylesheet" href="assets/mint.css"><link rel="stylesheet" href="assets/landing.css">
+<noscript><style>[data-copy]{display:none}</style></noscript><link rel="stylesheet" href="assets/pages.css"></head>
 <body class="pg">
 <a class="skip" href="#main">Skip to the page</a>
 <header class="bezel"><div class="bezel-in"><a class="brand" href="./">Hey Mint</a>
@@ -24,7 +25,9 @@
 <a class="b-get" href="https://github.com/shivatmax/heymint/releases/latest" data-download><span>Download<i> for Mac</i></span></a></div></header>
 <main id="main">
 <section class="pg-hero f-sun"><div class="hero-notch island"><h1>The notch app that listens.</h1><p class="lead">Hey Mint turns your MacBook&#x27;s notch into a home for music, your calendar and your files. Say “Hey Mint” and it does things too. Free and open source.</p>
-<div class="pg-get"><a class="btn" href="https://github.com/shivatmax/heymint/releases/latest" data-download>Download for Mac</a><a class="btn dark" href="https://github.com/shivatmax/heymint">See the code</a></div>
+<p class="pg-line">Install it: paste this into Terminal</p>
+<div class="cmd"><code>curl -fsSL https://hey-mint.pages.dev/<wbr><span class="nb">install.sh | bash</span></code><button type="button" data-copy>Copy</button></div>
+<div class="pg-get"><a class="btn" href="https://github.com/shivatmax/heymint/releases/latest" data-download>Or download it</a><a class="btn dark" href="https://github.com/shivatmax/heymint">See the code</a></div>
 <p class="pg-need">Free, with a free Gemini API key. macOS 14.2+, Apple silicon.</p>
 <div class="orb-slot"><span class="orb" aria-hidden="true"><span class="face"><span class="eyes"><span class="eye"></span><span class="eye"></span></span><span class="mouth"></span><span class="cheek l"></span><span class="cheek r"></span><span class="brows"></span><span class="shades"></span></span><span class="hand l"></span><span class="hand r"></span></span></div></div></section>
 
@@ -75,9 +78,9 @@
     </div></div>
 </section>
 <section class="start" id="get"><div class="start-notch island"><div class="start-in">
-<div class="start-text"><h2>Say hey.</h2><p class="lead">Drag it to Applications, paste your free Gemini API key, say “Hey Mint”. The first time, macOS wants one extra yes: <b>Open Anyway</b> in Privacy &amp; Security.</p>
-<p class="line">Or paste one line into Terminal, which asks nothing:</p>
-<div class="cmd"><code>curl -fsSL https://hey-mint.pages.dev/<wbr>install.sh | bash</code></div></div>
+<div class="start-text"><h2>Say hey.</h2><p class="lead">Paste this line into Terminal, add your free Gemini API key, say “Hey Mint”.</p>
+<div class="cmd"><code>curl -fsSL https://hey-mint.pages.dev/<wbr><span class="nb">install.sh | bash</span></code><button type="button" data-copy>Copy</button></div>
+<p class="line">Rather download it? Drag it to Applications. The first time, macOS wants one extra yes: <b>Open Anyway</b> in Privacy &amp; Security.</p></div>
 <div class="pg-end"><a class="btn" href="https://github.com/shivatmax/heymint/releases/latest" data-download>Download for Mac</a><a class="btn dark" href="docs/start">Read how to install it</a></div></div></div></section>
 </main>
 <footer class="end"><div class="wrap">

@@ -10,6 +10,12 @@
 
 Say “Hey Mint”. It talks back, sees your screen, and clicks and types for you.
 
+**Install it: paste this into Terminal** (Apple silicon, macOS 14.2 or later)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/shivatmax/heymint/main/packaging/install.sh | bash
+```
+
 [![Download for macOS](https://img.shields.io/badge/Download_for_macOS-FFD166?style=for-the-badge&logo=apple&logoColor=0B1114)](https://github.com/shivatmax/heymint/releases/latest)
 [![See the guide](https://img.shields.io/badge/See_the_guide-5FE0CF?style=for-the-badge&labelColor=5FE0CF)](https://hey-mint.pages.dev/)
 [![Star on GitHub](https://img.shields.io/badge/Star_on_GitHub-0B4B46?style=for-the-badge&logo=github&logoColor=white)](https://github.com/shivatmax/heymint)
@@ -125,8 +131,9 @@ You need a Mac with Apple silicon, macOS 14.2 or later, and a free
 curl -fsSL https://raw.githubusercontent.com/shivatmax/heymint/main/packaging/install.sh | bash
 ```
 
-Or [download the app](https://github.com/shivatmax/heymint/releases/latest) and drag it onto Applications. A welcome
-window does the rest in about two minutes.
+This is the quickest way: it opens without the trip to System Settings that a download needs. Or
+[download the app](https://github.com/shivatmax/heymint/releases/latest), drag it onto Applications and approve it once.
+A welcome window does the rest in about two minutes, and asks for the permissions Mint needs.
 
 **Then say:** “Hey Mint, what's on today?” Or press <kbd>⌘J</kbd> and type.
 

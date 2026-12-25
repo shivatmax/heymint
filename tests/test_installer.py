@@ -29,6 +29,23 @@ def test_installer_is_executable_and_named_in_the_guide():
     assert "hey-mint.pages.dev/install.sh" in (ROOT / "README.md").read_text()
 
 
+def test_the_terminal_line_comes_before_the_download():
+    # A downloaded copy needs "Open Anyway" in System Settings; the line does not, so people should meet it first.
+    line = re.compile(r"curl -fsSL https://\S+?install\.sh \| bash")
+    pages = ["README.md", ".github/workflows/release.yml"]
+    pages += [f"guide/{p}.html" for p in ("index", "skydive-alternative", "wispr-flow-alternative", "granola-alternative",
+                                          "notch-app", "mint-apps", "docs", "docs/start")]
+    for page in pages:
+        text = (ROOT / page).read_text()
+        if page.endswith(".html"):
+            text = re.sub(r"</?(?:wbr|span)\b[^>]*>", "", text[text.index("</header>"):])
+        found = line.search(text)
+        assert found, page
+        download = re.search(r"releases/latest|Download \*\*Hey-Mint", text)
+        assert download, page
+        assert found.start() < download.start(), page
+
+
 def test_dmg_files_are_there():
     assert (ROOT / "packaging" / "dmg" / "background.png").exists()
     assert (ROOT / "packaging" / "dmg" / "background@2x.png").exists()

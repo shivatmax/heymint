@@ -268,7 +268,8 @@ if(t)d.dataset.theme=t;addEventListener('load',function(){{window.PageMint||d.cl
 <meta name="twitter:image:alt" content="{og_alt}">
 {jsonld}
 <link rel="preload" href="assets/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/mint.css"><link rel="stylesheet" href="assets/landing.css"></head>
+<link rel="stylesheet" href="assets/mint.css"><link rel="stylesheet" href="assets/landing.css">
+<noscript><style>[data-copy]{{display:none}}</style></noscript></head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 <header class="bezel"><div class="bezel-in"><a class="brand" href="./">Hey Mint</a>
@@ -312,14 +313,16 @@ PAGE_HEAD = (LANDING_HEAD[:LANDING_HEAD.index("<script>")]
 <a class="b-get" href="{download}" data-download><span>Download<i> for Mac</i></span></a></div></header>
 <main id="main">
 <section class="pg-hero f-{field}"><div class="hero-notch island"><h1>{h1}</h1><p class="lead">{lead}</p>
-<div class="pg-get"><a class="btn" href="{download}" data-download>Download for Mac</a><a class="btn dark" href="{repo}">See the code</a></div>
+<p class="pg-line">Install it: paste this into Terminal</p>
+<div class="cmd"><code>curl -fsSL https://hey-mint.pages.dev/<wbr><span class="nb">install.sh | bash</span></code><button type="button" data-copy>Copy</button></div>
+<div class="pg-get"><a class="btn" href="{download}" data-download>Or download it</a><a class="btn dark" href="{repo}">See the code</a></div>
 <p class="pg-need">Free, with a free Gemini API key. macOS 14.2+, Apple silicon.</p>
 <div class="orb-slot"><span class="orb" aria-hidden="true">{orb}</span></div></div></section>
 """)
 PAGE_TAIL = """<section class="start" id="get"><div class="start-notch island"><div class="start-in">
-<div class="start-text"><h2>Say hey.</h2><p class="lead">Drag it to Applications, paste your free Gemini API key, say “Hey Mint”. The first time, macOS wants one extra yes: <b>Open Anyway</b> in Privacy &amp; Security.</p>
-<p class="line">Or paste one line into Terminal, which asks nothing:</p>
-<div class="cmd"><code>curl -fsSL https://hey-mint.pages.dev/<wbr>install.sh | bash</code></div></div>
+<div class="start-text"><h2>Say hey.</h2><p class="lead">Paste this line into Terminal, add your free Gemini API key, say “Hey Mint”.</p>
+<div class="cmd"><code>curl -fsSL https://hey-mint.pages.dev/<wbr><span class="nb">install.sh | bash</span></code><button type="button" data-copy>Copy</button></div>
+<p class="line">Rather download it? Drag it to Applications. The first time, macOS wants one extra yes: <b>Open Anyway</b> in Privacy &amp; Security.</p></div>
 <div class="pg-end"><a class="btn" href="{download}" data-download>Download for Mac</a><a class="btn dark" href="docs/start">Read how to install it</a></div></div></div></section>
 """ + LANDING_TAIL[:LANDING_TAIL.index("<dialog")] + """<script src="assets/pages.js"></script>
 </body></html>"""

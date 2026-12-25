@@ -8,7 +8,8 @@
 .pg .orb{display:block;box-shadow:none;cursor:default}
 .pg h1{font-size:clamp(2.25rem,6.2vw,5.5rem)}
 .pg-hero .lead{max-width:30em;margin:26px auto 0;color:var(--on-black)}
-.pg-get{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:32px}
+.pg-line{margin-top:32px;font-weight:600}.pg-hero .cmd{margin:12px auto 0;max-width:660px;text-align:left}
+.pg-get{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}
 .pg .btn.dark{background:var(--panel);color:var(--on-black)}
 .pg-need{margin-top:16px;font-size:var(--step-small);color:var(--on-black-2)}
 .pg-row{padding-top:var(--gap)}
