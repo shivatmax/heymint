@@ -342,6 +342,16 @@ def drop_old_secrets() -> bool:
     return bool(old)
 
 
+def expire() -> bool:
+    """Mint Clipboard is off, so nothing writes the history any more: what is too old leaves the file (and its pictures) all the
+    same. -> whether something is left."""
+    _load()
+    cutoff = time.time() - KEEP_DAYS * 86400
+    HISTORY[:] = [h for h in HISTORY if h.get("at", 0) >= cutoff and not h.get("secret")]
+    _save()
+    return bool(HISTORY)
+
+
 def _merged(disk: list) -> list:
     """This process's list with what the other process changed in the file since this one last read it: a row it added
     comes in, a row it deleted stays deleted; this process's own adds, deletes and moves stand. Newest first."""
@@ -471,6 +481,10 @@ def _key_of(h: dict) -> str:
 
 
 def _remember(entry: dict) -> None:
+    from mint.core import parts
+    if not parts.on("clipboard"):                          # (what Mint itself puts there isn't kept either)
+        _pending_label.clear()
+        return
     _load()
     import uuid
     entry["at"] = time.time()
@@ -530,6 +544,11 @@ _pending_label: dict = {}
 
 
 _folder_seen = {"since": time.time(), "names": set(), "checked": 0.0}
+
+
+def _screenshots_since_now() -> None:
+    """The ones taken while Mint Clipboard was off aren't kept."""
+    _folder_seen["since"] = time.time()
 
 
 def _screenshots_saved() -> None:
@@ -680,22 +699,64 @@ def _lite_keeps_history() -> bool:
         return False
 
 
-def start_watching() -> None:
-    """Note each new clipboard content (once a second while someone is there), for history/restore. Mint Lite owns this
+_switched = threading.Event()
+
+
+def switched() -> None:
+    """Mint Clipboard was switched on or off (the full Mint; Mint Lite starts and stops its watcher)."""
+    _switched.set()
+
+
+def _not_kept(count: int | None = None, over: bool = False) -> int | None:
+    """The clipboard's change count when Mint Clipboard was switched on again: what is on it was copied while it was off. In a
+    file, for a Mint that is started again before anything else is copied; `over`: something else was (or the Mac was started
+    again, and counts from the beginning)."""
+    file = STORE / "not-kept"
+    try:
+        if over:
+            file.unlink(missing_ok=True)
+            return None
+        if count is not None:
+            _store().joinpath(file.name).write_text(str(int(count)))
+            return count
+        return int(file.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def start_watching(was_off: bool = False) -> None:
+    """Note each new clipboard content (once a second while someone is there), for history/restore - after `was_off` not
+    what is on the clipboard already: that was copied while Mint Clipboard was switched off. Mint Lite owns this
     (LITE): the full Mint's watcher then only looks every WATCH_LITE_LOOK seconds whether Lite is still there, and takes
     the job over - the history file is shared - when it is not."""
-    global _watch_started, _watch_thread
-    if _watch_started:
+    global _watch_started, _watch_thread, _watch_stop
+    from mint.core import parts
+    if _watch_started or (LITE and not parts.on("clipboard")):
         return
     _watch_started = True
-    _watch_stop.clear()
+    stop = _watch_stop = threading.Event()              # (its own: one that was told to stop and still naps stays stopped)
 
     def watch():
-        last, looked, mint_used_it = -1, time.time(), False
-        while not _watch_stop.is_set():
+        last, looked, mint_used_it, off, not_kept = -1, time.time(), False, was_off, _not_kept()
+        while not stop.is_set():
+            if not parts.on("clipboard"):
+                off = True
+                _switched.wait(WATCH_LITE_LOOK)         # (at once when it is switched on: what is copied from then on is kept)
+                _switched.clear()
+                continue
+            if off:
+                try:
+                    with pools.pool():
+                        off, not_kept, last = False, _board().changeCount(), -1
+                    _not_kept(not_kept)
+                    _screenshots_since_now()
+                except Exception as error:
+                    log.debug("clipboard watch: %s", error)
+                    stop.wait(1.0)
+                    continue
             if _lite_keeps_history():
                 last = -1                               # Lite gone later: a fresh look at what is on the clipboard
-                _watch_stop.wait(WATCH_LITE_LOOK)
+                stop.wait(WATCH_LITE_LOOK)
                 continue
             from mint.tools.everyday import BOARD_LOCK
             if LITE:
@@ -711,12 +772,17 @@ def start_watching() -> None:
                         board = _board()
                         count = board.changeCount()
                         if mint_used_it and not (LITE and lite_client.clipboard_activity()[0]):
+                            if not_kept is not None and last == not_kept != count:
+                                not_kept = _not_kept(count)     # (Mint pasted something and put the same back)
                             last, mint_used_it = count, False
                         elif mint_used_it:
                             pass                            # Mint is still at it: look again in a moment
                         elif count != last:
                             last = count
-                            entry = _snapshot(board) if count not in _own_counts else None
+                            own, skip = count in _own_counts, count == not_kept
+                            if not_kept is not None and not skip:
+                                not_kept = _not_kept(count) if own else _not_kept(over=True)
+                            entry = _snapshot(board) if not own and not skip else None
                             if entry:
                                 _remember(entry)
                         _screenshots_saved()
@@ -725,14 +791,16 @@ def start_watching() -> None:
                 finally:
                     BOARD_LOCK.release()
             _watch_pause()
-    _watch_thread = threading.Thread(target=watch, name="clipboard-watch", daemon=True)
-    _watch_thread.start()
+    thread = threading.Thread(target=watch, name="clipboard-watch", daemon=True)
+    thread.start()                                      # (before stop_watching can see it: it joins)
+    _watch_thread = thread
 
 
 def stop_watching(wait: float = 3.0) -> None:
     """(Tests, and Lite on its way out.) The watcher's loop ends at its next look."""
     global _watch_started
     _watch_stop.set()
+    switched()
     thread = _watch_thread
     if thread is not None and thread is not threading.current_thread():
         thread.join(wait)
@@ -934,6 +1002,10 @@ def undo_put(was: dict) -> str:
 
 def _clipboard(args: dict) -> str:
     action = str(args.get("action") or "get").lower()
+    if action in ("history", "restore", "open", "paste_many"):
+        from mint.core import parts
+        if not parts.on("clipboard"):
+            return f"FAILED: {parts.off_words('clipboard')}"
     text = args.get("text")
     raw = str(args.get("path") or "").strip()
 

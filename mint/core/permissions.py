@@ -58,10 +58,7 @@ LOSES = {
     "automation": "{name} can't work inside Notes, Mail, Music and similar apps.",
 }
 # The same with "Talk to Mint" off: what is left of Mint that needs it.
-IMPORTANT_RESTING = ("microphone", "accessibility")
 LOSES_RESTING = {
-    "microphone": "Dictation and meeting notes can't hear you.",
-    "accessibility": "Dictation can't type, and window shortcuts can't move windows.",
     "screen": "Mint Peek can't show your windows.",
     "input": "The dictation key doesn't work.",
     "calendar": "Meeting notes don't know a call's name from your calendar.",
@@ -212,13 +209,43 @@ _inflight_lock = threading.Lock()
 
 def loses(kind: str, name: str) -> str:
     """What stops working without it, now."""
-    from mint.core import prefs
+    from mint.core import parts, prefs
+    if not prefs.assistant() and kind in ("microphone", "accessibility"):
+        lost = _resting(kind)
+        words = ", and ".join(lost) if lost else "Nothing you have switched on needs it"
+        return f"{words[0].upper()}{words[1:]}."
+    part = {"input": "speech", "calendar": "meetings", "reminders": "meetings", "files": "files"}.get(kind)
+    if not prefs.assistant() and part and not parts.on(part):
+        apps = _apps(kind)
+        return f"{apps} can't use it." if apps else f"Only for {parts.NAMES[part]}, which is off."
     return (LOSES if prefs.assistant() else LOSES_RESTING)[kind].format(name=name)
+
+
+def _apps(kind: str) -> str:
+    """The add-ons that are switched on and need it: "Mint Peek and Mint Quit", "" when there is none."""
+    from mint.tools import mint_apps
+    names = [app.name for app in mint_apps.installed().values() if kind in app.needs and mint_apps.is_on(app.id)]
+    return " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)
+
+
+def _resting(kind: str) -> list[str]:
+    """What is switched on, with "Talk to Mint" off, and doesn't work without it."""
+    from mint.core import parts, prefs
+    speech, meetings = parts.on("speech"), parts.on("meetings")
+    if kind == "microphone":
+        who = " and ".join([*(["dictation"] if speech else []), *(["meeting notes"] if meetings else [])])
+        return [f"{who} can't hear you"] if who else []
+    apps = _apps("accessibility")
+    return [*(["dictation can't type"] if speech else []),
+            *(["the clipboard can't paste for you"] if parts.on("clipboard") else []),
+            *(["Mint Windows can't move windows"] if parts.on("windows") else []),
+            *([f"{apps} can't work"] if apps else [])]
 
 
 def missing_important(statuses: dict) -> list[str]:
     from mint.core import prefs
-    return [kind for kind in (IMPORTANT if prefs.assistant() else IMPORTANT_RESTING) if statuses.get(kind, "allowed") not in ("allowed", CHECKING)]
+    needed = IMPORTANT if prefs.assistant() else [k for k in ("microphone", "accessibility") if _resting(k)]
+    return [kind for kind in needed if statuses.get(kind, "allowed") not in ("allowed", CHECKING)]
 
 
 def _full_disk() -> str:

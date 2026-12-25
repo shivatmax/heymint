@@ -1189,7 +1189,7 @@ class Mint:
         Mint" in a Google Meet was never heard. With listen_in_calls off it
         steps aside completely, as before. Either way it takes the usual
         microphone back 3 s after the call app stops capturing."""
-        from mint.core import prefs
+        from mint.core import parts, prefs
         from mint.voice import devices as audio_devices
         if not hasattr(self.audio, "suspend"):
             return
@@ -1244,6 +1244,9 @@ class Mint:
             from mint.tools import meetings
             if meetings.lite_owns():
                 continue                  # Mint Lite detects, offers and records meetings; this poll only steps aside
+            if not parts.on("meetings"):  # an offer made before it was switched off still goes
+                self._meeting_watch_step(None, time.monotonic(), False, app_gone_known=False)
+                continue
             meeting = self._meeting_poll(users, time.monotonic())
             family = (getattr(self, "_meet_state", None) or {}).get("family") or ""
             holding = bool(family) and any((meetings.browser_bundle(str(u.get("bundle") or ""))

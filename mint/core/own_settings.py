@@ -54,6 +54,10 @@ SWITCHES: list[Setting] = [
                     "notch_search:Search in the notch|notch_switches:Mac switches|notch_windows:Windows|notch_composer:Type in the notch|"
                     "sounds_notch:Notch opening and closing|sounds_tasks:Tasks|sounds_play:Play"),
     *_page("windows", "window_keys_on:Keyboard shortcuts"),
+    *_page("files", "file_actions_on:Mint Files"),
+    *_page("speech", "dictation_on:Mint Dictation"),
+    *_page("clipboard", "clipboard_on:Mint Clipboard", WORDS),
+    *_page("meetings", "meetings_on:Mint Meetings", WORDS),
     *_page("models", "notch_agents_bar:Agents bar under the notch|agent_checks:Check their work|"
                      "agent_open_on_done:Pop up when one finishes"),
     *_page("models", "agent_approvals:Pop up when one asks you something", SAFER),
@@ -84,6 +88,9 @@ CHOICES = (
     ("motion", "How much it moves", "looks", "MOTION", ""),
     ("screenshot_to", "Screenshots go to", "clipboard", "SCREENSHOTS", "screenshot_to"),
 )
+# What people call some of them.
+ALSO = {"file_actions_on": ("files", "file actions"), "dictation_on": ("dictation",),
+        "clipboard_on": ("clipboard", "clipboard history"), "meetings_on": ("meetings", "meeting notes")}
 _IDS = {"mic": "microphone", "instant_commands": "instant_commands", "storage_folder": "storage_folder"}
 _ALL = (SWITCHES + [Setting(key, title, page, FIXED, old) for key, title, page, _, old in CHOICES]
         + [Setting("mic", "Microphone", "voice", old="microphone"),
@@ -115,7 +122,7 @@ def find(words: str) -> Setting | None:
     if not said:
         return None
     for setting in _ALL:
-        if said in (_norm(setting.title), _norm(setting.key), _norm(setting.old)):
+        if said in (_norm(setting.title), _norm(setting.key), _norm(setting.old), *ALSO.get(setting.key, ())):
             return setting
     inside = [s for s in _ALL if " " in _norm(s.title) and f" {_norm(s.title)} " in f" {said} "]
     if inside:
@@ -141,7 +148,7 @@ def where(setting: Setting) -> str:
 
 
 def _value_words(setting: Setting) -> str:
-    value = prefs.get(setting.key)
+    value = parts.on(setting.page) if setting.key in parts.SWITCHED.values() else prefs.get(setting.key)
     choice = next((c for c in CHOICES if c[0] == setting.key), None)
     if choice:
         try:
@@ -193,10 +200,10 @@ def asked_on(setting: Setting, request: str) -> bool:
     said", a condition - refuses.)"""
     said, name = _norm(request), _norm(setting.title)
     words = name.split()
-    phrases = [name] + [" ".join(words[:n]) for n in range(len(words) - 1, 2, -1)]
+    phrases = [name, *ALSO.get(setting.key, ())] + [" ".join(words[:n]) for n in range(len(words) - 1, 2, -1)]
     for phrase in map(re.escape, phrases):
-        found = re.search(rf"\b(?:(?:turn|switch) on (?:the )?{phrase}|enable (?:the )?{phrase}|"
-                          rf"(?:turn|switch) (?:the )?{phrase} (?:setting |switch )?on)\b", said)
+        found = re.search(rf"\b(?:(?:turn|switch) (?:back )?on (?:the )?{phrase}|enable (?:the )?{phrase}|"
+                          rf"(?:turn|switch) (?:the )?{phrase} (?:setting |switch )?(?:back )?on)\b", said)
         if found:
             return not _FILLER.sub(" ", said[:found.start()] + " " + said[found.end():]).split()
     return False
@@ -210,13 +217,14 @@ def change(setting: Setting, value: str) -> str:
     if setting.level == FIXED:
         return (f"NOT CHANGED: '{title(setting)}' is changed in {where(setting)} (it is {_value_words(setting)}). "
                 "Tell the user; open_setup opens it if they want.")
+    now = parts.on(setting.page) if setting.key in parts.SWITCHED.values() else bool(prefs.get(setting.key))
     if value == "toggle":
-        on = not prefs.get(setting.key)
+        on = not now
     elif value in ON or value in OFF:
         on = value in ON
     else:
         return f"NOT CHANGED: say on or off for '{title(setting)}' (or status to read it)."
-    if on == bool(prefs.get(setting.key)):
+    if on == now:
         return f"'{title(setting)}' is already {'on' if on else 'off'}."
     if setting.level == SAFER and not on:
         return (f"NOT CHANGED: '{title(setting)}' protects the user, so it is only turned off by hand, in "

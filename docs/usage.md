@@ -1463,6 +1463,22 @@ Files: `settings.json` (applies within two seconds of an edit; shortcut
 instructions). A stray comma before `}` or `]` in `custom.json` is tolerated; if the file can't be read at all,
 Mint says so once on screen, keeps the last version that worked and never rewrites it.
 
+### Switch off what you don't use
+
+**Settings ▸ General ▸ Switch off what you don't use** has a switch for each of **Dictation**, **Clipboard**, **Files** and
+**Meetings**; the same switch is on top of each one's page. All four are on until you change them. Off, that one doesn't run: its shortcut
+does nothing, its row in the menu bar icon's menu is gone, and nothing listens or watches for it.
+
+- **Clipboard** off: what you copy isn't kept, and the copies that were kept are deleted when they are 7 days old. Pinned clips stay.
+- **Meetings** off: Mint doesn't notice calls or offer notes. A recording that is running is ended and its notes are still written;
+  Copilot stops too.
+  The notes you have stay, and open from the page.
+- **Files** off: the wheel and the item in Finder's right-click menu are gone. Asking Mint to convert a file still works.
+- **Dictation** off: its page still has your last dictations and the voice model, so you can delete them - and what meetings use to write down a call.
+- By voice: "turn off dictation", "turn on the clipboard".
+- Only one shortcut in the way? Clear it in **Settings ▸ Shortcuts**, or on the app's page. Mint Windows, Mint Switches and the
+  add-ons have a switch or **Remove** on their own page.
+
 ### Only the small apps: Talk to Mint off
 
 **Settings ▸ General ▸ Talk to Mint** switches off everything that is the assistant: the voice and the wake word, the chat, the orb

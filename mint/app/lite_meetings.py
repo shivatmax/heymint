@@ -165,6 +165,13 @@ class Detector:
         state["offered"] = True
         return self.label(meeting)
 
+    def forget(self) -> None:
+        """No call is being followed any more: its offer goes."""
+        if self.state["key"]:
+            self.m.call_ended(app_gone=False)
+        self.state.update(key="", since=0.0, offered=False, gone=0.0, family="", hidden=False)
+        self.users_seen = self.holding = False
+
     def label(self, meeting: dict) -> str:
         user = meeting.get("user") or {}
         if self.m.is_native_call_app(str(user.get("bundle") or "")):
@@ -315,17 +322,25 @@ class Service:
                                              start=lambda: self.record())
         self.stopped = threading.Event()
         self.thread: threading.Thread | None = None
+        self.resting = False                                   # switched off (rest), not quitting
+        self._hooked = False                                   # the pill hears of changes
+        self._timer: threading.Timer | None = None             # the next look at unfinished meetings
         self._own_watcher = watcher is _UNSET
         self.watcher = None if watcher is _UNSET else watcher
 
     # --- life ---------------------------------------------------------------------------------------------------------------
 
     def start(self) -> None:
+        if self.thread is not None:                            # (switched off and on again: a loop of its own)
+            self.stopped = threading.Event()
+        self.resting = False
         sweep_copilot()                                        # a killed Copilot worker may have left a recorder
         self.m.LITE = True
-        self.m.on_change(self.refresh)
+        if not self._hooked:
+            self._hooked = True
+            self.m.on_change(self.refresh)
         self.check_recorder()
-        if self._own_watcher:
+        if self._own_watcher and self.watcher is None:
             try:
                 from mint.voice import mic_events
                 watcher = mic_events.Watcher()
@@ -361,9 +376,9 @@ class Service:
     def schedule_resume(self, delay: float) -> None:
         def tick() -> None:
             self._resume()
-            if not self.stopped.is_set():
+            if self._timer is timer and not self.stopped.is_set():
                 self.schedule_resume(RESUME_EVERY)
-        timer = threading.Timer(delay, tick)
+        timer = self._timer = threading.Timer(delay, tick)
         timer.daemon = True
         timer.start()
 
@@ -379,14 +394,17 @@ class Service:
 
     def _loop(self) -> None:
         from mint.core import powerstate
-        while not self.stopped.is_set():
+        stopped = self.stopped
+        while not stopped.is_set():
             generation = powerstate.generation()               # read BEFORE the look: a wake during it ends the nap at once
             try:
                 delay = self.detector.step()
             except Exception:
                 log.warning("meeting detector", exc_info=True)
                 delay = POLL_AWAY
-            if self.stopped.is_set():
+            if stopped.is_set():
+                if self.resting:
+                    self.detector.forget()                     # (a look that took longer than rest() waited)
                 return
             watcher = self.watcher
             if watcher is not None and getattr(watcher, "installed", False) and not self.detector.busy():
@@ -403,6 +421,25 @@ class Service:
                 self.m.stop()
         except Exception:
             log.warning("stopping the recording on exit", exc_info=True)
+
+    def rest(self) -> None:
+        """Mint Meetings was switched off (not on the main thread: a recording takes a moment to end). Its notes are still
+        written, and the pill says so; then nothing of it runs until start()."""
+        self.resting = True
+        self.stopped.set()
+        try:
+            self.m.switched_off()
+        except Exception:
+            log.warning("stopping the recording", exc_info=True)
+        if self._timer is not None:
+            self._timer.cancel()
+        event = getattr(self.watcher, "event", None)
+        if event is not None:
+            event.set()                                        # (the loop sleeps in it for up to a minute)
+        if self.thread is not None:
+            self.thread.join(5.0)
+        self.detector.forget()
+        self.refresh()
 
     # --- the pill -------------------------------------------------------------------------------------------------------------
 

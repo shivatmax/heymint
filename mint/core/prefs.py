@@ -134,6 +134,11 @@ DEFAULTS: dict = {
     # "Talk to Mint" (Settings ▸ General). Off: the full Mint - voice, chat, notch, jobs - never loads (launcher/ear), and
     # everything that is Mint Lite's goes on: dictation, clipboard, meetings, files, windows, the Mint apps.
     "assistant_on": True,
+    # The small apps that come with Mint, each on its own page of Settings ▸ Mint apps and in General (core/parts.on). Off, nothing
+    # of it runs: no shortcut, no menu row, nothing noted down. (File Actions' switch is "file_actions_on".)
+    "dictation_on": True,
+    "clipboard_on": True,
+    "meetings_on": True,
     "voice": True,
     "mic": True,
     # ⌘J opens the console and closes it again; Esc closes it too. "close" is
@@ -455,8 +460,13 @@ def _migrate(values: dict) -> bool:
 
 def assistant() -> bool:
     """Is "Talk to Mint" on?"""
-    value = get("assistant_on")
-    return not (isinstance(value, (bool, int, float)) and value == 0)       # (a 0 typed by hand too: launcher/ear reads it so)
+    return is_on("assistant_on")             # (launcher/ear reads it the same way)
+
+
+def is_on(key: str) -> bool:
+    """A switch that is on unless somebody switched it off (a 0 typed by hand too)."""
+    value = get(key)
+    return not (isinstance(value, (bool, int, float)) and value == 0)
 
 
 def is_set(key: str) -> bool:

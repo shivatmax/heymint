@@ -365,6 +365,19 @@ automation is waited for. The launcher (about 10 MB) then only watches `settings
   Switched on while Settings is still downloading or installing something, Mint starts when that is done (30 minutes at most); the
   page says so and has "Start now".
 
+## Dictation, Clipboard, Files and Meetings, on or off
+
+`mint.core.parts.SWITCHED` maps each of the four to its setting (`dictation_on`, `clipboard_on`, `file_actions_on`, `meetings_on`; all true
+unless switched off), and `parts.on(key)` is the one question everybody asks: Lite, the full Mint's fallbacks, both menus, the tools and Settings.
+
+- **Mint Lite** loads the code of what is on (`Lite.load`); `Lite.follow_parts` starts and stops them, one change at a time, when a
+  setting changes in any process. It keeps claiming the job of one that is off in `lite.pid` ("owns"), so the full Mint doesn't take it over.
+- **What was kept** still goes when it is due: with the clipboard off, Lite looks once a day for copies older than 7 days (`Lite.old_copies`).
+  The same for meetings: an unfinished recording still gets its notes (`Lite.old_meetings`).
+- A tool that is asked for one that is off answers with `parts.off_words(key)`: where to turn it on. What needs none of it still works:
+  "make this a PDF" converts the file with Mint Files off, and a copy or a screenshot Mint makes goes on the clipboard (without a history).
+- All four share Lite's process and most of its imports, so one that is off saves little memory (0.3 to 1 MB each); what goes is its work.
+
 ## What a resting Mint costs
 
 The Mac's quick switches are one list, `mint.tools.switches` (each with its way to read and to change the Mac), used by

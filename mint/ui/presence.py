@@ -18,7 +18,7 @@ import AppKit
 import objc
 from PyObjCTools import AppHelper
 
-from mint.core import hotkeys, prefs
+from mint.core import hotkeys, parts, prefs
 from mint.ui import effects
 from mint.ui.hud import HUD
 from mint.ui.menubar import (  # noqa: F401 - the face moved to menubar.py
@@ -233,7 +233,7 @@ class Presence:
             print(f"  [shortcut: {hotkeys.display(keys['talk'])} - talk to {prefs.name()} without the wake word]",
                   flush=True)
         self._register_talk_hold(keys)
-        if keys.get("clipboard") and "clipboard_key" not in self._lite_owned:
+        if keys.get("clipboard") and "clipboard_key" not in self._lite_owned and parts.on("clipboard"):
             from mint.app import lite_client
             from mint.ui import clipboard_window
 
@@ -244,7 +244,7 @@ class Presence:
                 print(f"  [shortcut: {hotkeys.display(keys['clipboard'])} opens the clipboard]", flush=True)
         if keys.get("hide") and self.hud is not None and self._hotkeys.register(keys["hide"], self.hud.toggle_hidden):
             print(f"  [shortcut: {hotkeys.display(keys['hide'])} hides or shows {prefs.name()}]", flush=True)
-        if "files" not in self._lite_owned and prefs.get("file_actions_on") is not False:
+        if "files" not in self._lite_owned and parts.on("files"):
             from mint.app import lite_client
             from mint.tools import file_ops
 
@@ -296,6 +296,9 @@ class Presence:
         if getattr(self, "_dictation_hold", None) is not None:
             self._dictation_hold.stop()
             self._dictation_hold = None
+        if not parts.on("speech"):
+            dictation.switched_off()
+            return
         if "dictation" in self._lite_owned:
             print("  [dictation: Mint Lite owns the key]", flush=True)
             return
@@ -403,11 +406,13 @@ class Presence:
             if meetings.is_recording():
                 seconds = int(meetings.elapsed())
                 self._row(menu, f"● Stop recording ({seconds // 60}:{seconds % 60:02d})", "meeting:stop")
-            else:
+            elif parts.on("meetings"):
                 self._row(menu, "Record meeting", "meeting:start")
-            self._row(menu, "Meeting notes", "meeting:folder")
-            clip_key = hotkeys.display(prefs.get("shortcuts").get("clipboard", ""))
-            self._row(menu, "Clipboard" + (f"  {clip_key}" if clip_key else ""), "clipboard:open")
+            if parts.on("meetings"):
+                self._row(menu, "Meeting notes", "meeting:folder")
+            if parts.on("clipboard"):
+                clip_key = hotkeys.display(prefs.get("shortcuts").get("clipboard", ""))
+                self._row(menu, "Clipboard" + (f"  {clip_key}" if clip_key else ""), "clipboard:open")
         except Exception:
             pass
         try:

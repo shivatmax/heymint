@@ -51,6 +51,8 @@ def scratch(monkeypatch, tmp_path):
     monkeypatch.setattr(clip_tools, "_hist_stamp", [None])
     monkeypatch.setattr(lite_client, "_in_lite", [False])
     monkeypatch.setattr(clip_tools, "HISTORY", [])
+    for owner, name in ((dictation, "NO_SDK"), (dictation, "PILL_ALWAYS"), (dictation, "LEVEL_HOOK"), (dictation._rec, "on_change")):
+        monkeypatch.setattr(owner, name, getattr(owner, name))       # (Lite.load sets these for good)
     monkeypatch.setattr(dictation, "PILL_ALWAYS", False)
     yield folder
     clip_tools.stop_watching()
@@ -1209,7 +1211,7 @@ def test_turning_file_actions_back_on_re_arms_the_keys_in_lite_and_mint(monkeypa
         from mint.app import main as main_module
     except ImportError:
         from mint import main as main_module
-    assert 'key in ("shortcuts", "file_actions_on")' in Path(main_module.__file__).read_text(), \
+    assert 'key == "shortcuts" or key in parts.SWITCHED.values()' in Path(main_module.__file__).read_text(), \
         "Mint's fallback registers again on the same change"
 
 

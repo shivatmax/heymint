@@ -996,7 +996,8 @@ def _fire(event: dict) -> None:
 
 def _watch_step(stop, briefed: set) -> bool:
     """One round of the watch. False when asked to stop."""
-    if not _pref("meeting_brief", True):
+    from mint.core import parts
+    if not _pref("meeting_brief", True) or not parts.on("meetings"):
         return not stop.wait(RECHECK_SECONDS)
     lead = _int_pref("meeting_brief_lead_sec", 60, 0, 3600)
     now = _now()

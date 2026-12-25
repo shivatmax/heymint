@@ -3,7 +3,10 @@
 """The parts of Mint that are there only for who wants them: Mint Windows and Mint Switches. Settings ▸ Mint apps offers them
 under "Get more", like the apps that are downloaded (tools/mint_apps.py); their code is small and comes with Mint, so Install
 is at once and works offline. Without one there is no tab, no menu, no shortcut and no page of it, and its code isn't loaded.
-What people say works either way ("put Chrome on the left", "dark mode"): that is Mint, not one of these."""
+What people say works either way ("put Chrome on the left", "dark mode"): that is Mint, not one of these.
+
+The four that everybody has - Dictation, Clipboard, Files and Meetings - can be switched off instead (`on`): their pages stay,
+and nothing of them runs."""
 
 from __future__ import annotations
 
@@ -16,6 +19,8 @@ log = logging.getLogger("mint.core.parts")
 
 OPTIONAL = {"windows": "Mint Windows", "switches": "Mint Switches"}
 PREF = "mint_parts"
+SWITCHED = {"speech": "dictation_on", "clipboard": "clipboard_on", "files": "file_actions_on", "meetings": "meetings_on"}
+NAMES = {"speech": "Mint Dictation", "clipboard": "Mint Clipboard", "files": "Mint Files", "meetings": "Mint Meetings"}
 
 
 refused: set = set()                                 # Remove was asked for and macOS didn't let it be done
@@ -33,6 +38,17 @@ def has(key: str) -> bool:
     if key not in OPTIONAL:
         return True
     return _chosen().get(key) is True
+
+
+def on(key: str) -> bool:
+    """Does it run? Off: no shortcut, no menu row, nothing watched or noted down."""
+    pref = SWITCHED.get(key)
+    return prefs.is_on(pref) if pref else has(key)
+
+
+def off_words(key: str) -> str:
+    """What Mint answers when something of one that is off is asked for."""
+    return f"{NAMES[key]} is off. Turn it on in Settings ▸ Mint apps ▸ {NAMES[key]}."
 
 
 def _set(key: str, on: bool) -> None:

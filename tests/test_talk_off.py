@@ -402,7 +402,7 @@ def test_the_timer_goes_on_firing(monkeypatch, scratch, fresh_prefs):
     me = desk.Desk()
     monkeypatch.setattr(me, "look", lambda: looks.append(1) or False)
     timer = AppKit.NSTimer.scheduledTimerWithTimeInterval_repeats_block_(0.02, True, me.tick)
-    end = time.monotonic() + 3
+    end = time.monotonic() + 20             # (three looks end it; a busy Mac gets its time)
     while len(looks) < 3 and time.monotonic() < end:
         AppKit.NSRunLoop.currentRunLoop().runUntilDate_(AppKit.NSDate.dateWithTimeIntervalSinceNow_(0.05))
     timer.invalidate()

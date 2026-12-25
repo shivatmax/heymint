@@ -507,6 +507,10 @@ def unprime() -> None:
 
 
 def start(hands_free: bool = False) -> None:
+    from mint.core import parts
+    if not parts.on("speech"):                         # (switched off while the key was going down)
+        unprime()
+        return
     with _lock:
         if _state.get("mode") == "recording":          # (the one before may still be being written: that goes on)
             return
@@ -538,17 +542,25 @@ def cancel() -> None:
         print(f"  {time.strftime('%H:%M:%S')} [dictation: cancelled]", flush=True)
 
 
+_handing = [0]                         # finish() on its way from "that was all" to having the words
+
+
 def finish() -> None:
     """Stop recording, write it down, paste it. Runs the slow part on its own thread."""
     with _lock:
         if _state.get("mode") != "recording":
             return
         _state.update(mode="writing", stopped=time.time())
+        _handing[0] += 1
         nudge.poke()
-    _live_stop()                       # previews end the instant the key is let go
-    _live_view("working")
-    slept = getattr(_rec, "slept", bool)()      # held while the Mac slept: nobody waits for a paste any more
-    pcm = _rec.end()
+    try:
+        _live_stop()                   # previews end the instant the key is let go
+        _live_view("working")
+        slept = getattr(_rec, "slept", bool)()  # held while the Mac slept: nobody waits for a paste any more
+        pcm = _rec.end()
+    finally:
+        with _lock:
+            _handing[0] -= 1
     _state["slept"] = slept
     job = dict(_state)                          # its own app, times and pill: a newer dictation may start meanwhile
     before = _writer[0]
@@ -594,6 +606,15 @@ def tap() -> bool:
     if hands_free:
         finish()
     return hands_free
+
+
+def switched_off() -> None:
+    """Mint Dictation was switched off: what is being said is still typed, and a key that just went down records nothing."""
+    finish()
+    until = time.monotonic() + 1.0
+    while _handing[0] and time.monotonic() < until:        # (the key was let go at this very moment: those words first)
+        time.sleep(0.005)
+    unprime()
 
 
 def toggle() -> None:

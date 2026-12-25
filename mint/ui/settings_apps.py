@@ -30,7 +30,8 @@ APPS = (("windows", "Halves, corners, all windows at once"), ("switches", "Dark 
 TILE_H, SCENE_H, GAP = 146.0, 88.0, 14.0             # (three rows fit the window)
 STAGE = (120.0, 72.0)                    # the scene's own points, in the middle of its band
 MOVE = 0.42                              # s
-WATCHED = ("window_keys_on", "window_keys", "notch_switches", "notch_mode", "file_actions_on", "shortcuts", "meeting_auto_record", "mint_apps", "assistant_on", parts.PREF)
+WATCHED = ("window_keys_on", "window_keys", "notch_switches", "notch_mode", "shortcuts", "meeting_auto_record", "mint_apps", "assistant_on", parts.PREF,
+           *parts.SWITCHED.values())
 
 
 def status(key: str) -> tuple:
@@ -47,9 +48,10 @@ def status(key: str) -> tuple:
     if key == "switches":
         return ("Off", False) if not prefs.get("notch_switches") else \
             ("In the notch", True) if prefs.get("notch_mode") else ("Notch is off", False)
+    if key in parts.SWITCHED and not parts.on(key):
+        return "Off", False
     if key == "files":
-        return (hotkeys.display(keys.get("files") or "") or "On", True) if prefs.get("file_actions_on") is not False \
-            else ("Off", False)
+        return (hotkeys.display(keys.get("files") or "") or "On", True)
     if key == "speech":
         words = hotkeys.display(keys.get("dictate") or "")
         other = hotkeys.display(keys.get("dictate_toggle") or "")

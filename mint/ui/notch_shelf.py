@@ -1037,7 +1037,9 @@ class ShelfView:
         self._item(menu, f"Open {len(chosen)} Items" if many else "Open", "open", "arrow.up.forward.app")
         self._item(menu, "Show in Finder", "reveal", "folder")
         self._item(menu, "Copy", "copy", "doc.on.doc")
-        self._item(menu, "Convert & More", "file_actions", "wand.and.stars")
+        from mint.core import parts
+        if parts.on("files"):
+            self._item(menu, "Convert & More", "file_actions", "wand.and.stars")
         menu.addItem_(AppKit.NSMenuItem.separatorItem())
         self._item(menu, f"Remove {len(chosen)} from Shelf" if many else "Remove from Shelf", "remove", "xmark.circle")
         return menu

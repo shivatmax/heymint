@@ -20,7 +20,7 @@ import time
 import AppKit
 from PyObjCTools import AppHelper
 
-from mint.core import prefs
+from mint.core import parts, prefs
 from mint.ui import feel
 
 ENGINES = [("auto", "Automatic", ("sparkles", (0.55, 0.45, 0.95)), "On this Mac once a model is downloaded"),
@@ -258,9 +258,38 @@ def _more_rows(p, facts: dict, name: str) -> None:
     _meetings_rows(p, facts, name)
 
 
+def _language_row(win, page) -> None:
+    from mint.voice import local_speech
+    win._row_popup(page, "speech_language", "Language you speak", local_speech.LANGUAGES,
+                   "Detect it: the model works it out. Pick one when it guesses wrong (English-only models ignore "
+                   "this).", w=200)
+
+
+def _words_row(win, page) -> None:
+    win._row_text(page, "dictation_words", "Names, product words, jargon", "Brightlane, Ishaan, Rohan",
+                  "Comma-separated. Near-misses are corrected (“Bright Lane” → “Brightlane”), in both engines.",
+                  w=280)
+
+
 def page(win, page, facts: dict) -> None:
-    from mint.voice import local_speech, speech_text
+    from mint.voice import speech_text
     name = prefs.name()
+
+    on = win._feature_head(page, "speech")
+    page.end()
+    if not on:                                           # what is still on this Mac: the last words, and a model's 700 MB
+        if facts.get("history"):
+            _recent_card(win, page, facts)
+        meetings = parts.on("meetings")                  # (they are written down with the same model and words)
+        if meetings or any(m.get("installed") and not m.get("role") for m in facts.get("models", [])):
+            _model_card(win, page, facts)
+        if meetings:
+            page.section("For your meetings", ("video.fill", MODEL_RGB))
+            _language_row(win, page)
+            _words_row(win, page)
+            _meetings_rows(page, facts, name)
+            page.end()
+        return
 
     if _fn_wanted():
         page.section("The fn key")
@@ -284,17 +313,13 @@ def page(win, page, facts: dict) -> None:
                   size=12, alpha=0.7)
     win._row_popup(page, "dictation_engine", "Written down by", ENGINES, w=220, on_change=lambda: win.refresh(
         keep_scroll=True))
-    win._row_popup(page, "speech_language", "Language you speak", local_speech.LANGUAGES,
-                   "Detect it: the model works it out. Pick one when it guesses wrong (English-only models ignore "
-                   "this).", w=200)
+    _language_row(win, page)
     page.end()
 
     _model_card(win, page, facts)
 
     page.section("Words to spell exactly")
-    win._row_text(page, "dictation_words", "Names, product words, jargon", "Brightlane, Ishaan, Rohan",
-                  "Comma-separated. Near-misses are corrected (“Bright Lane” → “Brightlane”), in both engines.",
-                  w=280)
+    _words_row(win, page)
     handy = facts.get("handy_words") or []
     mine = {w.lower() for w in speech_text.words_from(prefs.get("dictation_words"))}
     missing = [w for w in handy if w.lower() not in mine]
