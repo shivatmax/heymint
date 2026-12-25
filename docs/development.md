@@ -138,11 +138,11 @@ make test        # offline checks, in parallel (pytest-xdist), then the timing t
                  # workers = min(cores, RAM in GB / 2), at least 2 (an 8 GB Mac gets 4); `make test WORKERS=6` overrides
 make test-serial # the same, one at a time: for a failure that only shows up in parallel
 make test-all    # also the checks that use the network, AppleScript and ~/Documents/Mint (and real Vision text recognition)
-make ci          # everything CI checks, on Python 3.11, 3.12 and 3.13 (PYTHONS=3.13 for one)
+make ci          # everything CI checks, on Python 3.12, which the app ships with (PYTHONS="3.11 3.12 3.13" for all)
 ```
 
 **Before you push, run `make ci`.** It runs the same steps as GitHub's CI (licence headers, no personal or
-local-only files, ruff, the Swift builds, the tests in UTC on each Python) with no retries, so a pull request
+local-only files, ruff, the Swift builds, the tests in UTC on Python 3.12) with no retries, so a pull request
 goes up once and green. The tests run with an empty temporary home folder, like a fresh runner, so your own
 Mint files and a running Hey Mint neither change the result nor get changed (the guard against tests
 writing real files watches that home). `make test` gets an empty home too (`own_home` in `tests/conftest.py`);

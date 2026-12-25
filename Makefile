@@ -46,8 +46,8 @@ test-serial:     ## Offline checks one at a time (slower; for debugging a parall
 test-all:        ## Also the checks that use the network, AppleScript and ~/Documents/Mint
 	MINT_INTEGRATION=1 $(PY) -m pytest
 
-ci:              ## Everything GitHub's CI checks, here, before you push (PYTHONS=3.13 for one version)
-	PYTHONS="$(or $(PYTHONS),3.11 3.12 3.13)" scripts/ci_local.sh
+ci:              ## Everything GitHub's CI checks, here, before you push (PYTHONS="3.11 3.12 3.13" for every Python)
+	PYTHONS="$(or $(PYTHONS),3.12)" scripts/ci_local.sh
 
 lint:            ## Syntax errors, undefined names and licence headers
 	$(PY) -m ruff check mint tests scripts guide
