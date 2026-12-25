@@ -56,6 +56,9 @@ def add(kind: str, state: str, title: str, answer: str, *, card: bool = True, go
         del _items[KEEP:]
     from mint.core import nudge
     nudge.poke()
+    if state == "done":
+        from mint.app import star
+        star.note_done()
     return item
 
 

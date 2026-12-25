@@ -1048,6 +1048,9 @@ click it to open the chat.
   - **Outcomes stay findable.** If you weren't looking, a quiet card shows how screen work or a job ended ("Done",
     "Stopped" with what had been done, "I stopped waiting" with Ask again). **Recent** in the menu bar menu lists the last
     ten (kept while Mint runs).
+  - **One ask, once.** After five finished jobs (screen work or background jobs), the first at least three days ago, a card
+    asks if you'd like to star Mint on GitHub. It holds back while a job runs and when Mint can tell you're in a call or
+    recording, leaves by itself, and never comes back. The button only opens the page in your browser; Mint sends nothing.
   - **Try again and "carry on"** tell the new run what the earlier try already did, so nothing is sent or made twice.
   - **Changing your mind** also works while a question waits: the change goes to that request, which plans again. A change
     is never a yes. A correction to a background job reaches the screen part it is running.
