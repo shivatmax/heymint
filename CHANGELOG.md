@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.10.0 (2026-12-26)
+
 - **Slack huddles in the browser are noticed.** With Slack open in Chrome, Brave, Edge, Arc or Safari, Mint never saw a huddle: no
   button and no recording, even with Slack huddles set to Always. Slack puts a huddle in a window without a web address, and Mint only
   looked at addresses. The notes are named after the conversation, like "Huddle with Ana Ruiz".
