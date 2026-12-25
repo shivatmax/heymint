@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Slack huddles in the browser are noticed.** With Slack open in Chrome, Brave, Edge, Arc or Safari, Mint never saw a huddle: no
+  button and no recording, even with Slack huddles set to Always. Slack puts a huddle in a window without a web address, and Mint only
+  looked at addresses. The notes are named after the conversation, like "Huddle with Ana Ruiz".
+- **Calls in the browser get their real name again.** Mint never received the titles of your browser's tabs, so a call without a
+  calendar event was always "Google Meet call". Now it is "Weekly sync", if that is what the tab says.
+- **A second Chrome no longer hides your call.** When a coding agent had its own Chrome open, Mint could look at that one instead of yours.
 - **Only want the small apps? Turn the voice off.** Settings ▸ General has a new switch, **Talk to Mint**. Off, the voice, the chat, the
   notch and Mint's jobs are not loaded at all, which frees about 230 MB of memory, and nothing listens for "Hey Mint". Dictation, the
   clipboard, meetings, files, window shortcuts and the add-ons go on. Mint Switches lives in the notch, so it rests too. New people can pick

@@ -110,6 +110,12 @@ not the front app. They open on the display with the call window (the front app'
 the mouse. While one is on screen a `SpaceWatcher` listens for Space and display changes (notifications only, no timer;
 registered when the window appears, removed when it goes) and moves it to the display the user is on and to the front.
 
+**Calls in a browser** (`meetings.meeting_tabs`). A browser on the microphone is a call only while one of its tabs is one: by its
+address (`MEETING_SITES`), or, for a Slack huddle, a window with no address and Slack's title next to an open Slack tab
+(`huddle_window`: Slack fills an `about:blank` window from its own tab). Every running copy of Chrome,
+Brave or Edge is asked for its tabs by process number (`browser_tabs`): a script by name may reach a coding agent's own Chrome,
+often one with no window. Safari and Arc, and a copy that doesn't answer, are asked with that script.
+
 **Who said what** (`mint.tools.meeting_speakers`, `meeting_active`). Once the call has ended, the notes worker cuts the call
 track where the speaker changes (Sortformer's turns only mark where; `speaker_runs`, `cut_windows`), gives every piece a
 CAM++ voiceprint (the voice lock's model, loaded for the job and freed) and groups the pieces of the whole call into
