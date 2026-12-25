@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.11.0 (2026-12-26)
+
 - **Mint Clipboard 2: keep more, your way.** Choose how long copies are kept (1, 7, 14 or 30 days, 3 months, a year, or until you delete
   them), how many (up to 3,000) and how much space pictures may use. It was always 7 days and 150 clips, and 150 was often reached
   long before the 7 days; it starts with 500 now. Leave out pictures, files or whole apps, keep bold text and tables, pause it for a while,
