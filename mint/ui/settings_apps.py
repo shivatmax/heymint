@@ -60,6 +60,9 @@ def status(key: str) -> tuple:
         words = hotkeys.display(keys.get("clipboard") or "")
         return (words, True) if words else ("No shortcut", False)
     if key == "meetings":
+        from mint.tools import meeting_needs
+        if meeting_needs.missing():
+            return "Needs setup", False
         return ("Records by itself", True) if prefs.get("meeting_auto_record") else ("Asks first", True)
     return "", True
 

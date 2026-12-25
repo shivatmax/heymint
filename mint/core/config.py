@@ -9,15 +9,19 @@ import sys
 from pathlib import Path
 
 
-def _load_dotenv() -> None:
-    """Read ../.env into the environment, without overriding what is already set.
+FROM_FILE: dict[str, str] = {}          # what _load_dotenv put into the environment
 
-    run.sh sources .env itself, but the app bundle and launchd do not, so the
-    package loads it too. Accepts `KEY=value` and `export KEY=value`.
-    """
-    path = Path(__file__).resolve().parents[2] / ".env"
+
+def env_file() -> Path:
+    return Path(__file__).resolve().parents[2] / ".env"
+
+
+def read_dotenv() -> dict[str, str]:
+    """NAME -> value in ../.env as it is now ({} without one). Accepts `KEY=value` and `export KEY=value`."""
+    out: dict[str, str] = {}
+    path = env_file()
     if not path.exists():
-        return
+        return out
     for raw in path.read_text(errors="surrogateescape").splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
@@ -26,8 +30,19 @@ def _load_dotenv() -> None:
             line = line[len("export "):]
         key, _, value = line.partition("=")
         key, value = key.strip(), value.strip().strip('"').strip("'")
-        if key and value and key not in os.environ:
-            os.environ[key] = value
+        if key and value:
+            out.setdefault(key, value)
+    return out
+
+
+def _load_dotenv() -> None:
+    """Read ../.env into the environment, without overriding what is already set.
+
+    run.sh sources .env itself, but the app bundle and launchd do not, so the package loads it too.
+    """
+    for key, value in read_dotenv().items():
+        if key not in os.environ:
+            os.environ[key] = FROM_FILE[key] = value
 
 
 _load_dotenv()

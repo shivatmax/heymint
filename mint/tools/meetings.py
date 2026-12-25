@@ -1124,6 +1124,11 @@ def start(title: str = "", video: bool = False, mic: bool = True) -> str:
         _view["mode"] = "full"
     changed()
     try:
+        from mint.tools import meeting_needs
+        needs = meeting_needs.missing(fresh=True, ask=True)
+        if needs:                                  # nothing could write it down or make notes of it: not recorded
+            _drop(rec)
+            return meeting_needs.short(needs)
         binary = recorder_path()
         if binary is None:
             _drop(rec)
@@ -2276,6 +2281,7 @@ def write_notes(folder: Path, transcript: str, meta: dict) -> tuple[str, str]:
                   + (spelling + "\n" if spelling else "") + "\n" + prompt)
     except Exception:
         log.info("who is who", exc_info=True)
+    llm.check_brain()               # (the notes worker is a new process: it does not know yet whether Claude is signed in)
     text, model = llm.think(prompt, NOTES_MODELS, kind="meeting notes", with_model=True, errors=True)
     text = (text or "").strip()
     if template is not None:
@@ -2961,6 +2967,8 @@ def _worker_main(argv: list[str]) -> int:
     """`process <folder>`: transcript, speakers and notes for one recorded meeting, then the notification. 0 written (done
     or partial), 1 failed, 2 bad arguments, 3 another process is already writing it."""
     if len(argv) == 2 and argv[0] in ("live", "review") and Path(argv[1]).is_dir():
+        from mint.core import llm
+        llm.check_brain()                # (a new process: see write_notes)
         return _v2_worker(argv[0], Path(argv[1]))
     if len(argv) != 2 or argv[0] != "process":
         print("usage: python -m mint.tools.meetings process|live|review <meeting folder>", file=sys.stderr)

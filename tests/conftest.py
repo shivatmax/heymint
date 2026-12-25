@@ -783,6 +783,19 @@ def _private_usage(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _meetings_are_set_up(monkeypatch):
+    """Whether a call may be recorded depends on this Mac's keys, voice model and plans (meeting_needs.py): in tests all is
+    there. tests/test_meeting_needs.py puts the real check back."""
+    try:
+        from mint.tools import meeting_needs
+    except ImportError:
+        yield
+        return
+    monkeypatch.setattr(meeting_needs, "missing", lambda fresh=False, ask=False: "")
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_real_banners(monkeypatch):
     """everyday.notify() shows a real macOS notification through osascript ("Connected to A." from a connector
     test appeared on the user's screen): off in tests, recorded in `everyday.SHOWN_IN_TESTS`."""

@@ -246,6 +246,18 @@ HURRY = ("pointing", "translate screen", "rewrite", "dictation")
 STRONGER = {"translate": "claude-sonnet-5-5"}
 
 
+def check_brain() -> None:
+    """Ask the chosen plan once whether it is signed in (blocking: 0.3-1 s, up to ~20 s when it hangs). For a process that has just
+    started and is about to think: it knows nothing yet, and "unknown" goes to Gemini - which may have no key at all."""
+    try:
+        from mint.agents import agy_plan, claude_plan, codex_plan
+        for plan in (claude_plan, codex_plan, agy_plan):
+            if _brain_scope() and plan.enabled():
+                plan.status()
+    except Exception:
+        log.info("checking the thinking brain", exc_info=True)
+
+
 def claude_model(kind: str = "") -> str:
     """The Claude model for this kind of work: the user's choice, raised to STRONGER[kind] only from Haiku."""
     from mint.agents import claude_plan

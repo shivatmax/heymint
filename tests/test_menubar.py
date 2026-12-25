@@ -584,7 +584,7 @@ def test_record_meeting_starts_and_stops_through_lites_own_meetings(scratch, mon
     helper = make_lite(Bar())
     calls = []
     try:
-        monkeypatch.setattr(helper.meetings, "cmd_start", lambda request: calls.append("start") or {"ok": True})
+        monkeypatch.setattr(helper.meetings, "record", lambda: calls.append("start"))
         monkeypatch.setattr(helper.meetings, "cmd_stop", lambda request: calls.append("stop") or {"ok": True})
         monkeypatch.setattr(helper, "recording_seconds", lambda: None)
         helper.toggle_recording()

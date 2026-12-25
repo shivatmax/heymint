@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A call Mint can't write down is no longer recorded.** Without a Gemini key (or the voice model and your Claude, ChatGPT or Google AI
+  plan), Mint used to record the call, show "Writing notes…" and then fail. Now it says what is missing: a small pop-up the first time a
+  call comes and the first time you turn recording on, and a notice on Settings ▸ Mint Meetings until it is done, with buttons to add the
+  key or get the voice model. Once it's there, calls are offered again, even the one you are on.
+- **Meeting notes on your Claude, ChatGPT or Google AI plan work without a Gemini key.** The part of Mint that writes them did not know yet that
+  you were signed in, asked Gemini instead, and failed without a key.
+- **Small texts in the meeting pill** no longer lose their last letters.
+
 ## 1.10.0 (2026-12-26)
 
 - **Slack huddles in the browser are noticed.** With Slack open in Chrome, Brave, Edge, Arc or Safari, Mint never saw a huddle: no

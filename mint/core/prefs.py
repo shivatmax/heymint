@@ -213,6 +213,7 @@ DEFAULTS: dict = {
     "storage_folder": "",
     "meeting_offer": True,
     "dictation_live_text": True,   # dictation: the words show live under the notch while you talk (local model only)
+    "meeting_needs_told": [],       # where "meetings need a key / the voice model" was said already (meeting_needs.py)
     "meeting_auto_record": False,   # a detected meeting starts recording by itself (the small recorder shows it)
     "meeting_end_grace": 45,        # seconds after the call app lets go of the mic and the sound before recording stops
     "meeting_keep_audio": True,

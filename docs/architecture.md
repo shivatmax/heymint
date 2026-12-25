@@ -82,6 +82,16 @@ rewrite the transcript text; titles, companies and the other terms are hints to 
 `AUTO_RETRIES` times at most and only within a week (`auto_retries` in `meta.json`). When not one piece of the audio
 could be transcribed, the meeting is "failed": no notes are written and an earlier transcript stays.
 
+**What a recording needs** (`meeting_needs`). `missing()` asks whether a call could become notes: something that writes it down (a Gemini key,
+or the voice model, by `meeting_transcriber`) and something that writes the notes (a key, or the chosen plan used for everything). `""` is
+ready; else `key`, `model`, `both`, `either` or `signin` (the chosen plan is signed out). `meetings.start` refuses with it, Lite's `Detector` and the full Mint's `_offer_meeting_notes`
+neither offer nor auto-record (nor write it in the recording log), and Settings shows it. `start` asks the chosen plan whether it is signed in (`ask=True`, at most 3 s); elsewhere the last known answer counts. The meeting
+workers are new processes and ask once before they think (`llm.check_brain`). A key added during a blocked call is noticed
+(`Detector.blocked`). Only what is certainly not set up counts: a failing check, a sign-in that could not be
+checked or a key over its limit never stop a recording. The key is looked up in `.env` as well as the environment (`config.read_dotenv`,
+`config.FROM_FILE`): Settings may write it in another process while Lite runs. `tell_once` keeps the pop-up to one per place
+(`meeting_needs_told`), again only after it had worked meanwhile.
+
 **Names in the prompts** (`meeting_words`). Up to 100 names and terms - "Words to spell exactly" (Settings ▸
 Dictation), the invited people, their companies (from work addresses), the calendar title, then `voice.vocab` - go into
 the on-Mac model's vocabulary, the Gemini transcription prompts and the notes prompt, so names are spelled one way.

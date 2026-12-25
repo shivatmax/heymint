@@ -1736,7 +1736,12 @@ class SettingsWindow:
         """The page is drawn again by _pref_changed: what is on it depends on the switch."""
         pref = parts.SWITCHED[key]
         self._drawn[pref] = prefs.get(pref)
-        control = self._switch(view, x, y, parts.on(key), lambda on: prefs.set(pref, bool(on)))
+
+        def flipped(on: bool) -> None:
+            prefs.set(pref, bool(on))
+            if on and key == "meetings":
+                self._say_meeting_needs()
+        control = self._switch(view, x, y, parts.on(key), flipped)
         control.setAccessibilityLabel_(parts.NAMES[key])
         return control
 
@@ -4006,6 +4011,9 @@ class SettingsWindow:
                 recent.append({"title": row.title, "when": f"{when} {row.time}".strip(), "name": row.key})
         except Exception:
             log.debug("recent meetings", exc_info=True)
+        from mint.tools import meeting_needs
+        if parts.on("meetings"):
+            meeting_needs.missing(fresh=True, ask=True)  # (this may be a new process: it must know whether the plan is signed in)
         return {"recent": recent}
 
     def _open_notes(self, query=None) -> None:
@@ -4018,8 +4026,12 @@ class SettingsWindow:
     def _page_meetings(self, page, facts: dict) -> None:
         """Meetings: a hero (Open Mint notes and the last meetings), then which calls to record as tiles - each tile
         an app with Always / Ask / Never. The rest is behind More…. Its own page since 6 Dec."""
+        from mint.tools import meeting_needs
         from mint.ui import settings_meetings
         self._anchor(page, "meetings")
+        needs = meeting_needs.missing(fresh=True) if parts.on("meetings") else ""
+        if needs:
+            self._meetings_blocked(page, needs)
         recent = facts.get("recent") or []
         on = self._feature_head(page, "meetings", [("Open Mint notes", 150, self._open_notes)] if parts.on("meetings") or recent else [])
         if recent:
@@ -4032,9 +4044,11 @@ class SettingsWindow:
             return
 
         page.section("Record calls")
-        self._row_switch(page, "meeting_auto_record", "Record meetings automatically",
-                         "When a call starts, Mint records it by itself (for apps you leave on Ask). Offers to take "
-                         "notes otherwise.")
+        card, top, x, h = page.row("Record meetings automatically",
+                                   "When a call starts, Mint records it by itself (for apps you leave on Ask). Offers to take "
+                                   "notes otherwise.", control_w=38)
+        self._drawn["meeting_auto_record"] = prefs.get("meeting_auto_record")
+        self._switch(card, x, top + (h - 22) / 2, bool(prefs.get("meeting_auto_record")), self._auto_record_switched)
         self._anchor(page, "meeting_rules")
         rows = settings_meetings.row_models()
         shown = [r for r in rows if r["key"] in self.CALL_APPS_SHOWN or r["explicit"] or r["custom"]]
@@ -4045,6 +4059,68 @@ class SettingsWindow:
                    hint="More apps, sites you add, calendar rules, the recording log, and what happens after a call.")
         page.end()
 
+    def _meetings_blocked(self, page, needs: str) -> None:
+        """Meetings can't be recorded: why, and the way there. On the page as long as it is so."""
+        from mint.tools import meeting_needs
+        page.section("One step left")
+        self._row_buttons(page, "Meetings can't be recorded yet", self._need_buttons(needs),
+                          hint=meeting_needs.words(needs), icon=_symbol_icon("video.slash.fill", self.MEETING_TINT))
+        page.end()
+
+    def _need_buttons(self, needs: str) -> list:
+        """[(title, width, action, the main one)] for what is missing: a key, the voice model (on the Dictation page)."""
+        from mint.tools import meeting_needs
+        out = []
+        if needs == "signin":
+            out.append(("Sign in", 100, lambda: self.select("models", anchor="plans")))
+        if meeting_needs.offers_model(needs) and needs != "key":
+            out.append(("Get voice model", 130, lambda: self.select("speech")))
+        if meeting_needs.offers_key(needs):
+            out.append(("Add Gemini key", 130, self._add_meeting_key))
+        if meeting_needs.offers_model(needs) and needs == "key":
+            out.append(("Get voice model", 130, lambda: self.select("speech")))
+        return [(*row, i == 0) for i, row in enumerate(out)]
+
+    def _add_meeting_key(self) -> None:
+        from mint.ui import settings_models
+        settings_models._ask_key(self, "GEMINI_API_KEY", "Gemini Key 1", required=True)
+
+    def _event_rule(self, match: str, mode: str) -> str:
+        from mint.ui import settings_meetings
+        said = settings_meetings.add_event_rule(match, mode)
+        if mode == "auto":
+            self._say_meeting_needs()
+        return said
+
+    def _auto_record_switched(self, on: bool) -> None:
+        self._drawn["meeting_auto_record"] = on
+        prefs.set("meeting_auto_record", on)
+        if on:
+            self._say_meeting_needs()
+
+    def _say_meeting_needs(self) -> bool:
+        """Recording was just turned on, and nothing could write a call down: a small pop-up, the first time only (the page
+        keeps saying it). -> whether it shows."""
+        from mint.tools import meeting_needs
+        needs = meeting_needs.missing(fresh=True)
+        if not needs or not meeting_needs.tell_once("settings"):
+            return False
+        AppHelper.callAfter(self._meeting_needs_alert, needs)       # (the switch finishes its move first)
+        return True
+
+    def _meeting_needs_alert(self, needs: str) -> None:
+        from mint.tools import meeting_needs
+        buttons = self._need_buttons(needs)
+        alert = AppKit.NSAlert.alloc().init()
+        alert.setMessageText_("One more step to record meetings")
+        alert.setInformativeText_(meeting_needs.words(needs))
+        for words, _width, _action, _first in buttons:
+            alert.addButtonWithTitle_(words)
+        alert.addButtonWithTitle_("Not now")
+        picked = alert.runModal() - AppKit.NSAlertFirstButtonReturn
+        if 0 <= picked < len(buttons):
+            buttons[picked][2]()
+
     def _call_tiles(self, page, rows: list) -> None:
         """A grid of call apps; each tile is the app's name and a chip (Always / Ask / Never), a click opens a menu."""
         from mint.ui import settings_meetings
@@ -4054,6 +4130,8 @@ class SettingsWindow:
             def choose(key: str, mode: str) -> None:       # it writes prefs and reads the audit file: on a thread
                 self._background("meeting-rule", lambda: settings_meetings.apply_change(key, mode),
                                  lambda _: self.refresh(keep_scroll=True))
+                if mode == "auto":
+                    self._say_meeting_needs()
             self._menu_at(tile, [(title, lambda m=mode, k=row["key"]: choose(k, m), mode == row["mode"])
                                  for mode, title in settings_meetings.MODE_OPTIONS])
         items = []
@@ -4085,10 +4163,10 @@ class SettingsWindow:
                       alpha=0.7)
         for event in events:
             self._mode_row(page, event["title"], event["mode"],
-                           lambda mode, m=event["match"]: settings_meetings.add_event_rule(m, mode),
+                           lambda mode, m=event["match"]: self._event_rule(m, mode),
                            remove=lambda m=event["match"]: settings_meetings.remove_event_rule(m))
         self._entry_row(page, "Record when the title has", "standup", "Add",
-                        lambda text: settings_meetings.add_event_rule(text, "auto"))
+                        lambda text: self._event_rule(text, "auto"))
         card, top, x, h = page.row("Ask first when outsiders are on it", "Even with Always, Mint asks if the event has "
                                    "people from outside your company, so nobody is recorded unaware.", control_w=38)
         self._switch(card, x, top + (h - 22) / 2, settings_meetings.external_ask_on(),
