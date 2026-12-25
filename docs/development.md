@@ -153,7 +153,10 @@ fix after fix to an open pull request.
 Tests that measure time, memory or wakeups are listed in `SERIAL_FILES` in `tests/conftest.py`; they
 never run next to other workers. Tests must not depend on this Mac: its time zone, installed apps,
 tools such as ffmpeg, fonts, or your accounts and settings (CI runs on a clean macOS runner in UTC).
-Fake them in the test instead. For the whole run the tests' system guard (`tests/system_guard.py`, `tests/conftest.py`)
+Fake them in the test instead. In every test `agent_watch.installed` (Settings ▸ Your coding apps, the notch) finds
+no Claude Code or Codex, and the fn key was never set in System Settings, as on a Mac just set up (`_a_mac_just_set_up` in
+`tests/conftest.py`); a test that needs one says so. Not covered, fake these yourself: looking up a `claude` or `codex`
+command (`claude_plan.binary`, `codex.binary`, `agent_mcp.available`), and Mint started as a process of its own. For the whole run the tests' system guard (`tests/system_guard.py`, `tests/conftest.py`)
 blocks real apps and processes (osascript, `open`, the installed Hey Mint's MintRecorder...) and the meeting
 detection's readings of this Mac (who holds the microphone, browser tabs, the calendar), so a thread that outlives
 its test cannot reach them either; a hit names the thread that made it. A test that starts Google Chrome (headless,

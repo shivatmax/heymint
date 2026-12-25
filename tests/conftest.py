@@ -287,6 +287,21 @@ def _no_live_codex(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _a_mac_just_set_up(monkeypatch):
+    """Which coding apps are here and what macOS does with the fn key: as on a Mac just set up (and on GitHub's runner), not
+    as on this one. 26 Dec: three Settings tests passed only where Claude Code was installed and the fn key was set to
+    "Do Nothing", so CI on main was red while `make ci` was green. A test that needs an app or a set key says so itself.
+    (Only agent_watch.installed and this process: not the lookups of the claude/codex commands, not a child process.)"""
+    from mint.tools import agent_watch
+    from mint.voice import fn_key
+    monkeypatch.setattr(agent_watch, "_installed", {"at": float("inf"), "apps": {"claude": False, "codex": False}})
+    monkeypatch.setattr(fn_key, "current_usage", lambda: None)              # never set: macOS opens Emoji & Symbols
+    real = fn_key.dictation_shortcut
+    monkeypatch.setattr(fn_key, "dictation_shortcut", lambda hotkeys="read": None if hotkeys == "read" else real(hotkeys))
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_real_teams_note(tmp_path, monkeypatch):
     """The note of the Teams switches the speaker timeline turned on: a test never reads or writes the real one (a
     leftover file there would make resume_pending run real Accessibility calls)."""
