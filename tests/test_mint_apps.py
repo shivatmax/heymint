@@ -14,6 +14,7 @@ import threading
 import time
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -699,6 +700,26 @@ def lite():
 def heard(app) -> list:
     path = app.program.parent / "heard"
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+def test_lite_knows_that_an_app_has_a_program_at_work(lite):
+    service, _loop = lite(Hot())
+    assert not service.at_work(), "no app runs"
+    rests = subprocess.Popen(["/bin/sh", "-c", "read x"], stdin=subprocess.PIPE)
+    works = subprocess.Popen(["/bin/sh", "-c", "cat; true"], stdin=subprocess.PIPE)            # one that started a program of its own
+    try:
+        service.running = {"tally": SimpleNamespace(process=rests)}
+        assert not service.at_work(), "it runs and does nothing"
+        service.running["other"] = SimpleNamespace(process=works)
+        deadline = time.monotonic() + 10
+        while not service.at_work() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert service.at_work()
+    finally:
+        service.running = {}
+        for worker in (rests, works):
+            worker.stdin.close()
+            worker.wait(10)
 
 
 def test_lite_runs_what_is_on_and_tells_it_what_changes(monkeypatch, lite):

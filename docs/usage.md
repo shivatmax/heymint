@@ -827,6 +827,21 @@ click it to open the chat.
     very old files have, don't go along in an archive.
   - Compressed files can go to the Trash by themselves (off at first): only after the archive was read back, every file in it is the same, and
     nothing changed meanwhile. With lighter copies in it, your files stay.
+- **Mint Video** (from Get more): pick videos in Finder, or a folder of them, and press ⌃⌥X. With nothing picked, the same shortcut shows a window to
+  drop them on. The first time, click **Get the engine**: HandBrake's own free program is fetched once from its page on GitHub (40 MB). It is for videos and the sound in them; for music, pictures and documents use Mint's File actions (⌃⌥F).
+  - **Four choices:** **Plays anywhere** (MP4, H.264, at most 1080p and 30 pictures a second), **Smallest** (H.265, up to 4K, for devices since about 2017), **Best picture** (big, and
+    takes longer), and **To send**, which fits in 10, 25, 50 or 100 MB, or a size of your own. The next videos start with what you chose last.
+  - **Look first:** the picture shows what will come out. Drag the white dot for another moment, and **See 6 seconds** plays a real sample (click it to stop), with
+    a guess of the size. **As it is now** plays the same seconds of the old video.
+  - **Only a part:** drag the ends of the line, or type the times.
+  - **All settings** has seven pages: Picture (size, black edges, turn, borders), Clean up (noise, sharpness, stripes, HDR to normal), Video (kind, quality, speed, pictures
+    a second), Sound (tracks, kind, louder), Subtitles (of the video, or .srt and .ass files: switched on, or drawn into the picture), Chapters, and File (MP4, MOV, MKV, WebM). **Presets**
+    has all of HandBrake's and your own; presets you made in HandBrake can be brought over. **Use for all videos** copies the settings to the others; the part, the turn and which tracks go in stay each video's own.
+  - The new video is saved beside the old one with "(converted)" in its name if it needs one, never over a file that is there. When nothing can be saved there (a DVD, a locked folder), it goes to Movies. Closing the window doesn't stop the work.
+    Pause and Stop are at the bottom. The Mac stays awake until all are done.
+  - **In its settings:** where new videos go, how many at a time, whether other apps go first (on), the old video to the Trash (off; only after the new one was
+    read back, is as long as the old one and has all of its sound tracks and subtitles), and sleep when all is done.
+  - Bought DVDs and films from shops are locked against copying: those can't be read. The engine takes about 45 MB; **Remove** on the app's page takes it away.
 - **Mint Drops** (from Get more): copy two things within a minute (a screenshot is one too) and a small mint drop hangs at the top of the
   screen, until the second of them is forgotten. One copy alone brings no drop; ⌃⌥B shows it all the same. The number on the drop is how
   many things are there. Click it for the last two minutes (1, 5 or 10 in its settings): texts, links, colours, pictures, files and screenshots.

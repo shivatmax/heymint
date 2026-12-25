@@ -368,8 +368,8 @@ automation is waited for. The launcher (about 10 MB) then only watches `settings
   20 seconds after its last window is closed, unless an update, a download or a sign-in is still under way.
 - **Upkeep**: what the full Mint does in the background - new versions of Mint and of the Mint apps, deleting old recordings and
   old screen memory - is done by `mint.app.upkeep`, a process Lite starts twice a day in a quiet moment and that ends when it is done. Before it puts a new Mint in, it reads the
-  settings again and asks Lite whether it is busy (socket command `work`): with Settings open, Talk to Mint on again, a recording or a file
-  being converted, it leaves the update for the next hour. An update somebody asked for in Settings, offline or closed too early,
+  settings again and asks Lite whether it is busy (socket command `work`): with Settings open, Talk to Mint on again, a recording, a file
+  being converted or a Mint app whose own program runs (`lite_apps.Service.at_work`), it leaves the update for the next hour. An update somebody asked for in Settings, offline or closed too early,
   stays in `update.json` ("requested") and is this process's at the next quiet moment, with automatic updates off too.
 - **Switching** ends the running process with exit code 79, and the launcher starts the right one again, onto Settings.
   Switched on while Settings is still downloading or installing something, Mint starts when that is done (30 minutes at most); the
@@ -460,6 +460,15 @@ is free. What comes out of an archive is not trusted: no absolute names, no `..`
 passed on, and any wrong checksum is an error, also where the library only warns or, for gzip, doesn't look. (Two gaps: a file that is stored, not packed, in a rar, and a
 plain tar, which has no checksums; a tar that ends too early is told.) Several parts are read as one by its own reader (`Source`):
 `archive_read_open_filenames` in macOS's version crashes now and then.
+
+**Mint Video** (`mint-apps/video`) is a window and a queue round HandBrake's command-line program, which is GPL-2.0 only: so none of its code
+is here, and it runs as a program of its own. `Engine` fetches one named release on the user's click, compares its SHA-256, checks that HandBrake's
+makers signed it, and keeps the arm64 half (45 MB instead of 111) in `mint.data`, so it goes with the app. `Run` starts it with `--json` and reads the
+blocks it prints (`Blocks`). A `Recipe` is a preset in HandBrake's own JSON format: what the window has no control for stays as the preset has it. A `Plan` is that
+and everything about one video, and `Plan.words` turns it into the engine's arguments. Pictures and six-second samples come from the engine
+too (`Pictures`), so they show the real result. A new video is made in a hidden folder beside the old one and moved to a free name at the end; the
+engines that run are noted, and ended at the next start if the app was killed. Its checks (`Tests/`) run without the engine;
+`tests/video_app.sh` runs the app with it: once through everything, every kind (`kinds`), and every preset (`presets`).
 
 **Mint Drops** (`mint-apps/drops`) keeps what was copied in memory, for minutes. macOS tells nobody of a copy, so it is the one app with a
 timer: it reads the clipboard's change count every 0.8 s, every 3 s when no key or pointer moved for a minute, and never while the screen is

@@ -323,6 +323,19 @@ def _compress(scene: Scene, rgb) -> None:
     scene.add((2.5, 6, 5, 12), (*rgb, 1.0), 2.5, parent=pull)
 
 
+def _video(scene: Scene, rgb) -> None:
+    """A strip of film with a picture in it; the film goes by, and the picture lands on a phone and plays."""
+    strip = scene.add((8, 11, 104, 52), SOFT, 5, to=(-62, 11, 104, 52), to_fill=(1, 1, 1, 0.2))
+    for n in range(8):
+        for y in (4, 43):
+            scene.add((6 + 12.4 * n, y, 6, 5), _ink(rgb, 0.45), 1.5, parent=strip)
+    scene.add((72, 5, 32, 64), (1, 1, 1, 0), 7, to_fill=(1, 1, 1, 0.95))
+    picture = scene.add((38, 23, 44, 28), WHITE, 3, to=(75, 10, 26, 50), to_fill=_ink(rgb, 0.85))
+    scene.add((82, 63.5, 12, 2.5), _ink(rgb, 0), 1.2, to_fill=_ink(rgb, 0.6))
+    scene.draw(_path((18.5, 8.5), (18.5, 19.5), (27.5, 14), (18.5, 8.5)), _ink(rgb, 0.8), 3, to=_path((9.5, 19.5), (9.5, 30.5), (18.5, 25), (9.5, 19.5)),
+               to_color=(1, 1, 1, 1), parent=picture)
+
+
 def _drops(scene: Scene, rgb) -> None:
     """A drop at the top of the screen with what was copied tucked behind it; the cards slide out, and one is picked."""
     scene.add((8, 0, 104, 6), (1, 1, 1, 0.28), 3)
@@ -341,7 +354,8 @@ def _drops(scene: Scene, rgb) -> None:
 
 
 ADDED_SCENES = {_sw.ADDED + "peek": _peek, _sw.ADDED + "widgets": _widgets, _sw.ADDED + "quit": _quit,
-                _sw.ADDED + "compress": _compress, _sw.ADDED + "drops": _drops, _sw.ADDED + "face": _face}       # (one without gets its symbol)
+                _sw.ADDED + "compress": _compress, _sw.ADDED + "video": _video, _sw.ADDED + "drops": _drops,
+                _sw.ADDED + "face": _face}                    # (one without gets its symbol)
 
 
 # --- the card in the sidebar -------------------------------------------------------------------------------------------------

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Mint Video, a new Mint app** (Settings ▸ Mint apps ▸ Get more). Pick videos in Finder and press ⌃⌥X: they become videos that play on
+  anything, get much smaller, or fit in 10, 25 or 100 MB to send. You see a picture of the result before you start, can play six
+  seconds of it, and can keep only a part. Under **All settings** is what HandBrake can do: its presets, size, cropping,
+  turning, noise, H.264, H.265, AV1 and more, sound tracks, subtitles and chapters. HandBrake's own free engine does the work; the app
+  fetches it once (40 MB) when you click. Your own videos stay as they are.
+- **An update waits for a Mint app too.** While Mint Video or Mint Compress is making files, Mint doesn't put a new version of itself in.
 - **A call Mint can't write down is no longer recorded.** Without a Gemini key (or the voice model and your Claude, ChatGPT or Google AI
   plan), Mint used to record the call, show "Writing notes…" and then fail. Now it says what is missing: a small pop-up the first time a
   call comes and the first time you turn recording on, and a notice on Settings ▸ Mint Meetings until it is done, with buttons to add the

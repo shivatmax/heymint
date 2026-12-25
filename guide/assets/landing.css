@@ -406,6 +406,11 @@ html:not(.js) .ticker{grid-template-columns:minmax(0,1fr)}html:not(.js) .ticker 
 .ad-zip div{position:relative;width:min(230px,100%);height:88px;border-radius:0 0 24px 24px;background:var(--black)}
 .ad-zip b{position:absolute;left:22px;right:22px;top:24px;height:14px;background:repeating-linear-gradient(90deg,var(--field-mint) 0 8px,transparent 8px 16px) 0 0/100% 5px no-repeat,repeating-linear-gradient(90deg,transparent 0 8px,var(--field-mint) 8px 16px) 0 100%/100% 5px no-repeat}
 .ad-zip em{position:absolute;right:34px;top:20px;width:16px;height:38px;border-radius:5px 5px 8px 8px;background:var(--field-sun)}
+.ad-film{display:flex;align-items:flex-end;justify-content:center;padding-bottom:26px;position:relative}
+.ad-film>div{width:min(270px,92%);height:128px;border-radius:0 0 14px 14px;background:repeating-linear-gradient(90deg,var(--win) 0 12px,transparent 12px 26px) 8px 10px/calc(100% - 16px) 9px no-repeat,repeating-linear-gradient(90deg,var(--win) 0 12px,transparent 12px 26px) 8px calc(100% - 10px)/calc(100% - 16px) 9px no-repeat,var(--black);display:grid;padding:30px 14px}
+.ad-film>div i{border-radius:4px;background:linear-gradient(180deg,var(--field-sun),var(--field-mint))}
+.ad-film>span{position:absolute;right:12%;bottom:14px;width:62px;height:112px;border-radius:14px;background:var(--win);border:5px solid var(--black);box-sizing:border-box;display:grid;place-items:center}
+.ad-film>span i{width:0;height:0;border:11px solid transparent;border-left:17px solid var(--field-mint);margin-left:14px}
 .ad-drop{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding-bottom:22px}
 .ad-drop::before{content:"";width:132px;height:22px;flex:none;border-radius:0 0 14px 14px;background:var(--black)}
 .ad-drop>i{width:30px;height:30px;border-radius:0 50% 50% 50%;transform:rotate(45deg);background:var(--field-mint)}

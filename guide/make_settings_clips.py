@@ -38,7 +38,7 @@ from mint.core import permissions, prefs
 prefs.PATH = HOME / "settings.json"
 prefs._values.clear()
 prefs._mtime = None
-ADDED = ("compress", "drops", "face", "peek", "quit", "widgets")
+ADDED = ("compress", "drops", "face", "peek", "quit", "video", "widgets")
 for key, value in {"user_name": "Alex", "mint_parts": {"windows": True, "switches": True}, "notch_mode": True, "window_keys_on": True,
                    "notch_windows": True, "mint_apps_pinned": ["speech", "meetings"], "settings_advanced": False,
                    "mint_apps": {name: {"on": True} for name in ADDED}}.items():
@@ -66,7 +66,7 @@ def put_app(ident: str) -> None:
     program.chmod(0o755)
 
 
-SIZES = {"compress": 164114, "drops": 151528, "face": 4514111, "peek": 129940, "quit": 72407, "widgets": 434465}
+SIZES = {"compress": 164114, "drops": 151528, "face": 4514111, "peek": 129940, "quit": 72407, "video": 262144, "widgets": 434465}
 
 
 def usage_facts(_self) -> dict:

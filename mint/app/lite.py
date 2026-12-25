@@ -1090,6 +1090,8 @@ class Lite:
         files = sys.modules.get("mint.tools.file_ops")
         if files is not None and files.running():
             return {"ok": True, "what": "working on files"}
+        if self.apps is not None and self.apps.at_work():
+            return {"ok": True, "what": "a Mint app is making files, or paused while it does"}
         return {"ok": True, "what": ""}
 
     def _face(self, request: dict) -> dict:
