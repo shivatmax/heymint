@@ -28,7 +28,7 @@
     <li>Another optional page, <b>Connect a subscription</b>, lets Mint think with a plan you already pay for. See <a href="#onboarding-plan">below</a>.</li>
     <li>Then a voice, the permissions (each with why, and an Allow button; if macOS asks to quit and reopen Mint, setup comes back where you were), whether Mint may <a href="#doing">use apps by itself</a>, your shortcuts, <a href="#more-apps">Mint apps</a> to add if you like, and a short tour. Change the key any time in Settings ▸ AI models &amp; agents ▸ API keys.</li>
   </ol>
-  {{video onboarding | The welcome window: hello, your name, connecting Gemini, a voice, permissions, shortcuts, the tour, and you're set. Esc closes it and it comes back at the next start; <b>Welcome tour</b> in the menu bar brings it back.}}
+  {{video onboarding | The welcome window: hello, your name, connecting Gemini, a voice, permissions, shortcuts, the small apps you can add, the tour, and you're set. Esc closes it and it comes back at the next start; <b>Welcome tour</b> in the menu bar brings it back.}}
   <p id="onboarding-plan"><strong>Connect a subscription (optional).</strong> Three cards: <b>Google AI Pro</b>, <b>Claude</b> and <b>ChatGPT</b>. Each says where it stands: signed in, not signed in, or that its app isn't on this Mac yet. Click one and your browser opens so you can sign in; Mint then uses that plan for its long jobs. Pick one, since only one thinks at a time. For Google, the last page of the sign-in shows a code: a box appears under the cards, so paste the code there and press <b>Done</b>. <b>Skip</b> keeps Gemini doing the thinking. Gemini always stays the voice, and answers whenever a plan can't. Nothing here is permanent: Settings ▸ AI models &amp; agents ▸ Subscriptions changes it later. <a href="#think-with-claude">More</a></p>
   <p><strong>Skipped a permission? Mint asks when it needs it.</strong> Mint knows which permissions it has from the start of every conversation. Ask for something that needs one it's missing - typing in Telegram needs Accessibility - and it asks right then: macOS's own box the first time, or System Settings open at the right switch, while it tells you in one sentence what to switch on. Once you do, it carries on by itself. Said no? Ask again and it says plainly it can't without it, and opens the switch again. If macOS shows its own box (Allow / Open System Settings), that one is yours to answer; Mint tells you what it's asking.</p>
   <p><strong>Just what it can do.</strong> Settings ▸ General ▸ <em>Getting to know Mint</em> ▸ <strong>Show me</strong> (or <em>What Mint can do</em> in the menu bar) opens setup's “What I can do” page on its own, any time: each thing Mint can do, with what to say. <em>Done</em> puts it away; nothing from setup changes.</p>
@@ -579,7 +579,7 @@ open ~/Applications/Mint.app</pre>
   <p class="note"><b>Private files stay private.</b> The AI actions never read private files like <code>.env</code>, keys, <code>~/.ssh</code> or keychains. Mint refuses, and nothing is sent anywhere.</p>
   <h3>Make the wheel yours</h3>
   <p>Open Settings ▸ Mint apps ▸ <b>Mint Files</b>. You can turn File Actions on or off, pick which kinds of file get the wheel, turn the AI actions on or off, change the keys, and turn the Finder right-click item on or off.</p>
-  {{shot settings-files 300 | Settings ▸ Mint apps ▸ Files.}}
+  {{shot settings-files 460 | Settings ▸ Mint apps ▸ Files.}}
   <p>The <b>wheel editor</b> is in the same place. Pick a file type (PDF, pictures, video and so on). Drag actions from the list onto the wheel to add them, drag them off to remove them, and drag to reorder. The wheel can have <b>4 to 8 slots</b>, and each file type has its own.</p>
   {{shot editor 420 | The wheel editor: drag actions on and off, for each kind of file.}}
 </section>
@@ -647,6 +647,7 @@ open ~/Applications/Mint.app</pre>
   <p class="lead">Add-ons are small apps that stay out of Mint until you want them. The welcome window offers them, and <b>Mint apps</b> at the top of Settings has them any time, under <em>Get more</em>.</p>
   <ul class="say"><li><q>install Mint Peek</q></li><li><q>turn off Mint Peek</q></li><li><q>which Mint apps can I add?</q></li></ul>
   <p><strong>Install, switch off, remove.</strong> Click <b>Install</b> and the app gets a tile and a page of its own, with a switch, its options and <b>Remove</b>. One that is off uses no memory. The apps are free, and each one is reviewed before it shows there. They work with the permissions you gave Mint; if one is missing, the app's page says which.</p>
+  {{video mint-apps 560 | Installing Mint Face ID from <em>Get more</em>, opening its page, and pinning it to the sidebar.}}
   <p><strong>Pin the ones you use most.</strong> Press <b>Pin</b> at the top of an app's page, or the pin on its tile, and it stays in the Settings sidebar, under the pages. It works for Dictation, Meetings and the others that come with Mint too.</p>
   <p><strong>They update themselves.</strong> Like Mint, your apps get new versions on their own, while you're away from the Mac, and an update waits while the app has a job running. Your settings stay. To decide yourself, turn off <b>Update apps automatically</b> in Settings ▸ Mint apps, or only for one app on its page. If a new version wants another permission, it always waits for you.</p>
   <p><strong>Mint Windows</strong> lays out windows with shortcuts, by dragging to an edge, or from the notch and the menu bar. <strong>Mint Switches</strong> puts dark mode, keep awake, hidden files and more in the open notch. Both are part of the download, so they are ready at once. See <a href="#mac">windows and switches</a>.</p>
@@ -665,7 +666,9 @@ open ~/Applications/Mint.app</pre>
   <p><strong>Mint Drops: what you just copied.</strong> Copy two things within a minute (a screenshot counts), and a small mint drop hangs at the top of the screen. Click it and they are all there, with previews. Click one and it is pasted where you were typing. To paste several, click the circle on each in the order you want, then <b>Paste</b>. <kbd>⌃⌥B</kbd> opens it for the keyboard: <kbd>1</kbd> to <kbd>9</kbd> paste, <kbd>Space</kbd> picks.</p>
   <p class="note">One copy alone brings no drop. Everything is forgotten after two minutes and nothing is saved. Drag the drop to where it suits you. For things you copied earlier today, use Mint Clipboard.</p>
   <p><strong>Mint Face ID: look, blink, unlocked.</strong> Enter your Mac's password once and add your face in about 15 seconds. From then on, wake your Mac, look at it and blink. You can add other people, and more looks of yourself: with glasses, a beard, or in the evening. <b>Try it</b> shows that it knows you before you need it.</p>
+  {{video face-id 560 | A drawing of the lock screen. The words under the notch are the ones Mint Face ID shows.}}
   <p>The camera is on only while your Mac is locked and awake, or while you add or try a face. No picture is kept, and nothing leaves your Mac. After each start, after three days, or after a few wrong tries it asks for Touch ID or your password first.</p>
+  {{shot settings-face 460 | Settings ▸ Mint apps ▸ Mint Face ID: your faces, unlocking, and whether it waits for a blink.}}
   <p class="note">It is a comfort, not a bank vault. A Mac's camera can't see depth as an iPhone does, so a very good mask or a film of you may fool it. Touch ID is safer.</p>
   <p><strong>Make your own.</strong> Anyone can. An add-on is a small folder on GitHub: one file that says what it is (Mint draws its tile and its Settings page from it) and your Swift code. It can have switches, choices and shortcuts, and be started by voice.</p>
   <ol><li>Copy the <a href="https://github.com/shivatmax/heymint/blob/main/mint-apps/README.md">five-minute example</a> into a new folder, <code>mint-apps/hello</code>.</li><li>Try it in your own Mint: <code>make try-app APP=hello</code>.</li><li>Open a pull request. We read the code, and when it's merged, it shows up under <em>Get more</em> for everyone.</li></ol>
@@ -931,10 +934,10 @@ open ~/Applications/Mint.app</pre>
 <section id="apple-shortcuts" data-group="Using Mint">
   <h2>Apple Shortcuts, made for you</h2>
   <p class="lead">Mint runs your Shortcuts by voice, and makes new ones from plain words: say what it should do, hear the steps, say yes, and it opens in the Shortcuts app for one “Add Shortcut” click.</p>
-  {{video apple-shortcuts 560 | Settings ▸ Apple Shortcuts: Mint's own shortcuts, yours, and a new one planned from “turn on dark mode, set the brightness to 40% and turn on Do Not Disturb”.}}
+  {{video apple-shortcuts 560 | Settings ▸ Shortcuts with <em>All settings</em> on: your keys on top, then the Apple Shortcuts that Mint uses, yours, and the box to make a new one.}}
   <ul class="say"><li><q>make me a shortcut that turns on dark mode and sets the volume to 30%</q></li><li><q>make a shortcut that tells me the weather and my battery</q></li>
     <li><q>run Hello and Date</q></li><li><q>what shortcuts do I have?</q></li><li><q>add Mint's Focus shortcuts</q></li></ul>
-  <p>Settings ▸ Apple Shortcuts lists <b>Mint's shortcuts</b> (the ones it uses for Image Playground and Do Not Disturb, with an Add button for any that are missing), <b>your shortcuts</b> (each with Run and a “Mint may run it” switch), and <b>Create a shortcut</b>: type what it should do, Plan it, then Create.</p>
+  <p>Settings ▸ Shortcuts lists <b>Mint's shortcuts</b> (the ones it uses for Image Playground and Do Not Disturb, with an Add button for any that are missing), <b>your shortcuts</b> (each with Run and a “Mint may run it” switch), and, with <em>All settings</em> on, <b>Make a new Apple Shortcut</b>: type what it should do, Plan it, then Create.</p>
   <p>Mint builds from 39 Shortcuts actions whose exact format it has checked: speaking and showing text, notifications, the clipboard, apps and web pages, volume, brightness, dark mode, Focus, Wi-Fi and Bluetooth, weather, battery, the date, dictation, calculations, Apple Intelligence, music playlists, calendar events, reminders, email drafts, Image Playground pictures, menus and repeats. If something isn't possible it says so rather than guessing.</p>
   <p class="note">Mint never makes a shortcut that sends messages or deletes things. An email is only ever a draft, a shell command is always shown in the plan first, and by voice nothing is made until you say yes.</p>
 </section>
@@ -942,6 +945,7 @@ open ~/Applications/Mint.app</pre>
 <section id="settings" data-group="Settings">
   <h2>Settings</h2>
   <p class="lead">Open Settings from the menu bar icon (<kbd>⌘,</kbd>), or just ask Mint to change something. At the top of the sidebar is a card for the small apps inside Mint, <b>Mint apps</b>: it shows the ones on your Mac and how many more you can add. Under it are the four pages you need most and the apps you pinned. Accounts, Connectors, Shortcuts, Memory, Privacy, Usage and Help are blocks that stay at the bottom.</p>
+  {{video settings 560 | The sidebar: Mint apps on top, four pages, the apps you pinned, and blocks for the rest that stay at the bottom. (Sample numbers.)}}
   {{shot settings-general 560 | Settings ▸ General: the sidebar with Search, Mint apps and the pages; a permission that still needs your OK sits at the top.}}
   <ul class="say"><li><q>don't speak, just chat</q></li><li><q>always answer in Hindi</q></li><li><q>make it pink</q></li><li><q>move to the top left</q></li><li><q>Mint, be visible</q></li><li><q>quit Mint</q></li></ul>
   <p><strong>Search.</strong> The field at the top of the sidebar finds a setting by what it does: type <em>backup</em>, <em>telegram</em> or <em>claude</em> and it lists the matching parts of pages. Click one to land right on it, or press Return for the first.</p>
@@ -987,7 +991,7 @@ open ~/Applications/Mint.app</pre>
   <p><strong>Advanced.</strong> The raw settings files are no longer on every page. They are in Settings ▸ Updates &amp; Help ▸ <em>Advanced</em> ▸ Show: the log of what Mint did, <em>Edit settings as text</em> (<code>settings.json</code>) and <em>Edit your own names and routines</em> (<code>custom.json</code>). Mint reads a file again when you save it, and keeps the last good version if you make a mistake.</p>
   <p><strong>Language.</strong> By default Mint answers in the language you speak. Pick one in Voice ▸ Speaking ▸ Language (Hindi, Spanish, Japanese and 20 more) and it always speaks and writes in it.</p>
   <p><strong>Usage.</strong> Every request is counted per model: requests, input and output tokens. Only counts, never what was said. Gemini, Claude and the ChatGPT plan each get their own group with their logo and a subtotal, and the turns of whichever plan <a href="#think-with-claude">Mint thinks with</a> are counted too. Claude's 5-hour and weekly plan limits show under Claude, with when they were last reported. Free Gemini keys cost nothing; they have daily limits per key. The page updates by itself while it's open.</p>
-  {{video usage 560 | Settings ▸ Usage: Gemini and Claude apart, each with its models, then Claude's plan limits and the total. (Sample numbers.)}}
+  {{video usage 560 | Settings ▸ Usage: today's total, Gemini and Claude apart with their models, Claude's plan limits and the last 14 days. (Sample numbers.)}}
   <p><strong>Google.</strong> Add your Google account in System Settings ▸ Internet Accounts (Accounts has a button). Gmail lands in Mail and your Google calendars in Calendar, and Mint works with both on your Mac, with no sign-in to Mint and no server in between.</p>
   <p>Mint is invisible in screen shares by default; “be visible” shows it in a Google Meet or Zoom share.</p>
 </section>
@@ -995,7 +999,7 @@ open ~/Applications/Mint.app</pre>
 <section id="appearance" data-group="Settings">
   <h2>Appearance &amp; Sound</h2>
   <p class="lead">The few things most people change, on one short page. Everything else waits behind <em>More options</em>.</p>
-  {{video settings-look 560 | Settings ▸ Appearance &amp; Sound: View, Animation (Full, Calm, Minimal), Sounds with the volume slider, and More.}}
+  {{video settings-look 560 | Settings ▸ Appearance &amp; Sound: where Mint lives, its theme, and Sounds with the volume. Show opens the rest.}}
   <ul class="plain">
     <li><b>View:</b> where Mint lives (a floating orb or the notch), the theme, where the orb sits, and how much it moves. To hide Mint, use the menu bar or <kbd>⌃⌥H</kbd> (or <em>Hidden until needed</em> under General): it comes out for “Hey Mint”, the hold-to-talk keys or a reply, and hides again when it goes back to sleep.</li>
     <li><b>Sounds:</b> the little sounds - <strong>off until you turn them on</strong> - and their volume.</li>

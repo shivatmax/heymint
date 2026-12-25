@@ -49,7 +49,7 @@ jobs:
       - name: Check and build the Mint apps
         run: python scripts/mint_apps.py build
       - name: Lint (syntax errors, undefined names)
-        run: ruff check mint tests scripts
+        run: ruff check mint tests scripts guide
       - name: Offline checks
         run: |
           set +e

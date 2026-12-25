@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The welcome tour shows the small apps** you can add, and Mint Face ID.
+- **Fixed on macOS 14 and 15:** the tour at the end of the setup, and "What Mint can do", stopped half drawn.
+- **New pictures.** The README and the website show the new Settings, the Mint apps page and Mint Face ID.
+
 ## 1.9.0 (2026-12-25)
 
 - **Mint Face ID.** A new small app under Settings ▸ Mint apps ▸ Get more: look at your locked Mac, blink, and it unlocks. Teaching

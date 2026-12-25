@@ -52,7 +52,8 @@ protected; nothing lands there without one.
 - If you change how Mint is built (a new module, package, process or data file), update
   `docs/architecture.md`; new commands, setup or tooling go in `docs/development.md`.
 - If you change what users see, update `docs/usage.md` and the guide (`guide/src/*.html`, then
-  `make guide`). New videos: `guide/make_scenes.py` records them, `guide/encode_scenes.py` cuts them.
+  `make guide`). New videos: `guide/make_scenes.py` records them, `guide/encode_scenes.py` cuts them; `guide/make_settings_clips.py` draws
+  the ones of Settings.
 - If you touch packaging or the launcher, check `make app` still builds and the app opens.
 - Add a line under "Unreleased" in `CHANGELOG.md` for anything users will notice.
 - Never commit keys, `.env`, `custom.json`, `settings.json`, memory, voice recordings or logs.

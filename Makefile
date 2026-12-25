@@ -50,7 +50,7 @@ ci:              ## Everything GitHub's CI checks, here, before you push (PYTHON
 	PYTHONS="$(or $(PYTHONS),3.11 3.12 3.13)" scripts/ci_local.sh
 
 lint:            ## Syntax errors, undefined names and licence headers
-	$(PY) -m ruff check mint tests scripts
+	$(PY) -m ruff check mint tests scripts guide
 	python3 scripts/spdx_headers.py --check
 
 guide:           ## Rebuild the guide site from guide/src

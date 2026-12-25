@@ -56,7 +56,7 @@ for version in $PYTHONS; do
       "$py" scripts/fetch_wake_models.py >/dev/null && touch "$venv/.ready" || { fail "Python $version setup"; continue; }
   fi
   step "Python $version: ruff"
-  "$py" -m ruff check mint tests scripts || fail "ruff ($version)"
+  "$py" -m ruff check mint tests scripts guide || fail "ruff ($version)"
   step "Python $version: tests (parallel, then the timing tests alone; UTC like the runner)"
   log=".ci/pytest-$version.log"
   # As on the runner: UTC, no integration checks switched on from this shell, and an empty home folder - like a

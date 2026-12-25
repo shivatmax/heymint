@@ -351,6 +351,11 @@ html:not(.js) .ticker{grid-template-columns:minmax(0,1fr)}html:not(.js) .ticker 
 /* ---------- add-ons ---------- */
 .adds{padding-top:var(--gap);scroll-margin-top:calc(44px - var(--gap))}
 .ad-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+.ad-show{display:grid;grid-template-columns:5fr 7fr;gap:0 clamp(28px,5vw,80px);background:var(--field-rose);color:var(--on-field);border-radius:0 0 var(--r) var(--r);overflow:hidden;margin-bottom:14px}
+.ad-show>div{padding:44px 0 48px 40px;align-self:end}
+.ad-show h3{margin:0;font-size:var(--step-head);font-weight:800;letter-spacing:-.05em;line-height:.95}.ad-show p{margin:18px 0 28px;max-width:26em}
+.wrap .ad-show .btn{background:var(--black);color:var(--on-black)}
+.ad-show img{width:100%;height:auto;margin:44px 0 -36px;border-radius:18px 0 0}
 /* three in a row; the last two, or the last four, are wider, so that no row has a hole */
 @media (min-width:861px){
   .ad{grid-column:span 2}
@@ -557,6 +562,7 @@ html:not(.js) .ticker{grid-template-columns:minmax(0,1fr)}html:not(.js) .ticker 
   .crew h2{grid-row:auto}
   .figure{grid-column:1;grid-row:auto;font-size:min(62vw,24rem);margin:26px 0}
   .faq h2{position:static}
+  .ad-show{grid-template-columns:minmax(0,1fr)}.ad-show>div{padding:32px 28px 0}.ad-show img{margin:32px 0 -24px 28px}
   .ad-grid{grid-template-columns:minmax(0,1fr)}.ad-make{grid-template-columns:minmax(0,1fr);padding:32px 28px 36px}
   .end-grid{grid-template-columns:repeat(4,1fr)}.end-grid p{grid-column:1/-1}
   .pick{display:flex;gap:6px;margin-bottom:22px}.pick button{flex:1;min-height:48px;padding:4px 10px 8px;background:var(--tile);border-radius:0 0 14px 14px;font-weight:600}.pick [aria-pressed=true]{background:var(--field-mint);color:var(--on-field)}

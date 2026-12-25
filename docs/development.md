@@ -186,6 +186,9 @@ pages, with the date it was checked: look again when you edit one.
 The videos are recorded from the real app: `guide/make_scenes.py` plays each scene on a blank
 desktop and records the whole screen at full resolution (the agent scene is a real agent run), and
 `guide/encode_scenes.py` cuts sharp crops out of those recordings into `guide/media/` (needs `ffmpeg`).
+Settings and the welcome window need no recording: `guide/make_settings_clips.py` and `guide/make_onboarding.py` draw the real
+windows with made-up data and never show them (under a minute each). Run them after a change to either window. The two
+clips `mint-apps` and `face-id` also play in the welcome tour (`TOUR` in `mint/ui/onboarding.py`), from the site.
 `python3 guide/serve.py` previews the site with the same clean URLs as Cloudflare.
 
 Changes to `guide/` on `main` are deployed to Cloudflare Pages by
