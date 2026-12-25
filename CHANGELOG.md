@@ -15,6 +15,8 @@
 - **Meeting notes on your Claude, ChatGPT or Google AI plan work without a Gemini key.** The part of Mint that writes them did not know yet that
   you were signed in, asked Gemini instead, and failed without a key.
 - **Small texts in the meeting pill** no longer lose their last letters.
+- **The website counts visits** with Cloudflare Web Analytics, without cookies. PRIVACY.md and the docs say what it counts. The app
+  still sends us nothing about how you use it.
 
 ## 1.10.0 (2026-12-26)
 
