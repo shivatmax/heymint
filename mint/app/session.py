@@ -1246,6 +1246,7 @@ class Mint:
                 continue                  # Mint Lite detects, offers and records meetings; this poll only steps aside
             if not parts.on("meetings"):  # an offer made before it was switched off still goes
                 self._meeting_watch_step(None, time.monotonic(), False, app_gone_known=False)
+                self._meeting_blocked = None
                 continue
             meeting = self._meeting_poll(users, time.monotonic())
             family = (getattr(self, "_meet_state", None) or {}).get("family") or ""
@@ -1254,6 +1255,8 @@ class Mint:
             meet_state = self._meeting_watch_step(meeting, time.monotonic(), holding)
             if meet_state:
                 self._offer_meeting_notes(meet_state)
+            else:
+                self._offer_blocked_meeting(meeting is not None)
 
     async def _media_step(self, audio_devices) -> None:
         """Another app playing sound (a video, music) while Mint waits for "Hey Mint": the plain microphone, so the
@@ -1387,19 +1390,52 @@ class Mint:
             self._print(f"[{self._in_call} has the microphone to itself - Mint can't hear until the call ends]")
             self._state(self._idle_state(), f"{self._in_call} has the mic to itself")
 
+    def _meeting_needs(self, app: str) -> str:
+        """The line that says why this call can't be recorded, "" when it can. It is looked at again while the call is on."""
+        from mint.tools import meeting_needs
+        needs = meeting_needs.missing()
+        if not needs:
+            return ""
+        self._meeting_blocked = (app, (getattr(self, "_meet_state", None) or {}).get("key"))
+        if meeting_needs.tell_once("call"):
+            self.ui.action(meeting_needs.short(needs))
+        return meeting_needs.short(needs)
+
+    def _offer_blocked_meeting(self, on: bool = True) -> None:
+        """The key or the voice model came during the call that could not be recorded: offered (or recorded) now."""
+        blocked = getattr(self, "_meeting_blocked", None)
+        if not blocked:
+            return
+        if blocked[1] != (getattr(self, "_meet_state", None) or {}).get("key"):
+            self._meeting_blocked = None            # that call is over
+            return
+        if not on:
+            return
+        from mint.tools import meeting_needs
+        if not meeting_needs.missing():
+            self._offer_meeting_notes(blocked[0])
+
     def _offer_meeting_notes(self, app: str) -> None:
         """A meeting has held the mic for a while: the orb turns into the recorder (island.py) - Settings >
         Storage & Privacy turns the offer off - or, with meeting_auto_record, recording simply starts."""
         from mint.core import prefs
         from mint.tools import meetings
         meetings.call_started(app)
+        self._meeting_blocked = None            # (also when it is being recorded: once stopped by hand, it stays stopped)
         if meetings.is_recording() or meetings.phase():
+            return
+        from mint.tools import meeting_needs
+        if meeting_needs.missing():             # nothing to write the call down with: not recorded, and said once
+            if meetings.record_mode(app, audit=False) != "never":
+                self._meeting_needs(app)
             return
         mode = meetings.record_mode(app)        # the user's rule for this app / site (meeting_rules.py)
         if mode == "auto":
             def go():
                 try:
                     print(f"  [meeting auto-record] {meetings.start()}", flush=True)
+                    if not meetings.is_recording():
+                        self._meeting_needs(app)       # (only starting asks the user's plan: it may be signed out)
                 except Exception:
                     log.warning("auto-record failed", exc_info=True)
             threading.Thread(target=go, daemon=True, name="meeting-auto-record").start()

@@ -39,12 +39,15 @@ class Detector:
     """One poll of the meeting check -> offers. All inputs are parameters so a test can drive it with a fake clock."""
 
     def __init__(self, on_offer=None, users=None, caller=None, outputs=None, prefs_get=None, clock=time.monotonic,
-                 away=None, meetings=None, start=None) -> None:
+                 away=None, meetings=None, start=None, needs=None, on_needs=None) -> None:
         if meetings is None:
             from mint.tools import meetings as meetings_module
             meetings = meetings_module
         self.m = meetings
         self.on_offer = on_offer or (lambda app: None)
+        self.needs = needs or needs_now
+        self.needs_for_sure = needs or (lambda: needs_now(ask=True))      # (asks the user's plan: at most 3 s, on this thread)
+        self.on_needs = on_needs or (lambda: None)      # a call Mint can't record: nothing to write it down with
         self.users_seen = False
         self.users = users or self._users
         self.caller = caller or self._caller
@@ -54,6 +57,7 @@ class Detector:
         self.away = away or self._away
         self.start = start or self._start_recording
         self.state = {"key": "", "since": 0.0, "offered": False, "gone": 0.0, "family": "", "hidden": False}
+        self.blocked = ""                     # the call (its key) that came while Mint had nothing to write it down with
         self.holding = False                  # the tracked call's app still holds the microphone
         self.last_offer = -1e9
         self.offers: list[str] = []
@@ -116,6 +120,10 @@ class Detector:
             except Exception:
                 log.info("meeting check failed", exc_info=True)
         app = self.watch(meeting, now)
+        if self.blocked != self.state["key"]:
+            self.blocked = ""                         # that call is over
+        elif self.blocked and not app and meeting is not None and not self.needs():
+            app = self.label(meeting)                 # set up during the call: offered (or recorded) now
         if app:
             self.offer(app, now)
         return POLL_AWAY if self.away() else POLL
@@ -127,6 +135,11 @@ class Detector:
             return str(self.m.browser_bundle(bundle) or bundle).lower()
         except Exception:
             return bundle.lower()
+
+    def block(self) -> None:
+        """This call can't be recorded: said (once, on_needs), and looked at again while it is on."""
+        self.blocked = self.state["key"]
+        self.on_needs()
 
     def holds_mic(self, users) -> bool:
         family = self.state["family"]
@@ -171,6 +184,7 @@ class Detector:
             self.m.call_ended(app_gone=False)
         self.state.update(key="", since=0.0, offered=False, gone=0.0, family="", hidden=False)
         self.users_seen = self.holding = False
+        self.blocked = ""
 
     def label(self, meeting: dict) -> str:
         user = meeting.get("user") or {}
@@ -211,6 +225,7 @@ class Detector:
         """A meeting has held the mic for a while: the pill offers to record (Settings turns the offer off) - or, with
         meeting_auto_record, recording simply starts."""
         self.m.call_started(app)
+        self.blocked = ""                       # (also when it is being recorded: once stopped by hand, it stays stopped)
         if self.m.is_recording() or self.m.phase():
             return
         try:
@@ -219,6 +234,10 @@ class Detector:
                 return                          # the full Mint's own recorder is running: no second recording over it
         except Exception:
             pass
+        if self.needs_for_sure():
+            if self.rule_for(app, audit=False) != "never":      # (nothing for the recording log: it is not recorded)
+                self.block()
+            return
         mode = self.rule_for(app)
         if mode == "auto":
             self.offers.append(f"auto:{app}")
@@ -231,6 +250,12 @@ class Detector:
         self.last_offer = now
         self.offers.append(app)
         self.on_offer(app)
+
+
+def needs_now(ask: bool = False) -> str:
+    """What has to be set up before a call can be recorded (meeting_needs.py); "" when nothing."""
+    from mint.tools import meeting_needs
+    return meeting_needs.missing(fresh=ask, ask=ask)
 
 
 def problem_shown(m, now: float, problem) -> bool:
@@ -253,7 +278,7 @@ def problem_shown(m, now: float, problem) -> bool:
 
 
 def pill_state(m, now: float, dismissed_call=None, done_dismissed: str = "", offer_on: bool = True,
-               problem=None, copilot=None, writing_hidden=frozenset()) -> dict | None:
+               problem=None, copilot=None, writing_hidden=frozenset(), needs: str = "") -> dict | None:
     """What the pill shows, from the meeting state (meetings.py): the same order of importance as the island's capsule.
     None: nothing (also a recording the user hid - it goes on)."""
     phase = m.phase()
@@ -265,12 +290,16 @@ def pill_state(m, now: float, dismissed_call=None, done_dismissed: str = "", off
                 "elapsed": m.elapsed(), **_copilot_keys(copilot)}
     if problem and problem_shown(m, now, problem):
         return {"mode": "problem", "text": problem[0], "sticky": len(problem) > 3 and bool(problem[3])}
+    if needs and m.on_call():
+        return {"mode": "needs", "kind": needs}
     working = m.processing()
     if working and not set(working) <= set(writing_hidden):     # × on "Writing notes…" hides it; the notes go on
         return {"mode": "writing", "what": next(iter(working.values()), "")}
     ready = m.last_ready()
     if ready and ready.get("folder") and ready.get("folder") != done_dismissed and now - float(ready.get("at") or 0) < DONE_SHOW:
         return {"mode": "done", "title": ready.get("title") or "", "folder": ready["folder"], "at": ready.get("at")}
+    if needs:                                  # Record was pressed with no call on: after an earlier meeting's notes
+        return {"mode": "needs", "kind": needs}
     call = m.on_call()
     if call and call.get("since") != dismissed_call and offer_on:
         return {"mode": "offer", "app": call.get("app") or "", "since": call.get("since"), **_copilot_keys(copilot)}
@@ -317,9 +346,10 @@ class Service:
         self.writing_hidden: set[str] = set()                  # meetings whose "Writing notes…" the user hid
         self.mic, self.video = True, False
         self.problem: tuple[str, float] | None = None
+        self.needs_note: tuple | None = None                   # (the call's since, asked for by hand, at): "can't record yet" is up
         self._make = threading.Lock()
         self.detector = detector or Detector(on_offer=lambda app: self.refresh(), meetings=meetings,
-                                             start=lambda: self.record())
+                                             start=lambda: self.record(by_hand=False), on_needs=self.say_needs)
         self.stopped = threading.Event()
         self.thread: threading.Thread | None = None
         self.resting = False                                   # switched off (rest), not quitting
@@ -439,6 +469,7 @@ class Service:
         if self.thread is not None:
             self.thread.join(5.0)
         self.detector.forget()
+        self.needs_note = None
         self.refresh()
 
     # --- the pill -------------------------------------------------------------------------------------------------------------
@@ -452,7 +483,45 @@ class Service:
         if late and (problem is None or late.get("at", 0) > problem[1]):
             problem = (late["text"], late["at"])
         return pill_state(self.m, time.time(), self.dismissed_call, self.done_dismissed, self.offer_on(), problem,
-                          self.copilot_state(), self.writing_hidden)
+                          self.copilot_state(), self.writing_hidden, self.needs_shown())
+
+    # --- "can't record yet" ---------------------------------------------------------------------------------------------------
+
+    def _call_since(self):
+        try:
+            return (self.m.on_call() or {}).get("since")
+        except Exception:
+            return None
+
+    def say_needs(self, by_hand: bool = False) -> None:
+        """A call came (or Record was pressed) and Mint has nothing to write it down with. The small pop-up shows once, not at
+        every call; when the user asked for the recording, always."""
+        from mint.tools import meeting_needs
+        first = meeting_needs.tell_once("call")
+        if first or by_hand:
+            self.needs_note = (self._call_since(), by_hand, time.time())
+            self.refresh()
+
+    def needs_shown(self) -> str:
+        """What the pop-up says is missing, while it is up: until it is clicked, the call ends, or it is set up."""
+        note = self.needs_note
+        if note is None:
+            return ""
+        kind = self.detector.needs()
+        since, _by_hand, at = note
+        if not kind or time.time() - at > PROBLEM_STICKY_MAX or (since is not None and since != self._call_since()):
+            self.needs_note = None
+            return ""
+        return kind
+
+    def close_needs(self) -> None:
+        self.needs_note = None
+
+    def set_up(self) -> None:
+        """"Set up": Settings at Mint Meetings, where the key and the voice model are."""
+        self.needs_note = None
+        from mint.tools import file_ops
+        file_ops.open_settings("meetings")
 
     def copilot_state(self):
         """None while Copilot is off in Settings (no button), else whether it is running. A file check, no imports of
@@ -477,7 +546,9 @@ class Service:
 
     def offer_on(self) -> bool:
         """The pill offers to record only when the call's rule is "ask" (meeting_rules.py) - worked out once per call:
-        the pill redraws often."""
+        the pill redraws often. Never while a call can't be recorded."""
+        if self.m.phase() or self.detector.needs():
+            return False
         try:
             call = self.m.on_call() or {}
         except Exception:
@@ -523,18 +594,23 @@ class Service:
         return {"record": self.record, "stop": self.stop_recording, "minimise": lambda: self.m.set_recorder_view("mini"),
                 "hide": lambda: self.m.set_recorder_view("hidden"), "expand": lambda: self.m.set_recorder_view("full"),
                 "dismiss": self.dismiss, "copilot": self.toggle_copilot, "open": self.open_notes, "close": self.close_done, "retry": self.retry,
-                "hide_writing": self.hide_writing}
+                "hide_writing": self.hide_writing, "set_up": self.set_up, "close_needs": self.close_needs}
 
-    def record(self) -> None:
-        threading.Thread(target=self.run_start, daemon=True, name="meeting-start").start()
+    def record(self, by_hand: bool = True) -> None:
+        threading.Thread(target=self.run_start, args=(by_hand,), daemon=True, name="meeting-start").start()
 
-    def run_start(self) -> None:
-        """Start recording (blocks up to ~10 s). If nothing is recording after it, the reason (a refused microphone
+    def run_start(self, by_hand: bool = True) -> None:
+        """Start recording (blocks up to ~10 s). Without a key and a voice model: the pop-up that says so. If nothing is recording after it, the reason (a refused microphone
         permission, no recorder...) stays in the pill (Try again / Dismiss) and goes to the log."""
         text = self.m.start(video=self.video, mic=self.mic)
         print(f"  [meeting start] {text}", flush=True)
         if self.m.is_recording() or self.m.phase():
             self.problem = None                                 # it works now: an old "did not start" notice must not come back
+        elif self.detector.needs():
+            if by_hand:
+                self.say_needs(by_hand=True)
+            else:                                               # (starting asked the plan, and it is signed out)
+                self.detector.block()
         else:
             log.warning("the recording did not start: %s", text)
             try:

@@ -130,6 +130,12 @@ def _recording() -> str:
     return "Still recording " + " and ".join(said[:2]) if said else ""
 
 
+def say(text: str) -> None:
+    """A line the notch has no place for: a macOS notification."""
+    from mint.tools import everyday
+    everyday.notify("Mint Meetings", text)
+
+
 def _later(fn) -> None:
     """Run slow work (starting a recorder, saving a skill) off the main thread."""
     threading.Thread(target=fn, daemon=True, name="island-action").start()
@@ -414,7 +420,8 @@ class MeetingScene(Scene):
             return "done"
         call = meetings.on_call()
         if call and call.get("since") != self.dismissed_call and self._offer_mode(meetings, call) == "ask":
-            return "offer"
+            from mint.tools import meeting_needs
+            return "" if meeting_needs.missing() else "offer"        # (nothing to write the call down with: not offered)
         return ""
 
     def provide(self, now: float):
@@ -567,6 +574,9 @@ class MeetingScene(Scene):
             result = meetings.start(video=video, mic=mic)
             print(f"  [meeting start] {result}", flush=True)
             self.starting_until = 0.0
+            from mint.tools import meeting_needs
+            if meeting_needs.missing():
+                say(result)                      # (only starting asks the user's plan: it may be signed out)
         _later(run)
 
     def stop(self) -> None:

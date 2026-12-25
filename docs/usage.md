@@ -450,6 +450,12 @@ password, key or card number, is never kept, and Mint never pastes into a passwo
 
 ### Meeting notes (no bot joins your call)
 
+**What it needs:** a Gemini key (free at aistudio.google.com/apikey) does everything. Or: the voice model (Settings ▸ Mint Dictation,
+free, about 700 MB) writes the call down on your Mac and your Claude, ChatGPT or Google AI plan writes the notes. Without these Mint does not
+record: a small pop-up says so the first time a call comes (**Set up** opens the settings) and the first time you turn recording on, and
+Settings ▸ Mint Meetings shows "Meetings can't be recorded yet" until it is done. A key over its limit or a missing internet connection never
+stops a recording: the audio is kept and the notes are tried again.
+
 Click **Record meeting** in the menu bar, or say "take notes of this meeting". Mint records silently
 until you click **Stop recording**, or say "stop recording" - or until the call ends: when the call app lets go of
 the microphone (you left, or it quit) the offer goes away within about 15 seconds, and a recording of that call
@@ -1493,7 +1499,7 @@ bar icon stays, and says **Talk to Mint is off**. New versions of Mint and of th
 - New here? **I only want the small apps** on the first page of the setup does the same. Settings then asks for the two permissions
   that dictation, meetings and window shortcuts need.
 - Dictation needs either its free voice model (Settings ▸ Mint Dictation ▸ Download, about 700 MB, and it stays on your Mac) or a Gemini
-  key. Written meeting notes need a key. The clipboard, windows and the add-ons need neither.
+  key. Meetings need a Gemini key, or the voice model and your Claude, ChatGPT or Google AI plan; without them they are not recorded. The clipboard, windows and the add-ons need neither.
 - Settings opens in a few seconds and closes completely with its window.
 - If you hid the menu bar icon, open Hey Mint again (Spotlight: "Hey Mint") while it runs to get to Settings. If you had quit it, the
   first time starts it and the second opens Settings.

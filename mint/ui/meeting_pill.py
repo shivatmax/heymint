@@ -6,6 +6,7 @@
     Recording:      ● title  12:34  [Copilot] [–] [×] [■]       – minimise to a dot and a clock, × hide (the recording goes on), ■ stop
     Writing notes:  "Writing notes…"  [×]                        × hides it (the notes are still written; "Notes ready" comes)
     Notes ready:    "Notes ready · title"  [Open] [×]
+    Not set up:     "Meetings need a Gemini key"  [Set up] [×]     a call that can't be recorded; once, not at every call
 
 Drag the pill anywhere (by its body, not a button): it stays there - for every state, and after a restart - until
 it is dragged again (a double-click on its body puts it back at the top centre).
@@ -18,6 +19,7 @@ is on the main thread (`request_update()` hops there).
 from __future__ import annotations
 
 import logging
+import math
 import time
 
 import AppKit
@@ -44,7 +46,18 @@ WORDS = {"stop": "Stop and save notes", "hide": "Hide the recorder (keeps record
          "expand": "Show the recorder", "record": "Record this meeting", "dismiss": "Not a meeting",
          "copilot": "Copilot: suggests answers when someone asks you something (text only)",
          "open": "Open the notes", "close": "Close", "retry": "Try recording again",
-         "hide_writing": "Hide (the notes are still written)"}          # tooltips and accessibility labels: real words
+         "hide_writing": "Hide (the notes are still written)", "set_up": "Open Settings at Mint Meetings",
+         "close_needs": "Not now"}          # tooltips and accessibility labels: real words
+
+NEEDS = {"key": "Meetings need a Gemini key", "model": "Meetings need the voice model",
+         "both": "Meetings need a Gemini key and the voice model",
+         "either": "Meetings need the voice model or a Gemini key", "signin": "Meetings need your AI plan: sign in"}          # (meeting_needs.missing)
+
+
+def text_width(text: str) -> float:
+    """What a label with `text` needs: a text field keeps 2 pt free on each side, else the last letters become "…"."""
+    font = AppKit.NSFont.systemFontOfSize_weight_(13, AppKit.NSFontWeightMedium)
+    return math.ceil(AppKit.NSString.stringWithString_(text).sizeWithAttributes_({AppKit.NSFontAttributeName: font}).width) + 5
 
 
 def stamp(seconds: float) -> str:
@@ -78,6 +91,9 @@ def layout(state: dict) -> list[tuple]:
         if state.get("sticky"):                 # a recording that did not start: stays until clicked or the call ends
             return [("dot", ORANGE), words, ("button", "Try again", "retry"), ("button", "Dismiss", "close")]
         return [("dot", ORANGE), words, ("button", "×", "close")]
+    if mode == "needs":
+        return [("dot", ORANGE), ("text", NEEDS.get(state.get("kind"), NEEDS["key"]), None, INK), ("button", "Set up", "set_up"),
+                ("button", "×", "close_needs")]
     if mode == "offer":
         return [("dot", RED), ("text", "On a call?", None, INK), ("button", "● Record", "record"), *pilot,
                 ("button", "Not this call", "dismiss")]
@@ -227,7 +243,7 @@ class Pill:
             return
         items = layout(state)
         signature = (state.get("mode"), state.get("view"), str(state.get("title") or ""), bool(state.get("copilot")),
-                     bool(state.get("copilot_button")))
+                     bool(state.get("copilot_button")), state.get("kind"))
         if signature != self.signature or self.panel is None:
             self._build(items)
             self.signature = signature
@@ -238,7 +254,8 @@ class Pill:
             self.panel.orderFrontRegardless()
             self.visible = True
             self.watcher.start()
-        self._ticking(state.get("mode") == "recording")           # (only a clock needs a timer)
+        # Only a clock needs a timer - and "needs a key", which goes away by itself once Settings, another process, has it.
+        self._ticking(state.get("mode") in ("recording", "needs"))
         if state.get("mode") != "done":
             self.later_at = 0.0                                   # (a later "Notes ready" is folded away again)
         if state.get("mode") == "done" and not self.later_at:
@@ -348,7 +365,7 @@ class Pill:
                 x += 9 + GAP
             elif kind in ("text", "clock"):
                 text = item[1] if kind == "text" else "0:00:00"
-                width = (min(self._measure(text, 13), item[2] or 1e9) if kind == "text" else CLOCK_W) + 2
+                width = min(text_width(text), item[2] or 1e9) if kind == "text" else CLOCK_W + 2
                 label = AppKit.NSTextField.labelWithString_(text if kind == "text" else "0:00")
                 label.setFont_(AppKit.NSFont.monospacedDigitSystemFontOfSize_weight_(13, AppKit.NSFontWeightMedium)
                                if kind == "clock" else AppKit.NSFont.systemFontOfSize_weight_(13, AppKit.NSFontWeightMedium))

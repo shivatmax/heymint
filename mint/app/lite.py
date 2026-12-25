@@ -1045,8 +1045,10 @@ class Lite:
         """Record meeting / Stop recording: Lite owns the meetings, so it does it (off the main thread: starting takes a moment)."""
         if self.meetings is None:
             return
-        call = self.meetings.cmd_stop if self.recording_seconds() is not None else self.meetings.cmd_start
-        threading.Thread(target=safe(lambda: call({})), daemon=True, name="lite-record").start()
+        if self.recording_seconds() is None:
+            self.meetings.record()                        # (says in the pill why, when it does not start)
+            return
+        threading.Thread(target=safe(lambda: self.meetings.cmd_stop({})), daemon=True, name="lite-record").start()
 
     @staticmethod
     def open_log() -> None:
