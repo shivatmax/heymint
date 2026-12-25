@@ -653,6 +653,10 @@ def test_quitting_ends_the_upkeep_too(helper, pref):
 def test_lite_says_what_it_is_in_the_middle_of(helper, monkeypatch):
     from mint.tools import file_ops, meetings
     assert helper.handlers["work"]({}) == {"ok": True, "what": ""}
+    monkeypatch.setattr(helper, "apps", SimpleNamespace(at_work=lambda: False))
+    assert helper._work({})["what"] == ""
+    monkeypatch.setattr(helper, "apps", SimpleNamespace(at_work=lambda: True))
+    assert helper._work({})["what"] == "a Mint app is making files, or paused while it does"
     monkeypatch.setattr(file_ops, "running", lambda: ["a video"])
     assert helper._work({})["what"] == "working on files"
     monkeypatch.setattr(meetings, "busy", lambda: True)

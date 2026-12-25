@@ -42,6 +42,12 @@ window the user closed, look twice, keep it when anything is unclear) follow [Cl
 **Used, not included:** Mint Compress (`mint-apps/compress`, an app that is added) packs and opens archives with macOS's own copy of
 [libarchive](https://www.libarchive.org) (BSD), the library behind its `tar`. Nothing of it is bundled.
 
+**Used, not included:** Mint Video (`mint-apps/video`, an app that is added) has the work done by
+[HandBrake](https://handbrake.fr)'s command-line program (Copyright (C) 2003-2026 The HandBrake Team, GPL-2.0). It is a program of its own:
+nothing of it is in Mint, in the app or in this repository. The app fetches HandBrake's own release from GitHub when the user clicks **Get the
+engine**, keeps the half for this kind of Mac with its licence beside it, and starts it as it is. Its [source](https://github.com/HandBrake/HandBrake) is
+with HandBrake. HandBrake is a name of its makers, who have nothing to do with Mint Video.
+
 **An idea, no code:** in Mint Drops (`mint-apps/drops`, an app that is added), recent copies hang from the top of the screen, as in
 [Tendedero](https://github.com/alejandrobujan/tendedero) (© 2026 Alejandro Buján).
 

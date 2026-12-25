@@ -11,6 +11,7 @@ You can make one. When your pull request is merged, GitHub builds it, signs it, 
 | [`widgets`](widgets) | Mint Widgets: 22 soft widgets for the desktop, coloured from the wallpaper |
 | [`quit`](quit) | Mint Quit: close an app's last window and the app quits |
 | [`compress`](compress) | Mint Compress: files into a small zip or 7z, and archives back into files |
+| [`video`](video) | Mint Video: makes videos play anywhere, smaller, or fit a size, with HandBrake's engine |
 | [`drops`](drops) | Mint Drops: what was copied in the last two minutes, one click away |
 | [`face`](face) | Mint Face ID: unlocks the Mac when it sees you |
 | [`kit`](kit) | Not an app: the code every app shares |
@@ -145,7 +146,10 @@ An app can see and do what its permissions allow, on many people's Macs. So:
 
 - **It does what its page says,** and the page says all it does. Every option works.
 - **No network** unless the app is about it and the page says where it connects. No analytics, no ads, no accounts.
-- **Only sources.** No built files, no packages fetched while building, nothing downloaded and run later.
+- **Only sources.** No built files, no packages fetched while building, nothing downloaded and run later. One exception: a well-known
+  program of others that the app is about and can't bring, fetched from its makers when the person clicks a button that says so. The
+  code names one file by its SHA-256 and checks its makers' signature before it runs (`Engine` in
+  [`video/Sources/Engine.swift`](video/Sources/Engine.swift)). Ask first: it is rarely worth it.
 - **Light.** No timer while nothing is happening; ask macOS to tell you instead. Mint has to feel weightless on an 8 GB Mac: a few
   megabytes of memory at rest, no processor time.
 - **Plain words** in everything people read, and it works with Reduce Motion and VoiceOver.

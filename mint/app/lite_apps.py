@@ -229,6 +229,18 @@ class Service:
             needs = said.get("needs")
             now.needs = tuple(n for n in needs if n in now.app.needs) if isinstance(needs, list) else ()
 
+    def at_work(self) -> bool:
+        """Any thread. Does one of them have a program of its own running (a video being made, a big file being packed)? Mint's
+        own update would cut it off."""
+        pids = [str(now.process.pid) for now in list(self.running.values())]
+        if not pids:
+            return False
+        try:
+            return subprocess.run(["pgrep", "-P", ",".join(pids)], capture_output=True, timeout=1.5,
+                                  stdin=subprocess.DEVNULL).returncode != 1
+        except (OSError, subprocess.SubprocessError):
+            return True
+
     def _ended(self, now: Running, code: int) -> None:
         self._hang_up(now)
         ident = now.app.id
