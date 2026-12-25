@@ -277,11 +277,12 @@ class Lite:
         self._activity_lock = threading.Lock()
         self.heartbeat_mode = ""
         self.closed = False
+        self.upkeep = None                         # upkeep.py's process, while it runs
         self.meetings = None
         self.windows = None                        # lite_windows.Service: window layouts, their shortcuts, the drag to an edge
         self.apps = None                           # lite_apps.Service: the Mint apps that were added, a program each
         self.handlers = {"ping": self._ping, "status": self._status, "open_clipboard": self._open_clipboard,
-                         "close_clipboard": self._close_clipboard, "face": self._face}
+                         "close_clipboard": self._close_clipboard, "face": self._face, "work": self._work}
         self.pid_file = lite_client.pid_path()
 
     # --- ownership --------------------------------------------------------------------------------------------------------
@@ -406,6 +407,7 @@ class Lite:
             log.debug("settings check", exc_info=True)
         if self.untrusted:
             self.on_trust_change()                 # (the notification may have been missed)
+        safe(self.look_after)()
         self.trim()
 
     TRIM_EVERY = 300.0                             # s between two hand-backs of freed memory (on the heartbeat)
@@ -597,6 +599,7 @@ class Lite:
         self.offer_fn_fix()
         self._on_main(self.windows.start)          # (the window shortcuts, unless Rectangle has them)
         self._on_main(self.apps.start)
+        self._on_main(self.follow_talk)
         self._trimmed = time.monotonic() - self.TRIM_EVERY + 45   # the first hand-back after the start-up burst
 
     def register(self) -> None:
@@ -717,6 +720,7 @@ class Lite:
                 "pause": safe(self.toggle_pause),
                 "mic_on": safe(self.mic_on),
                 "settings": safe(lambda: file_ops.open_settings("general")),
+                "talk_on": safe(self.talk_on),
                 "quit": safe(self.quit_app)}
 
     @staticmethod
@@ -740,7 +744,7 @@ class Lite:
             self.menubar = menubar.MenuBarItem(self.menu_hooks(), bar=self.bar, paused=self.paused,
                                             recording=self.recording_seconds, usage=self.usage_line,
                                             check=self.check_mint, mic=self.mic_enabled, hidden=self.stay_hidden,
-                                            work=lite_client.read_work)
+                                            work=lite_client.read_work, talk=prefs.assistant)
             self.publish_owns()                    # the full Mint must know the icon is Lite's BEFORE it can be seen
             try:
                 self.menubar.show()
@@ -776,6 +780,51 @@ class Lite:
         prefs.set("mic", True)
         if self.menubar is not None:
             self.menubar.refresh()
+
+    @staticmethod
+    def talk_on() -> None:
+        """"Turn on Talk to Mint": the switch in Settings ▸ General. The Ear sees settings.json change and starts Mint."""
+        from mint.core import prefs
+        prefs.set("assistant_on", True)
+
+    def follow_talk(self) -> None:
+        """Main thread, at start and when the switch moves. While Talk to Mint is off Finder's "Mint File Actions" is Lite's to
+        answer (the full Mint does it otherwise)."""
+        from mint.core import prefs
+        if prefs.assistant():
+            _file_ops().stop_listening()
+        else:
+            _file_ops().setup()
+
+    def look_after(self) -> bool:
+        """On the heartbeat. While Talk to Mint is off nobody else looks for new versions or removes old recordings: a small
+        process does it twice a day in a quiet moment, and ends (upkeep.py). -> whether it was started now."""
+        from mint.core import prefs
+        if prefs.assistant() or not self.parent.watching():
+            return False
+        if self.upkeep is not None:
+            if self.upkeep.poll() is None:
+                return False
+            self.upkeep = None
+        from mint.app import upkeep
+        if not upkeep.due(self.idle()) or self.activity_wanted():
+            return False
+        upkeep.stamp().touch()
+        import subprocess
+        try:
+            out = sys.stdout.fileno()              # lite.log
+        except (AttributeError, OSError, ValueError):
+            out = None
+        self.upkeep = subprocess.Popen([sys.executable, "-m", "mint.app.upkeep", str(self.parent.parent)], stdin=subprocess.DEVNULL,
+                                       stdout=out, stderr=out, start_new_session=True)   # (installing a new Mint it outlives this Lite)
+        return True
+
+    @staticmethod
+    def idle() -> float:
+        """Seconds since somebody touched the Mac."""
+        import Quartz
+        return float(Quartz.CGEventSourceSecondsSinceLastEventType(Quartz.kCGEventSourceStateCombinedSessionState,
+                                                                   Quartz.kCGAnyInputEventType))
 
     @staticmethod
     def pause_flag():
@@ -880,6 +929,18 @@ class Lite:
             log.debug("asking the Ear to quit", exc_info=True)
         self.quit()
 
+    def _work(self, _request: dict) -> dict:
+        """What stopping this Lite now would cut off (updater.lite_work, upkeep.hold): {"what": "" or a few words}."""
+        if self.activity_wanted():
+            return {"ok": True, "what": "dictating or recording"}
+        from mint.tools import meetings
+        if meetings.busy():
+            return {"ok": True, "what": "writing meeting notes"}
+        files = sys.modules.get("mint.tools.file_ops")
+        if files is not None and files.running():
+            return {"ok": True, "what": "working on files"}
+        return {"ok": True, "what": ""}
+
     def _face(self, request: dict) -> dict:
         """The full Mint says what it is doing ({"state", "pid"}); Lite draws it on the one icon."""
         from mint.ui import menubar
@@ -925,9 +986,11 @@ class Lite:
             self.menubar.set_state("sleeping", False)
 
     def _prefs_changed(self, key: str, value) -> None:
-        if key in ("menubar_icon", "menubar_face", "mic", "stay_hidden"):
+        if key in ("menubar_icon", "menubar_face", "mic", "stay_hidden", "assistant_on"):
             from PyObjCTools import AppHelper
             AppHelper.callAfter(safe(self.sync_menubar))
+        if key == "assistant_on":
+            AppHelper.callAfter(safe(self.follow_talk))
         if key in ("shortcuts", "file_actions_on"):
             from PyObjCTools import AppHelper
             AppHelper.callAfter(safe(self.register, on_error=self.publish_owns))
@@ -998,6 +1061,8 @@ class Lite:
         self.closed = True
         self.stopped.set()
         self.cancel_retry()
+        if self.upkeep is not None and self.upkeep.poll() is None:
+            self.upkeep.terminate()                # Quit Hey Mint is all of it. (Putting a new Mint in, it doesn't listen.)
         if self.hold is not None:
             try:
                 self.hold.stop()

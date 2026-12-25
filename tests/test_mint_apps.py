@@ -474,6 +474,8 @@ def test_what_an_ended_mint_left_behind_goes(monkeypatch, keep):
     monkeypatch.setattr(mint_apps, "_swept", [False])
     for left in (".tally-next", ".tally-new"):
         (mint_apps.folder() / left / "app").mkdir(parents=True)
+    long_ago = time.time() - mint_apps.LEFT - 60           # (a fresh one is being installed by another process right now)
+    os.utime(mint_apps.folder() / ".tally-next", (long_ago, long_ago))
     keep(away=False)
     assert not (mint_apps.folder() / ".tally-next").exists()
     mint_apps.remove("tally")

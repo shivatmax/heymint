@@ -654,6 +654,11 @@ def main() -> int:
     def setting_changed(key, value):
         if key == "mic":
             mint.set_paused(not value)
+        elif key == "assistant_on":
+            if value is False and power.can_restart():
+                power.restart("Talk to Mint was switched off", code=power.SWITCHED_CODE)
+            elif value is False:                 # run from a terminal: nobody is there to open Settings again
+                power.quit_fully(reason="Talk to Mint was switched off")
         elif key == "voice":
             mint.set_voice(bool(value))
             presence.refresh()

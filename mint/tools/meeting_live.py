@@ -457,6 +457,9 @@ _LABEL = {"linear": "Create a Linear ticket", "jira": "Create a Jira ticket", "n
 def prompt_text(item: dict) -> str:
     label = _LABEL.get(str(item.get("target")), "Do")
     due = f" (by {item['due']})" if item.get("due") else ""
+    from mint.core import prefs
+    if not prefs.assistant():                       # nobody to say it to: the review after the call has the tasks
+        return f"For after the call - {label}: {item.get('text', '')}{due}"
     return f"{label}: {item.get('text', '')}{due}? Say 'OK, do it'"
 
 

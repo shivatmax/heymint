@@ -1179,7 +1179,9 @@ def _after_worker(folder: Path, proc) -> None:
             if code == EXIT_PERMANENT:
                 text = f"No audio was recorded for {title}"
             elif code not in (0, 3):
-                text = f"Couldn't write the notes for {title}. Ask Mint to retry them."
+                from mint.core import prefs
+                text = f"Couldn't write the notes for {title}. " + (
+                    "Ask Mint to retry them." if prefs.assistant() else "The recording is kept; Mint tries again when it next starts.")
         if text:
             _problem.clear()
             _problem.update(text=text, at=time.time())

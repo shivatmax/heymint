@@ -1463,6 +1463,25 @@ Files: `settings.json` (applies within two seconds of an edit; shortcut
 instructions). A stray comma before `}` or `]` in `custom.json` is tolerated; if the file can't be read at all,
 Mint says so once on screen, keeps the last version that worked and never rewrites it.
 
+### Only the small apps: Talk to Mint off
+
+**Settings ▸ General ▸ Talk to Mint** switches off everything that is the assistant: the voice and the wake word, the chat, the orb
+and the notch (with Mint Switches in it), jobs, routines, meeting briefs, Telegram and email control. It isn't resting then, it isn't loaded, so it uses no
+memory (about 230 MB less) and nothing listens for "Hey Mint".
+
+These go on: dictation, the clipboard history, meeting notes, File Actions, window shortcuts and the Mint apps you added. The menu
+bar icon stays, and says **Talk to Mint is off**. New versions of Mint and of the apps still go in by themselves while you're away.
+
+- Turn it on again in the same place, or with **Turn on Talk to Mint** in the menu bar icon's menu. While Settings is still
+  downloading something, Mint starts when that is finished; **Start now** doesn't wait.
+- New here? **I only want the small apps** on the first page of the setup does the same. Settings then asks for the two permissions
+  that dictation, meetings and window shortcuts need.
+- Dictation needs either its free voice model (Settings ▸ Mint Dictation ▸ Download, about 700 MB, and it stays on your Mac) or a Gemini
+  key. Written meeting notes need a key. The clipboard, windows and the add-ons need neither.
+- Settings opens in a few seconds and closes completely with its window.
+- If you hid the menu bar icon, open Hey Mint again (Spotlight: "Hey Mint") while it runs to get to Settings. If you had quit it, the
+  first time starts it and the second opens Settings.
+
 ### Quitting Mint (fully off)
 
 Mint has no Dock icon, so there are four ways to quit it, and each one stops **everything**:

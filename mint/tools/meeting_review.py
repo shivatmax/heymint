@@ -275,7 +275,9 @@ def _do_reminder(item: dict, folder) -> tuple[bool, str, str]:
 def _do_calendar(item: dict, folder) -> tuple[bool, str, str]:
     from mint.tools import everyday as skills
     if not item.get("due"):
-        return False, "", "it needs a day - say 'change N to Friday' and do it again"
+        from mint.core import prefs
+        return False, "", ("it needs a day - say 'change N to Friday' and do it again" if prefs.assistant() else
+                           "it needs a day - give it one here and do it again")
     start = f"{item['due']}T10:00"
     end = (dt.datetime.fromisoformat(start) + dt.timedelta(minutes=30)).isoformat(timespec="minutes")
     result = skills.create_event(_title(item), start, end, notes=_description(item, folder))
@@ -454,6 +456,9 @@ def _do_agent(item: dict, folder) -> tuple[bool, str, str]:
         here = False
     if not here:
         # The small review process (beside Mint Lite) has no job runner: Mint itself starts agent tasks.
+        from mint.core import prefs
+        if not prefs.assistant():
+            return False, "", "agent tasks need Talk to Mint (Settings, General)"
         return False, "", f"agent tasks start from Mint itself - say \"do {item.get('n', '')}\" to Mint"
     refusal = _guard(item, "start an agent")
     if refusal:

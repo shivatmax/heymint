@@ -398,6 +398,16 @@ def _at_work(ident: str) -> bool:
         return True
 
 
+LEFT = 3600.0                                    # s: nothing is unpacked and checked for that long
+
+
+def _old(place: Path) -> bool:
+    try:
+        return abs(time.time() - place.stat().st_mtime) > LEFT
+    except OSError:
+        return False
+
+
 def keep_up(away) -> list[str]:
     """New versions, by themselves: called once a minute by the thread that updates Mint (app/updater.py). `away()`: nobody is at
     the Mac and nothing is recorded. -> what was updated. One that wants a permission the version here doesn't is left for the
@@ -405,7 +415,8 @@ def keep_up(away) -> list[str]:
     if not _swept[0]:                            # what a Mint that ended in the middle left (only this thread writes there)
         _swept[0] = True
         for left in folder().glob(".*-next"):
-            shutil.rmtree(left, ignore_errors=True)
+            if _old(left):                       # (a new one: Settings in another process is installing it right now)
+                shutil.rmtree(left, ignore_errors=True)
     if not prefs.get("mint_apps") or not auto():
         return []
     here = {ident: app for ident, app in installed().items() if ident in _chosen() and auto(ident)}      # (not a half-removed one)
@@ -424,6 +435,7 @@ def keep_up(away) -> list[str]:
             continue
 
         def still(ident=ident) -> bool:          # (asked again when the download is here: that takes a while)
+            prefs.check_file()                   # (removed or switched off in another process meanwhile)
             return ident in _chosen() and ident not in _going and auto(ident) and away() and not (is_on(ident) and _at_work(ident))
         if not still():
             continue
@@ -443,16 +455,20 @@ def keep_up(away) -> list[str]:
 
 # --- what the user chose -------------------------------------------------------------------------------------------------------
 
-def _chosen() -> dict:
-    value = prefs.get("mint_apps")
+def _clean(value) -> dict:
     return {k: dict(v) for k, v in value.items() if isinstance(v, dict)} if isinstance(value, dict) else {}
 
 
+def _chosen() -> dict:
+    return _clean(prefs.get("mint_apps"))
+
+
 def _change(ident: str, **changes) -> None:
+    def changed(value) -> dict:
+        every = _clean(value)
+        return {**every, ident: {**every.get(ident, {}), **changes}}
     with _lock:
-        every = _chosen()
-        every[ident] = {**every.get(ident, {}), **changes}
-        prefs.set("mint_apps", every)
+        prefs.update("mint_apps", changed)
 
 
 def is_on(ident: str) -> bool:
@@ -692,9 +708,7 @@ def going(ident: str) -> bool:
 
 def _remove(ident: str) -> None:
     with _lock:
-        every = _chosen()
-        every.pop(ident, None)
-        prefs.set("mint_apps", every)
+        prefs.update("mint_apps", lambda value: {k: v for k, v in _clean(value).items() if k != ident})
     errors.pop(ident, None)
     from mint.app import lite_client
     for _ in range(35):                      # its program ends first, so that it doesn't write into a folder that goes

@@ -57,6 +57,18 @@ LOSES = {
     "files": "{name} can't search or open files in protected folders, Safari bookmarks or past notifications.",
     "automation": "{name} can't work inside Notes, Mail, Music and similar apps.",
 }
+# The same with "Talk to Mint" off: what is left of Mint that needs it.
+IMPORTANT_RESTING = ("microphone", "accessibility")
+LOSES_RESTING = {
+    "microphone": "Dictation and meeting notes can't hear you.",
+    "accessibility": "Dictation can't type, and window shortcuts can't move windows.",
+    "screen": "Mint Peek can't show your windows.",
+    "input": "The dictation key doesn't work.",
+    "calendar": "Meeting notes don't know a call's name from your calendar.",
+    "files": "File Actions can't open files in protected folders.",
+    "reminders": "Tasks from a meeting can't go into Reminders.",
+    "automation": "Only for Talk to {name}.",
+}
 # What it is for, in Settings' words.
 FOR = {
     "microphone": "Hearing the wake word and everything you ask.",
@@ -198,8 +210,15 @@ _inflight: dict = {}         # kind -> the thread asking about it now (one at a 
 _inflight_lock = threading.Lock()
 
 
+def loses(kind: str, name: str) -> str:
+    """What stops working without it, now."""
+    from mint.core import prefs
+    return (LOSES if prefs.assistant() else LOSES_RESTING)[kind].format(name=name)
+
+
 def missing_important(statuses: dict) -> list[str]:
-    return [kind for kind in IMPORTANT if statuses.get(kind, "allowed") not in ("allowed", CHECKING)]
+    from mint.core import prefs
+    return [kind for kind in (IMPORTANT if prefs.assistant() else IMPORTANT_RESTING) if statuses.get(kind, "allowed") not in ("allowed", CHECKING)]
 
 
 def _full_disk() -> str:

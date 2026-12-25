@@ -33,7 +33,9 @@ is updated with git and install.sh. The next launch shows "Updated to vX" on the
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
+import fcntl
 import hashlib
 import json
 import logging
@@ -92,6 +94,8 @@ _held_last = 0.0                # the last time the unload watch asked (a gap = 
 _install_failed_until = 0.0     # an install from the unload watch failed: no new try (and no hold) before this time
 _install_failed_for = ""        # the version that failed (the same one found again by a check keeps the back-off)
 INSTALL_RETRY = 3600.0
+PUTTING_IN = 600.0              # s an install can take, the quitting after it included (putting_in)
+_put_in_at = 0.0                # when the last one began (monotonic)
 UNLOAD_HOLD = 2 * 3600          # an update that cannot install (macOS says no, never idle) holds an unload this long
 
 
@@ -487,8 +491,25 @@ def verify(new: Path, current: Path, version: str = "") -> dict:
 
 def prepare(offer: dict, app: Path) -> Path:
     """Download, check and unpack a release; returns the verified app, ready to swap in."""
-    with _prep_lock:          # a second caller waits, then finds the app ready (and checks it again)
+    with _prep_lock, _one_process():          # a second caller waits, then finds the app ready (and checks it again)
         return _prepare(offer, app)
+
+
+@contextlib.contextmanager
+def _one_process():
+    """One download at a time, whichever process: Settings on its own (app/desk.py) and app/upkeep.py share the folder."""
+    handle = None
+    try:
+        CACHE.parent.mkdir(parents=True, exist_ok=True)
+        handle = os.open(CACHE.with_name(CACHE.name + ".lock"), os.O_RDWR | os.O_CREAT, 0o600)      # (beside it: the folder is swept)
+        fcntl.flock(handle, fcntl.LOCK_EX)
+    except OSError as error:
+        log.debug("no lock for the update folder: %s", error)
+    try:
+        yield
+    finally:
+        if handle is not None:
+            os.close(handle)
 
 
 def _prepare(offer: dict, app: Path) -> Path:
@@ -664,15 +685,19 @@ def _pids() -> list[int]:
 def install_now(relaunch: bool = True, quit_after: float = 6.0) -> str:
     """Swap the verified new app in, then quit; the detached script opens it. Once at a time: the idle
     loop and a request's waiter may both find the moment."""
-    global _installing
+    global _installing, _put_in_at
     with _lock:
         if _installing or _state["status"] in ("installing", "installed"):
             # Seen 9 Oct: "Install now" pressed four times while the waiter was already swapping it in - each
             # press failed with "no update is ready to install" and the page showed nothing.
             return "Already installing the update."
-        _installing = True
+        _installing, _put_in_at = True, time.monotonic()
     try:
         return _install_now(relaunch, quit_after)
+    except Exception as error:
+        if _state["status"] == "installing":      # (else the page goes on saying so, and at_it() too)
+            _set("error", f"The update couldn't be installed: {error}")
+        raise
     finally:
         # Released however it ends: a failure can be tried again; after a success nothing is staged any
         # more, so a second call has nothing to install while Mint quits.
@@ -774,6 +799,7 @@ def request(now: bool = False) -> str:
             with _lock:                         # the check failed (offline?): the waiter tries again
                 _requested = _requested or time.time()
                 _next_try = time.time() + RETRY[0]
+            _save(requested={"version": "", "at": _requested})      # (whichever is the newest then)
             _ensure_waiter()
             return text + " I'll keep trying; it installs itself once it's downloaded and Mint is idle."
     with _lock:
@@ -883,7 +909,7 @@ def _others_busy() -> str:
                                (work_tools, "busy", "watching the screen")):
         if ask(load, call):
             return reason
-    return ""
+    return lite_work()                              # (Mint Lite stops with the app, whoever asked for the update)
 
 
 def busy_reason() -> str:
@@ -981,20 +1007,28 @@ def _ensure_waiter() -> None:
         _waiter.start()
 
 
-def _resume_request() -> None:
-    """At launch: an update asked for before a reload (Mint Ear, a crash) carries on; one that is now
-    installed, or too old, is forgotten."""
-    global _requested
+def asked_for() -> float:
+    """When the user asked for an update that isn't installed yet, in whichever process (0 = nobody did). A request that is
+    installed by now, or too old, is forgotten."""
     saved = _load().get("requested")
     if not isinstance(saved, dict):
-        return
-    at = float(saved.get("at") or 0)
-    if time.time() - at > REQUEST_FOR or not newer(str(saved.get("version") or ""), current_version()):
+        return 0.0
+    at, version = float(saved.get("at") or 0), str(saved.get("version") or "")      # (no version: asked while offline)
+    if time.time() - at > REQUEST_FOR or (version and not newer(version, current_version())):
         _save(requested=None)
+        return 0.0
+    return at
+
+
+def _resume_request() -> None:
+    """At launch: an update asked for before a reload (Mint Ear, a crash) carries on."""
+    global _requested
+    at = asked_for()
+    if not at:
         return
     with _lock:
         _requested = at
-    log.info("update: %s was asked for; carrying on", saved.get("version"))
+    log.info("update: one was asked for; carrying on")
     _ensure_waiter()
 
 
@@ -1015,9 +1049,18 @@ def _busy() -> bool:
         from mint.knowledge import teach
         from mint.screen import operator
         from mint.tools import meetings, screenrec, trackers
-        return operator.busy() or meetings.busy() or meetings.remote_busy() or screenrec.busy() or teach.recording() or trackers.busy()
+        if operator.busy() or meetings.busy() or meetings.remote_busy() or screenrec.busy() or teach.recording() or trackers.busy():
+            return True
     except Exception:
         return False
+    return bool(lite_work())
+
+
+def lite_work() -> str:
+    """What Mint Lite must not be stopped in the middle of: a dictation, a recording and its notes, files being converted
+    ("" = nothing, or it can't say)."""
+    from mint.app import lite_client
+    return str(lite_client.request("work", 2.0).get("what") or "")
 
 
 def idle_enough() -> bool:
@@ -1054,6 +1097,23 @@ def pending() -> bool:
     with _lock:
         working = _worker is not None and _worker.is_alive()
         return bool(_installing or _staged is not None or working)
+
+
+def putting_in() -> bool:
+    """The new Mint is going in right now, or is in and this process is about to quit so that it can open. Ended any other way in
+    these seconds, there may be no app left, or the launcher goes on with the old one."""
+    with _lock:
+        return bool((_installing or _state["status"] == "installed") and time.monotonic() - _put_in_at < PUTTING_IN)
+
+
+def at_it() -> bool:
+    """A download or an install is under way in this process, or what the user asked for waits for its moment. (Not a request
+    that keeps failing: it would hold the process for as long as the Mac is offline.)"""
+    if putting_in():
+        return True
+    with _lock:
+        return bool((_requested and not _failures) or _installing or (_worker is not None and _worker.is_alive())
+                    or _state["status"] in ("downloading", "verifying", "installing"))
 
 
 def unload_gate() -> str:

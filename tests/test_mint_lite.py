@@ -940,7 +940,7 @@ def test_every_ear_start_restart_and_stop_of_lite_is_in_the_swift_ear():
     assert "healthy" in sup, "a Lite that ran a while starts the backoff over"
     assert "Log.write(" in sup
     # Mint's own launch and unload flow is as before
-    assert 'process.arguments = ["-m", "mint"]' in main and "unloadedCode" in main
+    assert ': ["-m", "mint"] + Bundled.arguments' in main and "unloadedCode" in main
 
 
 def test_lite_exits_with_a_code_the_ear_understands():
