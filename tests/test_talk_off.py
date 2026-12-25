@@ -800,6 +800,9 @@ def test_no_meeting_briefs_without_the_voice(fresh_prefs):
 def test_nothing_is_offered_that_only_the_voice_could_do(fresh_prefs, monkeypatch):
     prefs.set("settings_advanced", True)
     prefs.set("mint_parts", {"windows": True})
+    apps = {"here": {"claude": True, "codex": False}, "hooks": False, "statusline": False, "limits": {},      # (Claude Code is here:
+            "mcp": {"claude": False}, "mcp_meetings": {"claude": False}, "mcp_use": {"claude": False}}        # its options are shown)
+    monkeypatch.setattr(settings_window.SettingsWindow, "_facts_coding", lambda self: dict(apps))
 
     def words(key):
         views = list(_views(_built(_window(), key).doc))
