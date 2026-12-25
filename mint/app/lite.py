@@ -670,6 +670,7 @@ class Lite:
             from mint.tools import clipboard as clip_tools
             from mint.ui import clipboard_window
             clip_tools.stop_watching()
+            clip_tools.HISTORY[:] = [h for h in clip_tools.HISTORY if not h.get("secret")]     # (they were only here)
             self._on_main(clipboard_window.window.close)
         elif key == "speech":
             from mint.voice import dictation, local_speech
@@ -687,7 +688,7 @@ class Lite:
     _copies_at = _meetings_at = 0.0
 
     def old_copies(self) -> bool:
-        """On the heartbeat. "Kept for 7 days" is also true for what was copied before Mint Clipboard was switched off, and
+        """On the heartbeat. How long copies are kept also counts for what was copied before Mint Clipboard was switched off, and
         nothing else looks at that file then. -> whether it looked."""
         from mint.core import parts
         now = time.monotonic()
@@ -1153,12 +1154,14 @@ class Lite:
         if key == "assistant_on":
             AppHelper.callAfter(safe(self.follow_talk))
         from mint.core import parts
-        if key in parts.SWITCHED.values():
+        if key in parts.SWITCHED.values() or key == parts.PREF:       # (installed by itself: its switch may be on already)
             threading.Thread(target=safe(self.follow_parts), daemon=True, name="lite-parts").start()
-        if key == "shortcuts" or key in parts.SWITCHED.values():
+        elif key.startswith("clipboard_") and "mint.tools.clipboard" in sys.modules and parts.on("clipboard"):
+            sys.modules["mint.tools.clipboard"].rule_changed(key)
+        if key == "shortcuts" or key in parts.SWITCHED.values() or key == parts.PREF:
             from PyObjCTools import AppHelper
             AppHelper.callAfter(safe(self.register, on_error=self.publish_owns))
-        elif (key.startswith("window_") or key == "mint_parts") and self.windows is not None:
+        if (key.startswith("window_") or key == "mint_parts") and self.windows is not None:
             from PyObjCTools import AppHelper
             AppHelper.callAfter(safe(lambda: self.windows.prefs_changed(key)))
         elif key == "mint_apps" and self.apps is not None:

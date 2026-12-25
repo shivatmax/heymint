@@ -105,7 +105,7 @@ were made, and a `LICENSES.txt` (free ones only). They are compiled into the app
 | Key | |
 |---|---|
 | `id` | The folder's name: 2 to 24 small letters and digits |
-| `name`, `about` | Its name (24 characters at most) and one line for the tile (48) |
+| `name`, `about` | Its name (24 characters at most) and one line for its tile (about 38 fit; a test looks whether yours does) |
 | `text`, `features`, `privacy` | For its page: a few sentences, a list of what it does (each fits one line: about 60 characters), and what happens to what it sees |
 | `words` | Words people may look for it by, in Settings' search and by voice |
 | `version` | `1.0.0`. **A change reaches people only when this goes up.** Then it goes in by itself while they are away |

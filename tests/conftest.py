@@ -240,6 +240,16 @@ def _no_review_left_behind():
 
 
 @pytest.fixture(autouse=True)
+def _no_clipboard_watcher_left_behind(monkeypatch):
+    """Every call of the clipboard tool starts the watcher. One that outlived its test read this Mac's real clipboard into the
+    history of a later test (26 Dec). (It asks for monkeypatch, so that it ends while the test's own clipboard is still there.)"""
+    yield
+    clip = sys.modules.get("mint.tools.clipboard")
+    if clip is not None and clip._watch_thread is not None and clip._watch_thread.is_alive():
+        clip.stop_watching()
+
+
+@pytest.fixture(autouse=True)
 def _private_agent_history(tmp_path, monkeypatch):
     """Sessions that finish in a test would be recorded in the user's agent-history.json: keep them in tmp."""
     try:

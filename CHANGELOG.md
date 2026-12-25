@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Mint Clipboard 2: keep more, your way.** Choose how long copies are kept (1, 7, 14 or 30 days, 3 months, a year, or until you delete
+  them), how many (up to 3,000) and how much space pictures may use. It was always 7 days and 150 clips, and 150 was often reached
+  long before the 7 days; it starts with 500 now. Leave out pictures, files or whole apps, keep bold text and tables, pause it for a while,
+  and clear only the last hour or today. A shorter limit says how many copies it deletes and asks first.
+- **The clipboard window does more.** Each clip shows the app it is from. Show only links, pictures or one app. Just type to search; ↑ ↓ and
+  Return paste, ⌘1 to ⌘9 paste at once. Right-click to paste in upper case or without formatting, open a link, or never keep copies from
+  an app. A click can paste or copy, the window can open at the pointer, and it can be taller. Up to 100 pins instead of 20.
+- **Dictation, Clipboard, Files and Meetings are real Mint apps.** Each has a version of its own and "What's new" on its page, and can
+  be removed, with what it kept if you want. **Get more** brings it back at once, also offline. Your meeting notes always stay.
+- **A copied key or token can no longer be pinned** from the clipboard window. Pins are saved on disk, and a key never should be.
 - **Turn off just the voice.** Settings ▸ General has a new switch, **Voice**. Off, nothing listens for "Hey Mint", the microphone is off,
   answers come as text and the talk keys do nothing. The notch, the chat, jobs and dictation stay. By voice or chat: "turn off voice".
 - **"Talk to Mint" is now called "Notch and chat"**, because that is what it turns off: the notch, the chat and the voice together. If you
@@ -14,6 +24,9 @@
   turning, noise, H.264, H.265, AV1 and more, sound tracks, subtitles and chapters. HandBrake's own free engine does the work; the app
   fetches it once (40 MB) when you click. Your own videos stay as they are.
 - **An update waits for a Mint app too.** While Mint Video or Mint Compress is making files, Mint doesn't put a new version of itself in.
+- **Get more is always there.** With every Mint app installed, the button and its part of the page were gone, so there was no place to
+  look for new ones. Now it says that there is nothing more right now, and new apps show up when you open the page.
+- **Mint Video 1.0.1:** the line on its tile is no longer cut off.
 - **A call Mint can't write down is no longer recorded.** Without a Gemini key (or the voice model and your Claude, ChatGPT or Google AI
   plan), Mint used to record the call, show "Writing notes…" and then fail. Now it says what is missing: a small pop-up the first time a
   call comes and the first time you turn recording on, and a notice on Settings ▸ Mint Meetings until it is done, with buttons to add the

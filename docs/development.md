@@ -94,6 +94,9 @@ arguments dict and returns a short string: that string is what Gemini reads back
 plainly what happened. Bigger families of tools get their own module in `mint/tools/` and
 are registered in `mint/tools/registry.py`. Then try it with `--tool NAME '{...}'`.
 
+**One of Mint's own apps** (Clipboard, Dictation, Files, Meetings, Windows, Switches) has a version in `mint/core/own_apps.py`. When you
+change what people see of it, raise that version and say what is new in `news`, in plain words: Settings shows both.
+
 **A Mint app people add.** A small app that not everyone needs (or that needs much of its own) goes in `mint-apps/<id>`, not in
 `mint/`: an `app.json` and Swift sources, following [mint-apps/README.md](../mint-apps/README.md). `make try-app APP=<id>`
 builds it and puts it in the installed Mint (which has to be new enough to know added apps); `scripts/mint_apps.py check`

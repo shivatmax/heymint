@@ -12,7 +12,8 @@
   image / the path or address of "this", paste into the front app, clear, and
   a history of recent copies to bring one back.
 
-The history (text, pictures, files - the last 150, a week) is kept on this Mac only, in
+The history (text, pictures, files; how long, how many and from which apps is chosen in
+Settings: core/clip_rules.py) is kept on this Mac only, in
 Application Support/Mint/clipboard (mode 700), so it survives a restart. Anything a
 password manager marks as concealed, and text that looks like a password, key or card
 number, is never kept there. Screenshots taken by Mint are numbered in it, so "paste the
@@ -29,6 +30,7 @@ capture (see effects.SHARING), so the orb never appears in a screenshot.
 from __future__ import annotations
 
 import datetime
+import functools
 import logging
 import os
 import re
@@ -37,7 +39,7 @@ import threading
 import time
 from pathlib import Path
 
-from mint.core import pools
+from mint.core import clip_rules, pools
 
 log = logging.getLogger("mint.clip")
 
@@ -239,22 +241,26 @@ def _short(path: str) -> str:
 
 # --- history ------------------------------------------------------------------------------------
 
-HISTORY: list[dict] = []           # newest first: {at, kind, text?, files?, image?, label, source?}
-KEEP = 150
-KEEP_IMAGES = 80
-KEEP_DAYS = 7
+# Newest first: {id, at, kind, text?, files?, image?, bytes? (the picture's), label, source?, app? + app_name? (where it was copied),
+# rich? ({"rtf": name, "html": name}: the formatting, in files), long? (a long text's file; `text` is only its beginning then), chars?}
+HISTORY: list[dict] = []
+LONG = 4_000                       # characters: more than this is kept in a file of its own (the list is in memory, all day)
+LONG_SHOWN = 2_000                 # ... with this much of it in the list
+RICH_MOST = 1_000_000              # bytes of formatting: more is left out, the text alone is kept
 STORE = Path.home() / "Library" / "Application Support" / "Mint" / "clipboard"
 _watch_started = False
 _loaded = False
 _screenshot_count = {"n": 0}
 VERSION = [0]                      # bumped on every change (the clipboard window redraws)
 _own_counts: set[int] = set()      # pasteboard changes that were Mint putting a clip back: not new copies
+_restored: set[int] = set()        # ... and of those, the ones with a clip of the history (not what was there before)
 _restoring = [False]
 
 
 def _store() -> Path:
     STORE.mkdir(parents=True, exist_ok=True)
-    (STORE / "images").mkdir(exist_ok=True)
+    for name in ("images", "texts"):
+        (STORE / name).mkdir(exist_ok=True)
     os.chmod(STORE, 0o700)
     return STORE
 
@@ -262,6 +268,17 @@ def _store() -> Path:
 _hist_stamp = [None]                    # (mtime, size) of history.json as this process last read or wrote it
 _known_ids: set = set()                 # the rows' ids in history.json as this process last read or wrote it
 FRESH_PICTURE = 120                     # s: a picture this new may be the other process's, its row not written yet
+_dropped: list[dict] = []               # rows someone deleted: their files go with the next save, however new
+_rows_lock = threading.RLock()          # HISTORY is changed by the watcher, the window and Settings' questions
+
+
+def _alone(work):
+    """One change of the list at a time in this process (the file has a lock of its own, between the processes)."""
+    @functools.wraps(work)
+    def run(*args, **kwargs):
+        with _rows_lock:
+            return work(*args, **kwargs)
+    return run
 
 
 def _file_stamp():
@@ -280,13 +297,16 @@ def _read_rows() -> tuple[list, bool]:
         rows = json.loads((_store() / "history.json").read_text())
     except (OSError, ValueError):
         rows = []
-    cutoff = time.time() - KEEP_DAYS * 86400
+    cutoff = clip_rules.oldest()
+
+    def hidden(r) -> bool:                               # keys kept before the check (a long text was looked at whole)
+        return r["kind"] == "text" and not r.get("long") and _secret(r.get("text", ""))
     kept = [r for r in rows if r.get("at", 0) >= cutoff and (r["kind"] != "image" or Path(r.get("image", "")).exists())
-            and not (r["kind"] == "text" and _secret(r.get("text", "")))]   # keys kept before the check
-    purged = any(r["kind"] == "text" and _secret(r.get("text", "")) for r in rows)
-    return kept, purged
+            and not hidden(r)]
+    return kept, any(hidden(r) for r in rows)
 
 
+@_alone
 def _load() -> None:
     """The history saved by an earlier run (text, files, and pictures on disk) - and, once loaded, what another process
     (Mint Lite owns the watcher, the full Mint reads and edits the same file) wrote since: a change of the file is read
@@ -305,6 +325,7 @@ def _load() -> None:
         _save()                                     # the file on disk loses them too
 
 
+@_alone
 def _sync() -> None:
     now = _file_stamp()
     if now is None or now == _hist_stamp[0]:
@@ -313,6 +334,7 @@ def _sync() -> None:
     rows, _purged = _read_rows()
     _known_ids.clear()
     _known_ids.update(r.get("id") for r in rows)
+    _drop_cleared()
     for secret in [h for h in HISTORY if h.get("secret")]:          # kept in memory only: they are not in the file
         at = next((i for i, r in enumerate(rows) if r.get("at", 0) < secret.get("at", 0)), len(rows))
         rows.insert(at, secret)
@@ -322,7 +344,13 @@ def _sync() -> None:
         VERSION[0] += 1
 
 
-SECRET_MINUTES = 15            # how long a copied key or token stays in the list (in memory only)
+def _drop_cleared() -> None:
+    """A copied key or token is in one process's memory only: "Clear" in the other one says so in a file."""
+    try:
+        since, until = map(float, (_store() / "cleared").read_text().split())
+    except (OSError, ValueError):
+        return
+    HISTORY[:] = [h for h in HISTORY if not (h.get("secret") and since <= h.get("at", 0) <= until)]
 
 
 def mask(text: str) -> str:
@@ -331,9 +359,10 @@ def mask(text: str) -> str:
     return f"Secret · {text[:4]}…{text[-4:]}" if len(text) > 12 else "Secret"
 
 
+@_alone
 def drop_old_secrets() -> bool:
-    """Secrets copied more than SECRET_MINUTES ago leave the list. True if any did."""
-    cutoff = time.time() - SECRET_MINUTES * 60
+    """Secrets copied more than clip_rules.secret_minutes() ago leave the list. True if any did."""
+    cutoff = time.time() - clip_rules.secret_minutes() * 60
     old = [h for h in HISTORY if h.get("secret") and h.get("at", 0) < cutoff]
     for h in old:
         HISTORY.remove(h)
@@ -342,14 +371,119 @@ def drop_old_secrets() -> bool:
     return bool(old)
 
 
+@_alone
 def expire() -> bool:
     """Mint Clipboard is off, so nothing writes the history any more: what is too old leaves the file (and its pictures) all the
     same. -> whether something is left."""
     _load()
-    cutoff = time.time() - KEEP_DAYS * 86400
-    HISTORY[:] = [h for h in HISTORY if h.get("at", 0) >= cutoff and not h.get("secret")]
+    HISTORY[:] = [h for h in HISTORY if not h.get("secret")]
+    _trim()
     _save()
     return bool(HISTORY)
+
+
+def _picture_bytes(h: dict) -> int:
+    if "bytes" not in h:
+        try:
+            h["bytes"] = os.path.getsize(h.get("image") or "")
+        except OSError:
+            return 0
+    return int(h["bytes"])
+
+
+def _over(rows: list, days: int | None = None, most: int | None = None, space: int | None = None) -> list:
+    """The rows (newest first) that the rules - or these ones - don't keep: too old, too many, too much room for pictures."""
+    cutoff = clip_rules.oldest() if days is None else time.time() - days * 86400 if days else float("-inf")
+    most = clip_rules.most() if most is None else most
+    space = clip_rules.space() if space is None else space
+    gone, used, kept, full = [], 0, 0, False
+    for h in rows:
+        size = _picture_bytes(h) if h.get("kind") == "image" else 0
+        full = full or bool(used and size and used + size > space)     # (the newest picture stays, however big)
+        if h.get("at", 0) < cutoff or kept >= most or (size and full):
+            gone.append(h)
+            continue
+        used, kept = used + size, kept + 1
+    return gone
+
+
+@_alone
+def _trim() -> bool:
+    over = _over(HISTORY)
+    gone = {id(h) for h in over}
+    if gone:
+        _dropped.extend(over)
+        HISTORY[:] = [h for h in HISTORY if id(h) not in gone]
+    return bool(gone)
+
+
+@_alone
+def tidy() -> bool:
+    """What the rules don't keep any more leaves the list and the disk: once an hour (the watcher), and when a rule changed."""
+    _load()
+    if not _over(HISTORY):
+        return False
+    _trim()
+    _save()
+    return True
+
+
+def rule_changed(key: str) -> None:
+    """A setting of Mint Clipboard changed (Mint Lite, or the full Mint when it is there alone): it counts now."""
+    if key == "clipboard_paused_until":
+        switched()
+    elif key in ("clipboard_days", "clipboard_most", "clipboard_space"):
+        def work() -> None:
+            try:
+                tidy()
+            except Exception as error:
+                log.warning("clipboard tidy: %s", error)
+        threading.Thread(target=work, daemon=True, name="clipboard-tidy").start()
+    VERSION[0] += 1                                     # (the window says other things now)
+
+
+def would_go(days: int | None = None, most: int | None = None, space: int | None = None) -> int:
+    """How many copies a stricter rule deletes (Settings asks first)."""
+    _load()
+    return len(_over(HISTORY, days, most, space))
+
+
+def usage() -> tuple[int, int]:
+    """(copies kept, bytes they use on this Mac)."""
+    _load()
+    used = 0
+    for folder in ("images", "texts"):
+        try:
+            used += sum(entry.stat().st_size for entry in os.scandir(_store() / folder))
+        except OSError:
+            pass
+    return sum(1 for h in HISTORY if not h.get("secret")), used
+
+
+@_alone
+def clear_since(since: float = 0.0) -> int:
+    """Delete what was copied since then (0 = all of it). Pins stay."""
+    _load()
+    try:
+        (_store() / "cleared").write_text(f"{since} {time.time()}")
+    except OSError as error:
+        log.info("clipboard history: %s", error)
+    gone = delete([h["id"] for h in HISTORY if h.get("at", 0) >= since])
+    if not since:
+        from mint.tools import undo
+        undo.forget("clipboard")                        # (what was on it before Mint changed it)
+    return gone
+
+
+@_alone
+def forget_all() -> None:
+    """Mint Clipboard was removed with its data: copies, pins, everything in its folder."""
+    clear_since()
+    _save_pins({})
+    for folder in ("images", "texts"):
+        for file in (_store() / folder).iterdir():
+            file.unlink(missing_ok=True)
+    VERSION[0] += 1
 
 
 def _merged(disk: list) -> list:
@@ -360,9 +494,71 @@ def _merged(disk: list) -> list:
     rows = [h for h in HISTORY if h.get("secret") or h.get("id") not in _known_ids or h.get("id") in on_disk]
     rows += [r for r in disk if r.get("id") not in _known_ids and r.get("id") not in mine]
     rows.sort(key=lambda r: -r.get("at", 0))
-    return rows[:KEEP]
+    gone = {id(r) for r in _over(rows)}
+    return [r for r in rows if id(r) not in gone]
 
 
+def full_text(h: dict) -> str:
+    """All of a text clip (the list has only the beginning of a long one)."""
+    if h.get("long"):
+        try:
+            return (_store() / "texts" / Path(h["long"]).name).read_text(encoding="utf-8", errors="surrogatepass")
+        except OSError:
+            pass
+    return str(h.get("text") or "")
+
+
+def holds(h: dict, words: str) -> bool:
+    """Is this (in lower case) in the text? A long one is looked through in its file."""
+    if h.get("secret"):
+        return False
+    return words in str(h.get("text") or "").lower() or bool(h.get("long") and words in full_text(h).lower())
+
+
+def length(h: dict) -> int:
+    return int(h.get("chars") or len(h.get("text") or ""))
+
+
+def _write(name: str, data: bytes) -> str:
+    """A file in texts/ (named by what it holds: written once)."""
+    path = _store() / "texts" / name
+    if path.exists():
+        os.utime(path)                               # (new again: _save leaves a fresh one alone)
+    else:
+        tmp = path.with_name(f"{name}.{os.getpid()}.tmp")
+        tmp.write_bytes(data)
+        os.chmod(tmp, 0o600)
+        tmp.replace(path)
+    return name
+
+
+def _put_away(h: dict) -> None:
+    """A long text goes to a file of its own, and its formatting."""
+    import hashlib
+    rich = h.pop("rich_data", None)
+    text = h.get("text")
+    if h.get("kind") != "text" or h.get("secret") or not text:
+        return
+    try:
+        if rich:
+            # (by what is in them: the same words can be copied with another link behind them, and a pin keeps its own)
+            h["rich"] = {kind: _write(f"{hashlib.sha1(data).hexdigest()[:24]}.{kind}", data) for kind, data in sorted(rich.items())}
+        if len(text) > LONG and not h.get("long"):
+            h.update(long=_write(f"{_key_of(h)}.txt", text.encode("utf-8", "surrogatepass")), chars=len(text), text=text[:LONG_SHOWN])
+    except OSError as error:                         # (no room: the text stays in the list as it is)
+        log.info("clipboard text: %s", error)
+
+
+def _files_of(h: dict) -> set:
+    """The names in texts/ that belong to this one."""
+    return {name for name in (h.get("long"), *_rich_names(h).values()) if name}
+
+
+def _rich_names(h: dict) -> dict:
+    return h["rich"] if isinstance(h.get("rich"), dict) else {}
+
+
+@_alone
 def _save() -> None:
     """Write the history - under a lock both processes take, through this process's own temp file, after folding in a
     change the other process wrote since this one read (so neither writes over the other's clip or delete)."""
@@ -370,11 +566,15 @@ def _save() -> None:
     import json
     VERSION[0] += 1
     try:
+        for h in HISTORY:
+            if len(h.get("text") or "") > LONG:      # (kept by an older Mint)
+                _put_away(h)
         store = _store()
         with open(store / "history.lock", "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             try:
                 if _file_stamp() not in (None, _hist_stamp[0]):
+                    _drop_cleared()
                     HISTORY[:] = _merged(_read_rows()[0])
                 rows = [r for r in HISTORY if not r.get("secret")]
                 tmp = store / f"history.{os.getpid()}.tmp"
@@ -384,14 +584,22 @@ def _save() -> None:
                 _hist_stamp[0] = _file_stamp()
                 _known_ids.clear()
                 _known_ids.update(r.get("id") for r in rows)
-                keep = {r.get("image") for r in HISTORY if r.get("image")} | {r.get("image") for r in _pins().values()}
+                pins = _read_pins()
+                rows = [*HISTORY, *(pins or {}).values()]
+                keep = {r.get("image") for r in rows if r.get("image")}
+                texts = set().union(*(_files_of(r) for r in rows))
+                deleted = {r.get("image") for r in _dropped}, set().union(*(_files_of(r) for r in _dropped))
                 young = time.time() - FRESH_PICTURE
-                for old in (store / "images").glob("*.png"):      # pictures nothing points to any more
+                there = [*(store / "images").glob("*.png"), *(store / "texts").glob("*")] if pins is not None else []
+                for old in there:                               # nothing points to these any more
                     try:
-                        if str(old) not in keep and old.stat().st_mtime < young:
+                        if str(old) not in keep and old.name not in texts and (
+                                str(old) in deleted[0] or old.name in deleted[1] or old.stat().st_mtime < young):
                             old.unlink(missing_ok=True)
                     except OSError:
                         pass
+                if pins is not None:
+                    _dropped.clear()
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
     except OSError as error:
@@ -420,9 +628,15 @@ def _snapshot(board) -> dict | None:
         if _secret(text):
             # Copied on purpose (by the user, or by Mint when asked - seen 9 Oct: "copy the bot token", and the
             # clipboard window showed nothing). Kept in this run's list only, masked, never written to disk, and
-            # dropped after SECRET_MINUTES.
+            # dropped after a few minutes (clip_rules.secret_minutes).
             return {"kind": "text", "text": text, "label": mask(text), "secret": True}
-        return {"kind": "text", "text": text, "label": " ".join(text.split())[:80]}
+        found = {"kind": "text", "text": text, "label": " ".join(text[:4000].split())[:80]}
+        if clip_rules.formatted():
+            rich = {kind: bytes(data) for kind, data in ((k, board.dataForType_(f"public.{k}")) for k in ("rtf", "html") if f"public.{k}" in kinds)
+                    if data is not None}
+            if rich and sum(map(len, rich.values())) <= RICH_MOST:
+                found["rich_data"] = rich
+        return found
     png, size = board.dataForType_("public.png"), "?"
     if png is not None:
         size = _png_size(bytes(png)[:32])
@@ -470,7 +684,7 @@ def content_key(entry: dict) -> str:
     elif entry.get("kind") == "files":
         body = "files\0" + "\n".join(entry.get("files") or [])
     else:
-        body = "text\0" + str(entry.get("text") or "").strip()
+        body = "text\0" + full_text(entry).strip()
     return hashlib.blake2b(body.encode("utf-8", "surrogatepass"), digest_size=12).hexdigest()
 
 
@@ -480,10 +694,14 @@ def _key_of(h: dict) -> str:
     return h["key"]
 
 
+def _wanted(entry: dict) -> bool:
+    return clip_rules.keeping() and clip_rules.keeps(entry.get("kind")) and not (entry.get("secret") and not clip_rules.secret_minutes())
+
+
+@_alone
 def _remember(entry: dict) -> None:
-    from mint.core import parts
-    if not parts.on("clipboard"):                          # (what Mint itself puts there isn't kept either)
-        _pending_label.clear()
+    if not _wanted(entry):
+        _pending_label.clear()                             # (what Mint itself puts there isn't kept either)
         return
     _load()
     import uuid
@@ -491,6 +709,7 @@ def _remember(entry: dict) -> None:
     entry.setdefault("id", uuid.uuid4().hex[:10])
     entry.setdefault("source", "you")
     if entry.get("png") is not None:
+        entry["bytes"] = len(entry["png"])
         entry["image"] = _png_file(entry.pop("png"))
     if _pending_label:
         entry.update(_pending_label)
@@ -505,23 +724,29 @@ def _remember(entry: dict) -> None:
             entry.update(source=h["source"], label=h.get("label", entry.get("label")))   # the full Mint just noted it
         entry["id"] = h.get("id", entry["id"])
         HISTORY.remove(h)
+    _put_away(entry)
     HISTORY.insert(0, entry)
-    images = [h for h in HISTORY if h["kind"] == "image"]
-    for old in images[KEEP_IMAGES:]:
-        HISTORY.remove(old)
-    del HISTORY[KEEP:]
+    _trim()
     _save()
 
 
+@_alone
 def delete(ids: list[str]) -> int:
     """Remove clips from the history (the window's Delete)."""
     _load()
-    before = len(HISTORY)
-    HISTORY[:] = [h for h in HISTORY if h.get("id") not in set(ids)]
+    return _drop([h for h in HISTORY if h.get("id") in set(ids)])
+
+
+def _drop(rows: list) -> int:
+    """These leave the list, and their files the disk."""
+    gone = {id(h) for h in rows}
+    _dropped.extend(rows)
+    HISTORY[:] = [h for h in HISTORY if id(h) not in gone]
     _save()
-    return before - len(HISTORY)
+    return len(rows)
 
 
+@_alone
 def to_top(clip_id: str) -> dict | None:
     """Copy from the clipboard window: the clip moves to the top of the history (as if just copied)."""
     _load()
@@ -700,16 +925,52 @@ def _lite_keeps_history() -> bool:
 
 
 _switched = threading.Event()
+TIDY_EVERY = 3600.0         # s between two looks for what is too old
 
 
 def switched() -> None:
-    """Mint Clipboard was switched on or off (the full Mint; Mint Lite starts and stops its watcher)."""
+    """Mint Clipboard was switched on or off (the full Mint; Mint Lite starts and stops its watcher), or a pause began or ended."""
     _switched.set()
 
 
+def _front_now() -> tuple | None:
+    """(bundle identifier, name) of the app in front; None for Mint itself or when macOS doesn't say."""
+    import AppKit
+    app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+    if app is None or not app.bundleIdentifier() or app.processIdentifier() in (os.getpid(), os.getppid()):
+        return None
+    return str(app.bundleIdentifier()), str(app.localizedName() or "")
+
+
+def _copied_in(board, before: tuple | None, now: tuple | None) -> dict | None:
+    """Which app this copy is from, as {app, app_name}; None = from one whose copies aren't kept. The clipboard says it itself
+    (nspasteboard.org's source type) or it is the app in front - at this look or the last one: someone may copy and change the
+    app within a second, so either being on the list is enough to leave it out."""
+    said = str(board.stringForType_("org.nspasteboard.source") or "") if "org.nspasteboard.source" in _types(board) else ""
+    skipped = clip_rules.skipped_apps()
+    if skipped and {said, *(app[0] for app in (before, now) if app)} & set(skipped):
+        return None
+    app = next((a for a in (before, now) if a and a[0] == said), None) or (None if said else before or now)
+    return {"app": app[0], "app_name": app[1]} if app else {"app": said} if said else {}
+
+
+def _was_paused(now: bool | None = None) -> bool:
+    """In a file too: a pause that ended, or Mint Clipboard switched on, while no Mint was running. What is on the clipboard then
+    may be from before that."""
+    file = STORE / "paused"
+    try:
+        if now:
+            _store().joinpath(file.name).touch()
+        elif now is not None:
+            file.unlink(missing_ok=True)
+    except OSError as error:
+        log.debug("clipboard pause: %s", error)
+    return file.exists()
+
+
 def _not_kept(count: int | None = None, over: bool = False) -> int | None:
-    """The clipboard's change count when Mint Clipboard was switched on again: what is on it was copied while it was off. In a
-    file, for a Mint that is started again before anything else is copied; `over`: something else was (or the Mac was started
+    """The clipboard's change count while something is on it that isn't kept: copied while Mint Clipboard was off, or in an app
+    that is left out. In a file, for a Mint that is started again before anything else is copied; `over`: something else was (or the Mac was started
     again, and counts from the beginning)."""
     file = STORE / "not-kept"
     try:
@@ -737,25 +998,29 @@ def start_watching(was_off: bool = False) -> None:
     stop = _watch_stop = threading.Event()              # (its own: one that was told to stop and still naps stays stopped)
 
     def watch():
-        last, looked, mint_used_it, off, not_kept = -1, time.time(), False, was_off, _not_kept()
+        last, looked, mint_used_it, off, not_kept = -1, time.time(), False, was_off or _was_paused(), _not_kept()
+        front, tidied = None, time.monotonic()
         while not stop.is_set():
-            if not parts.on("clipboard"):
-                off = True
-                _switched.wait(WATCH_LITE_LOOK)         # (at once when it is switched on: what is copied from then on is kept)
-                _switched.clear()
+            if not clip_rules.keeping():                # switched off, or paused
+                if not off or not _was_paused():
+                    _was_paused(True)
+                off, front = True, None
+                _switched.wait(min(WATCH_LITE_LOOK, clip_rules.paused() or WATCH_LITE_LOOK))
+                _switched.clear()                       # (at once when it is switched on: what is copied from then on is kept)
                 continue
             if off:
                 try:
                     with pools.pool():
                         off, not_kept, last = False, _board().changeCount(), -1
                     _not_kept(not_kept)
+                    _was_paused(False)
                     _screenshots_since_now()
                 except Exception as error:
                     log.debug("clipboard watch: %s", error)
                     stop.wait(1.0)
                     continue
             if _lite_keeps_history():
-                last = -1                               # Lite gone later: a fresh look at what is on the clipboard
+                last, not_kept = -1, _not_kept()        # Lite gone later: a fresh look at what is on the clipboard
                 stop.wait(WATCH_LITE_LOOK)
                 continue
             from mint.tools.everyday import BOARD_LOCK
@@ -771,6 +1036,7 @@ def start_watching(was_off: bool = False) -> None:
                     with pools.pool():           # this thread has no pool: each look leaked what AppKit autoreleased
                         board = _board()
                         count = board.changeCount()
+                        before, front = front, _front_now()
                         if mint_used_it and not (LITE and lite_client.clipboard_activity()[0]):
                             if not_kept is not None and last == not_kept != count:
                                 not_kept = _not_kept(count)     # (Mint pasted something and put the same back)
@@ -780,16 +1046,29 @@ def start_watching(was_off: bool = False) -> None:
                         elif count != last:
                             last = count
                             own, skip = count in _own_counts, count == not_kept
-                            if not_kept is not None and not skip:
-                                not_kept = _not_kept(count) if own else _not_kept(over=True)
-                            entry = _snapshot(board) if not own and not skip else None
+                            entry = app = None
+                            if not own and not skip:
+                                app = _copied_in(board, before, front)
+                                entry = _snapshot(board) if app is not None else None
+                            if not skip:                # (left out: also by a Mint that is started again now)
+                                if app is None and not own or entry and not _wanted(entry) or (
+                                        own and count not in _restored and not_kept is not None):
+                                    not_kept = _not_kept(count)
+                                elif not_kept is not None:
+                                    not_kept = _not_kept(over=True)
                             if entry:
-                                _remember(entry)
+                                _remember({**entry, **app})
                         _screenshots_saved()
                 except Exception as error:
                     log.debug("clipboard watch: %s", error)
                 finally:
                     BOARD_LOCK.release()
+            if time.monotonic() - tidied > TIDY_EVERY:
+                tidied = time.monotonic()
+                try:
+                    tidy()                              # what became too old goes, also while nothing is copied
+                except Exception as error:
+                    log.debug("clipboard tidy: %s", error)
             _watch_pause()
     thread = threading.Thread(target=watch, name="clipboard-watch", daemon=True)
     thread.start()                                      # (before stop_watching can see it: it joins)
@@ -873,14 +1152,20 @@ def _this_path() -> tuple[str, str]:
     return "", ""
 
 
-def _note() -> None:
+def _note(selected: bool = False) -> None:
     """Record what Mint just put on the clipboard in the history (as Mint's). A clip being put back
-    from the history is not recorded again: the history keeps its order, so numbers stay put."""
+    from the history is not recorded again: the history keeps its order, so numbers stay put. `selected`: the app in front
+    copied it, so an app that is left out is left out here too."""
     from mint.tools.everyday import BOARD_LOCK
     with BOARD_LOCK:
         board = _board()
         if _restoring[0]:
             _own_counts.add(board.changeCount())
+            _restored.add(board.changeCount())
+            return
+        if selected and clip_rules.skipped_apps() and _copied_in(board, None, _front_now()) is None:
+            _own_counts.add(board.changeCount())
+            _not_kept(board.changeCount())
             return
         entry = _snapshot(board)
         if entry:
@@ -888,13 +1173,27 @@ def _note() -> None:
             _remember(entry)
 
 
-def _put_text(text: str) -> None:
+def _put_text(text: str, rich: dict | None = None) -> None:
     from mint.tools.everyday import BOARD_LOCK
     with BOARD_LOCK:
         board = _board()
         board.clearContents()
         board.setString_forType_(text, "public.utf8-plain-text")
+        for kind, data in (rich or {}).items():
+            from Foundation import NSData
+            board.setData_forType_(NSData.dataWithBytes_length_(data, len(data)), f"public.{kind}")
         _note()
+
+
+def _rich_of(h: dict) -> dict:
+    """The formatting kept with a text: {"rtf": bytes, "html": bytes}."""
+    found = {}
+    for kind, name in _rich_names(h).items():
+        try:
+            found[kind] = (_store() / "texts" / Path(name).name).read_bytes()
+        except OSError:
+            pass
+    return found
 
 
 def _put_png(data: bytes, screenshot: str = "") -> None:
@@ -952,7 +1251,7 @@ def clipboard(args: dict) -> str:
             from mint.tools import undo
             undo.record("clipboard", f"the clipboard change ({action.replace('_', ' ')})",
                         {"kind": "clipboard", "was": before} if before else None,
-                        "" if before else "what was on it before was a password or hidden item, which Mint never keeps.")
+                        "" if before else "what was on it before was a password, a hidden item or from an app that is left out, which Mint never keeps.")
         return result
 
 
@@ -963,7 +1262,7 @@ def undo_snapshot() -> dict | None:
         board = _board()
         if not _types(board):
             return {"type": "empty"}
-        entry = _snapshot(board)
+        entry = _snapshot(board) if not clip_rules.skipped_apps() or _not_kept() != board.changeCount() else None
     if entry is None or entry.get("secret"):
         return None                     # a key or token is never kept for undo either
     if entry["kind"] == "image":
@@ -1066,7 +1365,7 @@ def _clipboard(args: dict) -> str:
                 break
         if board.changeCount() == before:
             return "FAILED: nothing was copied - nothing may be selected in the front app."
-        _note()
+        _note(selected=True)
         return "Copied the selection. The clipboard now holds " + _describe(board) + "."
 
     if action == "paste":
@@ -1158,12 +1457,16 @@ def _is_kind(h: dict, kind: str) -> bool:
     return h["kind"] == kind
 
 
-def _put_back(h: dict) -> str:
-    """Put a history (or pinned) item back on the clipboard; "" or why not. The history keeps its order."""
+def _put_back(h: dict, plain: bool = False, change=None) -> str:
+    """Put a history (or pinned) item back on the clipboard; "" or why not. The history keeps its order. `plain`: a text without
+    the formatting that was kept with it; `change`: what to do to the text first (upper case ...)."""
     _restoring[0] = True
     try:
-        if h["kind"] == "text":
-            _put_text(h["text"])
+        if h["kind"] == "text" and change is not None:
+            _put_text(change(full_text(h)))
+        elif h["kind"] == "text":
+            rich = {} if plain or not clip_rules.formatted() else _rich_of(h)
+            _put_text(full_text(h), rich) if rich else _put_text(full_text(h))
         elif h["kind"] == "files":
             here = [p for p in h["files"] if os.path.lexists(p)]
             if not here:
@@ -1191,7 +1494,7 @@ def _history_card(rows: list, kind: str) -> None:
                 item["path"] = h["files"][0]
                 item["detail"] = f"{len(h['files'])} file(s)"
             else:
-                item.update(icon="text.alignleft", detail=f"{len(h.get('text', ''))} characters")
+                item.update(icon="text.alignleft", detail=f"{length(h)} characters")
             items.append(item)
         title = {"screenshot": "Screenshots", "image": "Pictures copied", "text": "Text copied",
                  "files": "Files copied"}.get(kind, "Clipboard")
@@ -1213,7 +1516,7 @@ def _to_file(args: dict) -> str:
         count = max(1, min(int(args.get("count") or 1), 20))
         picked = [h for h in HISTORY if h.get("kind") == "text"][:count]
         picked.reverse()                      # oldest first, the order they were copied in
-    texts = [h.get("text", "") for h in picked if h.get("kind") == "text" and h.get("text")]
+    texts = [full_text(h) for h in picked if h.get("kind") == "text" and h.get("text")]
     if not texts:
         return "FAILED: no copied text to write (pictures and files can't go into a text file)."
     path = str(args.get("path") or "")
@@ -1316,7 +1619,7 @@ def save_clip(h: dict, folder: Path | None = None) -> tuple[list[Path], str]:
     if h.get("secret"):
         return [], "keys and tokens are never written to a file"
     if h.get("kind") == "text":
-        text = h.get("text", "")
+        text = full_text(h)
         if not any(ch.isprintable() and not ch.isspace() for ch in text):
             return [], "that text is blank"
         path = _claim(folder, f"{_name_from_text(text)}.txt")
@@ -1462,19 +1765,32 @@ def _paste_many(args: dict) -> str:
 
 # --- pinned clips -----------------------------------------------------------------------------
 
-def _pins() -> dict:
+PINS_MOST = 100
+
+
+def _read_pins() -> dict | None:
+    """(None: there are some, but they can't be read.)"""
     import json
     try:
-        return json.loads((_store() / "pins.json").read_text())
-    except (OSError, ValueError):
+        pins = json.loads((_store() / "pins.json").read_text())
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError):
+        return None
+    return pins if isinstance(pins, dict) else None
+
+
+def _pins() -> dict:
+    return _read_pins() or {}
 
 
 def _save_pins(pins: dict) -> None:
     import json
     path = _store() / "pins.json"
-    path.write_text(json.dumps(pins, ensure_ascii=False))
-    os.chmod(path, 0o600)
+    tmp = path.with_name(f"pins.{os.getpid()}.tmp")      # (whole or not at all: the other process may read it now)
+    tmp.write_text(json.dumps(pins, ensure_ascii=False))
+    os.chmod(tmp, 0o600)
+    tmp.replace(path)
 
 
 def _pin_action(action: str, args: dict) -> str:
@@ -1509,9 +1825,10 @@ def _pin_action(action: str, args: dict) -> str:
                 entry["image"] = _png_file(entry.pop("png"))
         if entry.get("secret"):
             return "FAILED: that looks like a key or token, and pins are saved on disk - use save_secret to keep it."
-        if key not in pins and len(pins) >= 20:
-            return "FAILED: 20 clips are pinned already - unpin one first."
+        if key not in pins and len(pins) >= PINS_MOST:
+            return f"FAILED: {PINS_MOST} clips are pinned already - unpin one first."
         entry.update(name=label, at=time.time())
+        _put_away(entry)
         pins[key] = entry
         _save_pins(pins)
         return f"Pinned as '{label}': {entry['label'][:60]}. Say 'paste {label}' any time."
@@ -1586,8 +1903,9 @@ def _secret_action(action: str, label: str) -> str:
             names.append(label)
             (_store() / "secrets.json").write_text(json.dumps(names))
         # It was on the clipboard as plain text: take it out of the history too.
-        HISTORY[:] = [h for h in HISTORY if str(h.get("text", "")).strip() != value]
-        _save()
+        with _rows_lock:
+            _load()
+            _drop([h for h in HISTORY if str(h.get("text", "")).strip() == value])
         board.clearContents()
         return (f"Saved '{label}' in the macOS Keychain and cleared it from the clipboard. Say 'copy my {label}' "
                 "when you need it (do not repeat or describe the value).")

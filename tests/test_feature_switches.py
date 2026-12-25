@@ -345,7 +345,7 @@ def board(store, fresh_prefs, monkeypatch):
     def look():
         if threading.current_thread() in others:
             raise RuntimeError("not this test's watcher")
-        return SimpleNamespace(changeCount=lambda: now.count)
+        return SimpleNamespace(changeCount=lambda: now.count, types=lambda: [])
 
     def settle(times=3, since=None):
         """The watcher has looked again (however busy this Mac is)."""
@@ -362,6 +362,7 @@ def board(store, fresh_prefs, monkeypatch):
     monkeypatch.setattr(clip_tools, "WATCH_LITE_LOOK", 0.01)
     monkeypatch.setattr(clip_tools, "_watch_pause", pause)
     monkeypatch.setattr(clip_tools, "_board", look)
+    monkeypatch.setattr(clip_tools, "_front_now", lambda: None)
     monkeypatch.setattr(clip_tools, "_snapshot", lambda board: {"kind": "text", "text": now.text})
 
     def copy(text, count=None):

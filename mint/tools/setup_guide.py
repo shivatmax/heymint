@@ -205,6 +205,8 @@ def _dictation() -> dict:
     from mint.core import parts, permissions
     if not parts.on("speech"):
         name = parts.NAMES["speech"]
+        if not parts.has("speech"):
+            return _r(MISSING, f"{name} isn't installed", page="speech", need=f"install {name}", step="Press Install on the page.")
         return _r(MISSING, f"{name} is off", page="speech", need=f"turn on {name}", step="Switch it on at the top of the page.")
     missing = [k for k in ("input", "accessibility") if permissions.status(k, _asked) != "allowed"]
     if missing:

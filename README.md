@@ -260,6 +260,7 @@ widgets on your desktop, in the colours of your wallpaper), Mint Quit (close an 
 Mint Compress (files into a small zip or 7z, and back), Mint Video (videos that play anywhere, or get smaller), Mint Drops (what you just copied, one click away)
 and Mint Face ID, which unlocks your Mac when it sees you. An app is a folder in <a href="mint-apps"><code>mint-apps</code></a>:
 follow <a href="mint-apps/README.md">its guide</a>, open a pull request, and it can show up for everyone.
+The four that come with Mint (Dictation, Clipboard, Files and Meetings) can be switched off or removed too.
 </details>
 
 <details>

@@ -184,7 +184,7 @@ def test_by_voice(monkeypatch):
     assert say("remove", "the windows app").startswith("Mint Windows is removed") and not parts.has("windows")
     assert say("remove", "windows") == "Mint Windows isn't installed."
     assert say("install", "Mint Switches").startswith("Mint Switches is installed")
-    assert say("remove", "Mint Clipboard").startswith("FAILED") and say("dance", "switches").startswith("FAILED")
+    assert say("dance", "Mint Clipboard").startswith("FAILED") and say("dance", "switches").startswith("FAILED")
 
 
 def test_two_added_at_the_same_moment_are_both_there(monkeypatch):

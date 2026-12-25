@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
-"""The parts of Mint that are there only for who wants them: Mint Windows and Mint Switches. Settings ▸ Mint apps offers them
-under "Get more", like the apps that are downloaded (tools/mint_apps.py); their code is small and comes with Mint, so Install
-is at once and works offline. Without one there is no tab, no menu, no shortcut and no page of it, and its code isn't loaded.
-What people say works either way ("put Chrome on the left", "dark mode"): that is Mint, not one of these.
+"""The Mint apps that come with Mint: which are installed, and which are on (own_apps.py has their versions and words).
 
-The four that everybody has - Dictation, Clipboard, Files and Meetings - can be switched off instead (`on`): their pages stay,
-and nothing of them runs."""
+Four are there from the start - Dictation, Clipboard, Files and Meetings. Each can be switched off (`on`): its page stays and nothing
+of it runs; or removed: it is gone from Settings and the menus too. Mint Windows and Mint Switches are there only for who installs
+them. Settings ▸ Mint apps offers what isn't installed under "Get more", like the apps that are downloaded (tools/mint_apps.py);
+the code comes with Mint, so Install is at once and works offline.
+
+What people say works either way for windows and switches ("put Chrome on the left", "dark mode"): that is Mint, not one of these."""
 
 from __future__ import annotations
 
@@ -34,31 +35,41 @@ def _chosen() -> dict:
 
 
 def has(key: str) -> bool:
-    """Is this page's app there? (One that isn't optional always is.)"""
-    if key not in OPTIONAL:
-        return True
-    return _chosen().get(key) is True
+    """Is this page's app installed? (A page that isn't one of them always is there.)"""
+    if key in OPTIONAL:
+        return _chosen().get(key) is True
+    return key not in SWITCHED or _chosen().get(key) is not False
 
 
 def on(key: str) -> bool:
     """Does it run? Off: no shortcut, no menu row, nothing watched or noted down."""
     pref = SWITCHED.get(key)
-    return prefs.is_on(pref) if pref else has(key)
+    return has(key) and prefs.is_on(pref) if pref else has(key)
+
+
+def title(key: str) -> str:
+    return NAMES.get(key) or OPTIONAL[key]
 
 
 def off_words(key: str) -> str:
     """What Mint answers when something of one that is off is asked for."""
+    if not has(key):
+        return f"{NAMES[key]} isn't installed. Settings ▸ Mint apps ▸ Get more has it."
     return f"{NAMES[key]} is off. Turn it on in Settings ▸ Mint apps ▸ {NAMES[key]}."
 
 
 def _set(key: str, on: bool) -> None:
     with _lock:
-        prefs.set(PREF, {**_chosen(), key: on})
+        prefs.update(PREF, lambda now: {**(now if isinstance(now, dict) else {}), key: on})
 
 
 def add(key: str) -> None:
     """Install: it is ready to use at once. (Not on the main thread: Mint Windows may run a command of macOS.)"""
-    if key not in OPTIONAL or has(key):
+    if key not in OPTIONAL and key not in SWITCHED or has(key):
+        return
+    if key in SWITCHED:
+        _set(key, True)
+        prefs.set(SWITCHED[key], True)               # (last: what follows its switch starts it now)
         return
     if key == "windows":
         from mint.tools import windows
@@ -81,7 +92,11 @@ def add(key: str) -> None:
 def remove(key: str) -> bool:
     """Gone from Mint; what was chosen is remembered for another time. -> False: macOS didn't let its own dragging to an edge
     be put back, so all stays as it is (try again)."""
-    if key not in OPTIONAL or not has(key):
+    if key not in OPTIONAL and key not in SWITCHED or not has(key):
+        return True
+    if key in SWITCHED:
+        prefs.set(SWITCHED[key], False)              # (first: what follows its switch stops it now. An older Mint finds it off too)
+        _set(key, False)
         return True
     if key == "windows":
         drag = bool(prefs.get("window_drag"))
@@ -99,3 +114,19 @@ def remove(key: str) -> bool:
     _set(key, False)
     refused.discard(key)
     return True
+
+
+def forget(key: str) -> None:
+    """What a removed one left on this Mac goes too (own_apps.OwnApp.data): only when it was asked for. Not on the main thread."""
+    if has(key):
+        return
+    if key == "clipboard":
+        from mint.tools import clipboard
+        clipboard.forget_all()
+    elif key == "speech":
+        from mint.voice import dictation, local_speech
+        dictation.forget()
+        if not on("meetings"):                       # (meetings are written down with the same model)
+            for model in local_speech.CATALOG + local_speech.HELPERS:
+                if local_speech.kept(model["id"]):
+                    local_speech.remove(model["id"])

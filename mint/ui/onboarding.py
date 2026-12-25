@@ -2067,7 +2067,7 @@ class Onboarding:
         return [(settings.ADDED + a.id, a.name, a.symbol, a.tint, a.about, a)
                 for a in sorted(every.values(), key=lambda a: a.name)] + \
             [(key, *titles[key], settings.PAGE_TINTS[key], words, None) for key, words in settings_apps.APPS
-             if key in parts.OPTIONAL]
+             if key in parts.OPTIONAL or not parts.has(key)]
 
     def _extras_fill(self) -> list:
         """-> the cards: three beside each other, two rows at most, and what every Mint has below them."""
@@ -2085,7 +2085,9 @@ class Onboarding:
             self._label(card, words, 24, 56, 216, size=13, rgb=DIM, lines=2, align=AppKit.NSTextAlignmentCenter)
             cards.append(card)
         titles = {key: (title, symbol) for key, title, symbol in settings.PAGES}
-        own = [key for key, _ in settings_apps.APPS if key not in parts.OPTIONAL]
+        own = [key for key, _ in settings_apps.APPS if key not in parts.OPTIONAL and parts.has(key)]
+        if not own:                                           # (someone removed them all)
+            return cards
         if len(cards) > 3:                                    # two rows: a line of small ones
             x = 80.0
             for key in own:
@@ -2093,9 +2095,9 @@ class Onboarding:
                 name = self._label(self.extras_box, titles[key][0], x + 32, 343, 120, size=13)
                 name.sizeToFit()
                 x += 32 + name.frame().size.width + 22
-            self._label(self.extras_box, "are always there.", x - 8, 343, 160, size=13, rgb=DIM)
+            self._label(self.extras_box, "come with Mint.", x - 8, 343, 160, size=13, rgb=DIM)
             return cards
-        self._label(self.extras_box, "Always there", 80, 180, 400, size=13, weight=AppKit.NSFontWeightSemibold, rgb=DIM)
+        self._label(self.extras_box, "Comes with Mint", 80, 180, 400, size=13, weight=AppKit.NSFontWeightSemibold, rgb=DIM)
         w = (W - 160 - 14 * (len(own) - 1)) / len(own)
         for n, key in enumerate(own):
             card = self._picture(80 + n * (w + 14), 206, w, 130, key, *titles[key], settings.PAGE_TINTS[key])

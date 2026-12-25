@@ -217,7 +217,7 @@ def loses(kind: str, name: str) -> str:
     part = {"input": "speech", "calendar": "meetings", "reminders": "meetings", "files": "files"}.get(kind)
     if not prefs.assistant() and part and not parts.on(part):
         apps = _apps(kind)
-        return f"{apps} can't use it." if apps else f"Only for {parts.NAMES[part]}, which is off."
+        return f"{apps} can't use it." if apps else f"Only for {parts.NAMES[part]}, which {'is off' if parts.has(part) else 'you removed'}."
     return (LOSES if prefs.assistant() else LOSES_RESTING)[kind].format(name=name)
 
 

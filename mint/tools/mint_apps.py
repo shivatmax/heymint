@@ -45,7 +45,7 @@ NEEDS = {"accessibility": "Move, close and bring forward your windows", "screen"
 ONCE_USED = ("calendar",)                    # only parts of an app need it: asked for when the app says it misses it
 LOOK_AGAIN = 20.0                            # s; after a try that failed
 ITS_OWN = ("camera",)                        # the app has this permission itself, not Mint: the app says when it misses it
-LOOK_EVERY = 600.0                           # s; the list is asked for again when the page opens, at most this often
+LOOK_EVERY = 60.0                            # s; the list is asked for again when the page opens, at most this often
 AUTO = "mint_apps_auto_update"               # the setting: new versions go in by themselves
 KEEP_UP_EVERY = 12 * 3600.0                  # s; how old the list may be, for that
 KEEP_UP_AGAIN = (3600.0, 4 * 3600.0, KEEP_UP_EVERY)      # s; after one time that failed, two, more
@@ -337,6 +337,11 @@ def look(every: float = LOOK_EVERY) -> bool:
     part.write_bytes(raw)
     os.replace(part, path)
     return fresh != before
+
+
+def no_answer() -> bool:
+    """The last try to get the list failed (and none is on its way)."""
+    return _failed[0] > _looked[0]
 
 
 def more() -> list[App]:
@@ -737,16 +742,22 @@ def _asked(words: str) -> list[str]:
 
 def _own(words: str) -> str:
     """One of the apps that are part of Mint: "Mint Windows", "clipboard" ("" = none of them)."""
-    name = "".join(_asked(words))
+    from mint.core import own_settings, parts
+    said = " ".join(_asked(words))
+    for key, pref in parts.SWITCHED.items():             # ("meeting notes", "clipboard history")
+        if said in own_settings.ALSO[pref]:
+            return key
+    name = said.replace(" ", "")
     return name if name in OWN_PAGES else name + "s" if name + "s" in OWN_PAGES else ""
 
 
 def _part(key: str, action: str) -> str:
-    """The voice, about one of Mint's own: two of them are installed and removed (core/parts.py)."""
+    """The voice, about one of Mint's own (core/parts.py)."""
     from mint.core import parts
-    title = parts.OPTIONAL.get(key)
-    if title is None:
-        return "FAILED: that one is always part of Mint. Its options are in Settings ▸ Mint apps."
+    key = "speech" if key == "dictation" else key
+    title = parts.title(key)
+    if key in parts.SWITCHED:
+        return _own_part(key, title, action)
     if action in ("install", "on"):
         if parts.has(key):
             return f"{title} is already installed."
@@ -761,6 +772,28 @@ def _part(key: str, action: str) -> str:
             return f"FAILED: {title} wasn't removed: macOS didn't let its own window dragging be put back. Try again in a moment."
         return f"{title} is removed. What was chosen in it is kept: installing it again brings it back."
     return f"FAILED: {title} can be installed or removed here. To move a window or switch something, use the other controls."
+
+
+def _own_part(key: str, title: str, action: str) -> str:
+    """The four that are there from the start: they can be switched off too, and what they keep needs the user's own words."""
+    from mint.core import own_apps, own_settings, parts
+    setting = next(s for s in own_settings.SWITCHES if s.key == parts.SWITCHED[key])
+    if action == "install":
+        if parts.has(key):
+            return f"{title} is already installed" + ("." if parts.on(key) else ", but switched off.")
+        if setting.level == own_settings.WORDS and not own_settings.asked_to_install(setting, own_settings.user_words()):
+            return (f"NOT DONE: {title} is installed only when the user asks in their own words ('install {title}'), or in Settings ▸ "
+                    "Mint apps ▸ Get more. Ask them; don't do it for them.")
+        parts.add(key)
+        return f"{title} is installed and on. Its options are in Settings ▸ Mint apps ▸ {title}."
+    if not parts.has(key):
+        return f"{title} isn't installed. (install puts it back.)" if action != "remove" else f"{title} isn't installed."
+    if action in ("on", "off"):
+        return own_settings.change(setting, action)
+    if action == "remove":
+        parts.remove(key)
+        return f"{title} is removed. {own_apps.APPS[key].stays} Install puts it back at once."
+    return f"FAILED: {title} can be installed, removed, or switched on and off here. To use it, use the other controls."
 
 
 def find(words: str, by_name: bool = False) -> App | None:
@@ -789,7 +822,9 @@ def control(action: str, words: str = "") -> str:
                  + ("; ".join(f"{key} ({title})" for key, title in app.commands) or "nothing by voice") for app in installed().values()]
         lines += [f"{app.name}: can be installed. {app.about}." for app in more()]
         from mint.core import parts
-        return "\n".join([f"{title}: {'installed' if parts.has(key) else 'can be installed'}." for key, title in parts.OPTIONAL.items()]
+        def state(key: str) -> str:
+            return "can be installed" if not parts.has(key) else "installed" + (", but off" if not parts.on(key) else "")
+        return "\n".join([f"{title}: {state(key)}." for key, title in {**parts.NAMES, **parts.OPTIONAL}.items()]
                          + lines)
     if _own(words):
         return _part(_own(words), action)

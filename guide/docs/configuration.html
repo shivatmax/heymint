@@ -175,7 +175,20 @@
     <tr id="set-voice-on"><td><code>voice_on</code></td><td>on</td><td><b>Voice</b>: off, nothing listens, answers come as text and the talk keys do nothing; the notch, the chat and dictation stay (Settings ▸ General).</td></tr>
     <tr id="set-assistant-on"><td><code>assistant_on</code></td><td>on</td><td><b>Notch and chat</b>: off, the notch, the chat, the voice and the jobs are never loaded, and only dictation, the clipboard, meetings, files, windows and the Mint apps run (Settings ▸ General).</td></tr>
     <tr id="set-dictation-on"><td><code>dictation_on</code></td><td>on</td><td><b>Dictation</b>, on or off (Settings ▸ General). Off, its keys do nothing.</td></tr>
-    <tr id="set-clipboard-on"><td><code>clipboard_on</code></td><td>on</td><td><b>Clipboard</b>, on or off. Off, nothing you copy is kept, and older copies go after their 7 days.</td></tr>
+    <tr id="set-clipboard-on"><td><code>clipboard_on</code></td><td>on</td><td><b>Clipboard</b>, on or off. Off, nothing you copy is kept, and older copies go when their time is up.</td></tr>
+    <tr id="set-clipboard-days"><td><code>clipboard_days</code></td><td><code>7</code></td><td>Days a copy is kept: <code>1</code>, <code>7</code>, <code>14</code>, <code>30</code>, <code>90</code>, <code>365</code>, or <code>0</code> until you delete it.</td></tr>
+    <tr id="set-clipboard-most"><td><code>clipboard_most</code></td><td><code>500</code></td><td>How many copies are kept: <code>150</code>, <code>500</code>, <code>1000</code> or <code>3000</code>.</td></tr>
+    <tr id="set-clipboard-space"><td><code>clipboard_space</code></td><td><code>500</code></td><td>MB that copied pictures may use: <code>250</code>, <code>500</code>, <code>1000</code>, <code>3000</code> or <code>10000</code>. The oldest go first.</td></tr>
+    <tr id="set-clipboard-text"><td><code>clipboard_text</code></td><td>on</td><td>Keep the text you copy.</td></tr>
+    <tr id="set-clipboard-pictures"><td><code>clipboard_pictures</code></td><td>on</td><td>Keep the pictures you copy, and screenshots.</td></tr>
+    <tr id="set-clipboard-files"><td><code>clipboard_files</code></td><td>on</td><td>Keep the files you copy (where they are, not the files themselves).</td></tr>
+    <tr id="set-clipboard-formatting"><td><code>clipboard_formatting</code></td><td>off</td><td>Keep bold text, links and tables too, and paste them.</td></tr>
+    <tr id="set-clipboard-skip-apps"><td><code>clipboard_skip_apps</code></td><td><i>empty</i></td><td>Apps whose copies aren't kept, by bundle identifier: <code>["com.example.App"]</code>.</td></tr>
+    <tr id="set-clipboard-secret-minutes"><td><code>clipboard_secret_minutes</code></td><td><code>15</code></td><td>Minutes a copied key or token shows, masked and never on disk: <code>0</code> (never), <code>5</code>, <code>15</code> or <code>60</code>.</td></tr>
+    <tr id="set-clipboard-click"><td><code>clipboard_click</code></td><td><code>pick</code></td><td>What a click on a clip does: <code>pick</code>, <code>paste</code> or <code>copy</code>.</td></tr>
+    <tr id="set-clipboard-place"><td><code>clipboard_place</code></td><td><code>mint</code></td><td>Where the clipboard opens: <code>mint</code>, <code>pointer</code> or <code>center</code>.</td></tr>
+    <tr id="set-clipboard-size"><td><code>clipboard_size</code></td><td><code>normal</code></td><td>Its size: <code>normal</code> or <code>tall</code>.</td></tr>
+    <tr id="set-clipboard-paused-until"><td><code>clipboard_paused_until</code></td><td><code>0</code></td><td>Until when nothing is kept (set by “Pause for a while”).</td></tr>
     <tr id="set-meetings-on"><td><code>meetings_on</code></td><td>on</td><td><b>Meetings</b>, on or off. Off, calls are left alone; your notes stay.</td></tr>
     <tr id="set-menubar-icon"><td><code>menubar_icon</code></td><td>on</td><td>Mint in the menu bar: a small icon that shows Mint is running, even while it rests; its menu opens Settings, the clipboard and File actions, and quits (Settings ▸ General ▸ Behaviour).</td></tr>
     <tr id="set-bluetooth-mic"><td><code>bluetooth_mic</code></td><td>off</td><td>Listen with a Bluetooth headset's own mic instead of the Mac's (for a closed lid).</td></tr>
@@ -188,7 +201,7 @@
   <h2>Mint apps you added</h2>
   <p>Installed, switched and removed in Settings ▸ Mint apps. See <a href="using#more-apps">more Mint apps</a>.</p>
   <div class="table"><table><tr><th>Setting</th><th>Default</th><th>What it does</th></tr>
-    <tr id="set-mint-parts"><td><code>mint_parts</code></td><td><code>{}</code></td><td>Which of Mint Windows and Mint Switches are installed: <code>{"windows": true}</code>.</td></tr>
+    <tr id="set-mint-parts"><td><code>mint_parts</code></td><td><code>{}</code></td><td>Which of the apps that come with Mint you installed or removed: <code>{"windows": true, "meetings": false}</code>.</td></tr>
     <tr id="set-mint-apps"><td><code>mint_apps</code></td><td><code>{}</code></td><td>The apps you added: whether each is on, its version, and the options you changed.</td></tr>
   </table></div>
 </section>

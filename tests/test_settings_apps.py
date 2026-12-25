@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
 """Settings ▸ Mint apps (Dec 2026): the small apps inside Mint as tiles, each with a page of its own, out of the sidebar."""
+import time
+
 import pytest
 
 from mint.core import prefs
@@ -142,9 +144,108 @@ def test_a_button_goes_to_what_there_is_to_get(fresh_prefs, monkeypatch, agy):  
     assert button.frame().origin.y >= 0                                           # (above its page it can't be clicked)
     press(page, "Open the guide")
     assert opened == [settings_apps.GUIDE]
-    prefs.set("mint_parts", {"windows": True, "switches": True})                  # nothing to get: no button
-    page = _built(win, "mint_apps")
-    assert not [b for b in _all(page.doc, AppKit.NSButton) if b.title() == "Get more"]
+    prefs.set("mint_parts", {"windows": True, "switches": True})                  # nothing to get: it stays, and says so
+    gone.clear()
+    press(_built(win, "mint_apps"), "Get more")
+    assert gone == [("mint_apps", "get_more")] and 0 < win._anchors["get_more"] < win._anchors["make_own"]
+
+
+def test_it_says_nothing_more_only_when_it_has_seen_the_list(fresh_prefs, monkeypatch, agy):  # noqa: F811
+    import AppKit
+
+    from mint.tools import mint_apps
+    monkeypatch.setattr(mint_apps, "installed", dict)
+    monkeypatch.setattr(mint_apps, "more", list)
+    monkeypatch.setattr(mint_apps, "catalogue", dict)
+    monkeypatch.setattr(mint_apps, "_looked", [-1e9])
+    monkeypatch.setattr(mint_apps, "_failed", [-1e9])
+    prefs.set("mint_parts", {"windows": True, "switches": True})
+    win = _window()
+
+    def said() -> list:
+        return [str(v.stringValue()) for v in _all(_built(win, "mint_apps").doc, AppKit.NSTextField)]
+    monkeypatch.setattr(settings_apps, "_look", lambda owner: None)
+    assert settings_apps.LOOKING in said() and settings_apps.NOTHING_MORE not in said()
+    monkeypatch.setattr(mint_apps, "_failed", [1000.0])
+    assert settings_apps.NO_LIST in said()
+    monkeypatch.setattr(mint_apps, "catalogue", lambda: {"peek": object()})
+    assert settings_apps.NOTHING_MORE in said()                                   # an old list will do
+
+
+def test_a_look_that_fails_is_said_once(fresh_prefs, monkeypatch, agy):  # noqa: F811
+    """The page drawn anew looks again: that must not go round and round."""
+    from mint.tools import mint_apps
+    win, asked, fresh, again = _window(), [], [False], []
+    win.page_key = "mint_apps"
+    monkeypatch.setattr(mint_apps, "catalogue", dict)
+    monkeypatch.setattr(mint_apps, "_failed", [-1e9])
+    monkeypatch.setattr(mint_apps, "_looked", [-1e9])
+    monkeypatch.setattr(mint_apps, "look", lambda: asked.append(1) or mint_apps._failed.__setitem__(0, 5.0) or fresh[0])
+
+    def anew(owner, *keys):
+        again.append(keys)
+        owner._apps_said = settings_apps.nothing_to_get()
+    monkeypatch.setattr(settings_apps, "_again", anew)
+    monkeypatch.setattr(settings_apps._sw.AppHelper, "callAfter", lambda act, *args: act(*args))
+    monkeypatch.setattr(settings_apps.threading, "Thread", lambda target, **_kw: type("Now", (), {"start": staticmethod(target)}))
+    settings_apps._look(win)
+    assert len(again) == 1
+    settings_apps._look(win)
+    assert len(asked) == 2 and len(again) == 1
+    win._apps_said = settings_apps.LOOKING                                       # drawn anew while the look was out
+    settings_apps._look(win)
+    assert len(again) == 2
+    fresh[0] = True
+    settings_apps._look(win)
+    assert len(again) == 3
+    # Asked from an app's page, answered when Mint apps shows.
+    fresh[0], win.page_key, win._apps_said = False, "app:peek", settings_apps.LOOKING
+    monkeypatch.setattr(mint_apps, "look", lambda: setattr(win, "page_key", "mint_apps") or False)
+    settings_apps._look(win)
+    assert len(again) == 4 and "mint_apps" in again[-1]
+
+
+def test_a_page_drawn_anew_stays_where_it_was_scrolled_to(fresh_prefs, monkeypatch, agy):  # noqa: F811
+    """Get more is so close to the end of the page that it can't come to the top: that isn't a page that still loads."""
+    from mint.tools import mint_apps
+    monkeypatch.setattr(settings_apps, "_look", lambda owner: None)
+    monkeypatch.setattr(mint_apps, "installed", dict)
+    monkeypatch.setattr(mint_apps, "more", list)
+    prefs.set("mint_parts", {"windows": True, "switches": True})
+    _fake_facts(monkeypatch)
+    monkeypatch.setattr(settings.SettingsWindow, "_front", lambda self: None)
+    monkeypatch.setattr(settings.SettingsWindow, "_perm_watch", lambda self, gen: None)
+    win = settings.SettingsWindow({"audio_status": lambda: "ok"})
+    win.show("mint_apps")
+    at = lambda: win._scroll.contentView().bounds().origin.y  # noqa: E731
+    try:
+        win.select("mint_apps", anchor="get_more")
+        end = at()
+        assert end > 50
+        win.refresh(keep_scroll=True)
+        assert at() == end                                                        # not touched: it stays there
+        win._scroll.contentView().scrollToPoint_((0, 10))
+        win.refresh(keep_scroll=True)
+        assert at() == 10
+        # A page that is still short goes back to its place once it is long again, as before.
+        win._pending_scroll = (end, at())
+        win.refresh(keep_scroll=True)
+        assert at() == end
+    finally:
+        win.window.close()
+
+
+def test_the_sidebar_counts_what_the_page_offers(fresh_prefs, monkeypatch, agy):  # noqa: F811
+    from mint.tools import mint_apps
+    monkeypatch.setattr(settings_apps, "_look", lambda owner: None)
+    monkeypatch.setattr(mint_apps, "installed", dict)
+    monkeypatch.setattr(mint_apps, "more", list)
+    prefs.set("mint_parts", {"windows": True, "switches": False})
+    for talks, n in ((True, 1), (False, 0)):                                       # Mint Switches lives in the notch
+        monkeypatch.setattr(prefs, "assistant", lambda talks=talks: talks)
+        page = _built(_window(), "mint_apps")
+        offered = [t for t in _all(page.doc, settings_apps.MintAppTile) if str(t.accessibilityLabel()).endswith(", Install")]
+        assert settings_apps.to_get() == len(offered) == n
 
 
 def test_the_sidebar_is_shorter_and_an_app_has_a_way_back(fresh_prefs, monkeypatch, agy):  # noqa: F811
@@ -332,9 +433,10 @@ def test_clearing_the_clipboard_asks_first(fresh_prefs, monkeypatch, agy):  # no
 
     from mint.tools import clipboard
     win, asked, ran = _window(), [], []
+    monkeypatch.setattr(win, "_facts", lambda key: (True, {"clips": 1234, "bytes": 86_000_000}))
     page = _built(win, "clipboard")
-    monkeypatch.setattr(win, "_background", lambda name, work, *a: ran.append(name))
-    monkeypatch.setattr(clipboard, "delete", lambda ids: ran.append(ids))
+    monkeypatch.setattr(win, "_background", lambda name, work, *a: (ran.append(name), work()))
+    monkeypatch.setattr(clipboard, "clear_since", ran.append)
     answer = [AppKit.NSAlertSecondButtonReturn]
 
     class Alert:
@@ -343,13 +445,18 @@ def test_clearing_the_clipboard_asks_first(fresh_prefs, monkeypatch, agy):  # no
         addButtonWithTitle_ = lambda self, title: None
         runModal = lambda self: answer[0]
     monkeypatch.setattr(settings.AppKit, "NSAlert", Alert)
-    clear = next(b for b in _all(page.doc, AppKit.NSButton)
-                 if "Clear history" in (str(b.title()), str(b.toolTip()), str(b.accessibilityLabel())))
+    menus = []
+    monkeypatch.setattr(settings_apps, "_pop", lambda menu, button: menus.append(menu))
+    clear = next(b for b in _all(page.doc, AppKit.NSButton) if str(b.accessibilityLabel()) == "Clear: 1,234 clips, 86 MB")
     clear.target().performSelector_withObject_(clear.action(), clear)
+    hour, today, everything = menus[0].itemArray()
+    everything.target().performSelector_withObject_(everything.action(), everything)
     assert asked and not ran
     answer[0] = AppKit.NSAlertFirstButtonReturn
-    clear.target().performSelector_withObject_(clear.action(), clear)
-    assert ran == ["clipboard-clear"]
+    for item in (everything, hour, today):
+        item.target().performSelector_withObject_(item.action(), item)
+    assert ran[:2] == ["clipboard-clear", 0.0] and time.time() - 3700 < ran[3] <= time.time() - 3599 and ran[5] <= time.time()
+    assert time.localtime(ran[5]).tm_hour == 0
 
 
 def _pins(win) -> list:
