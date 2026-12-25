@@ -30,7 +30,7 @@ APPS = (("windows", "Halves, corners, all windows at once"), ("switches", "Dark 
 TILE_H, SCENE_H, GAP = 146.0, 88.0, 14.0             # (three rows fit the window)
 STAGE = (120.0, 72.0)                    # the scene's own points, in the middle of its band
 MOVE = 0.42                              # s
-WATCHED = ("window_keys_on", "window_keys", "notch_switches", "notch_mode", "file_actions_on", "shortcuts", "meeting_auto_record", "mint_apps", parts.PREF)
+WATCHED = ("window_keys_on", "window_keys", "notch_switches", "notch_mode", "file_actions_on", "shortcuts", "meeting_auto_record", "mint_apps", "assistant_on", parts.PREF)
 
 
 def status(key: str) -> tuple:
@@ -42,6 +42,8 @@ def status(key: str) -> tuple:
             return "Waits for Rectangle", False
         return ("⌃⌥ and arrows", True) if prefs.get("window_keys_on") and not prefs.get("window_keys") else \
             ("Shortcuts on", True) if prefs.get("window_keys_on") else ("Shortcuts off", False)
+    if key == "switches" and not prefs.assistant():
+        return "Rests", False                    # (it is part of the notch)
     if key == "switches":
         return ("Off", False) if not prefs.get("notch_switches") else \
             ("In the notch", True) if prefs.get("notch_mode") else ("Notch is off", False)
@@ -582,7 +584,8 @@ def page(owner, page) -> None:
     """Settings ▸ Mint apps."""
     read(owner)
     titles = {key: (title, symbol) for key, title, symbol in _sw.PAGES}
-    there, ours = mint_apps.more(), [(key, words) for key, words in APPS if not parts.has(key)]
+    there, ours = mint_apps.more(), [(key, words) for key, words in APPS if not parts.has(key)
+                                      and (key != "switches" or prefs.assistant())]
     room = 100 if there or ours else 0               # (what there is to get is below the fold: a button goes there)
     owner._label(page.doc, "Your small apps inside Mint. Open one to see what it does and set it up.", 4, page.y + (5 if room else 0),
                  page.width - 8 - room, h=18, size=12, alpha=0.65)
@@ -666,7 +669,7 @@ def part_page(owner, page, key: str) -> None:
     page.section("What it does", icon=("sparkles", tint))
     for line in features:
         page.row(line)
-    page.end(f"{note} By voice it works without this too.")
+    page.end(note + (" By voice it works without this too." if prefs.assistant() else ""))
 
 
 def part_remove(owner, page, key: str) -> None:

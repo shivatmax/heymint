@@ -304,6 +304,8 @@ def _hero(win, page, facts: dict) -> None:
     from mint.core import gemini_keys, prefs
     from mint.ui import settings as sw
     tint = sw.PAGE_TINTS["models"]
+    if not gemini_keys.keys() and not prefs.assistant():
+        return                                    # ("... and Mint can talk" is not what somebody who switched that off wants)
     if not gemini_keys.keys():
         win._hero(page, "Add your Gemini key to start", "Mint's voice runs on it. It's free at "
                   "aistudio.google.com/apikey - paste it here and Mint can talk.", tint, "key.fill",
@@ -353,7 +355,7 @@ def _masked(value: str) -> str:
 def _keys_section(win, page, facts: dict) -> None:
     """Every key that is set, one slim row each; Add or remove keys opens the Keys sheet. No Gemini key: one row
     that asks for it (Mint's voice needs it)."""
-    from mint.core import gemini_keys
+    from mint.core import gemini_keys, prefs
     win._anchor(page, "keys")
     win._anchor(page, "model_keys")
     page.section("API keys")
@@ -362,7 +364,8 @@ def _keys_section(win, page, facts: dict) -> None:
     if not have:
         win._row_buttons(page, "Gemini key", [("Add key", 100, lambda: _ask_key(win, "GEMINI_API_KEY", "Gemini Key 1",
                                                                                   required=True), True)],
-                         hint="Required - Mint's voice runs on it. Free at aistudio.google.com/apikey.", icon="gemini")
+                         hint=("Required - Mint's voice runs on it." if prefs.assistant() else "Meeting notes are written with it.")
+                         + " Free at aistudio.google.com/apikey.", icon="gemini")
     for env, value in have:
         first = env == "GEMINI_API_KEY"
         resting = status.get(env, "")

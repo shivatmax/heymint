@@ -45,6 +45,7 @@ func unloadOutcome(status: Int32) -> (unloaded: Bool, wakeAgain: Bool) {
     (status == unloadedCode || status == unloadedHoveredCode, status == unloadedHoveredCode)
 }
 let restartCode: Int32 = 76
+let switchedCode: Int32 = 79              // "Talk to Mint" was switched on or off: start again, onto Settings
 
 final class Controller: NSObject, NSApplicationDelegate {
     lazy var ui = EarUI(root: Bundled.root)
@@ -66,6 +67,7 @@ final class Controller: NSObject, NSApplicationDelegate {
     let lite = LiteSupervisor()       // Mint Lite (dictation, clipboard): always running, whether or not Mint is loaded
     var unloadedBefore = false        // the Mint that ran last unloaded itself (idle): the next start is a reload, not news
     var restartAsked = false          // the user asked (menu, ⌃⌥⌘M): start Mint again whatever its exit
+    var onlySettings = false          // the child is Settings on its own ("Talk to Mint" is off)
     var hangStopped = false           // the watchdog stopped a hung Mint: start it again (with the crash cap)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -81,7 +83,9 @@ final class Controller: NSObject, NSApplicationDelegate {
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("local.mint.say"), object: nil,
                                                             queue: .main) { [weak self] note in
             guard let self, let text = note.object as? String, !text.isEmpty else { return }
-            if self.child == nil {
+            if !Settings.talk() {
+                Log.write("[ear] a request came, but Talk to Mint is off")
+            } else if self.child == nil {
                 self.pendingSay.append(text)
                 self.launch(reason: "say")
             } else if self.launching {
@@ -105,6 +109,11 @@ final class Controller: NSObject, NSApplicationDelegate {
             }
             // "files": Finder's Quick Action (mint/tools/file_ops.py) left a request - Mint opens File Actions, not the chat.
             // "talk": the menu bar icon's Talk to Mint - start Mint, then wake it (queued).
+            if !Settings.talk() {
+                // Mint Lite answers "files" itself then; a request to stop or answer something has nobody to go to.
+                if ["settings", "talk", "console", ""].contains(asked) { self.launch(reason: "settings") }
+                return
+            }
             if asked == "talk" { self.queueOpen("talk") }
             self.launch(reason: asked == "settings" ? "settings" : asked == "files" ? "files" : asked == "talk" ? "launch" : "console")
         }
@@ -204,7 +213,7 @@ final class Controller: NSObject, NSApplicationDelegate {
     func scheduleAutomations() {
         automationTimer?.invalidate()
         automationTimer = nil
-        guard child == nil, !launching, !quitting, let due = automationDue() else { return }
+        guard child == nil, !launching, !quitting, Settings.talk(), let due = automationDue() else { return }
         let now = Date().timeIntervalSince1970
         var at = due - 45
         if let tried = automationTried, tried.due == due {
@@ -242,13 +251,17 @@ final class Controller: NSObject, NSApplicationDelegate {
 
     func launch(reason: String) {
         guard child == nil else { return }
+        let start = Start.plan(talk: Settings.talk(), reason: reason)
+        if start == .nothing { rest(); return }
+        onlySettings = start == .settings
         launching = true
         opensUp = false
         ui.unregister()                   // Mint registers ⌘J itself
         if reason != "wake", reason != "launch" { tellListener("ARM \(reason)") }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: Bundled.root + "/.venv/bin/python")
-        process.arguments = ["-m", "mint"] + Bundled.arguments + CommandLine.arguments.dropFirst()
+        process.arguments = onlySettings ? ["-m", "mint.app.desk"]
+            : ["-m", "mint"] + Bundled.arguments + CommandLine.arguments.dropFirst()
         process.currentDirectoryURL = URL(fileURLWithPath: Bundled.root)
         var environment = ProcessInfo.processInfo.environment
         environment["PYTHONUNBUFFERED"] = "1"
@@ -278,18 +291,26 @@ final class Controller: NSObject, NSApplicationDelegate {
         prefsWatcher = nil
         automationTimer?.invalidate()
         automationTimer = nil
-        if reason != "launch" { Log.write("[ear] starting Mint (\(reason))") }
+        if onlySettings {
+            Log.write("[ear] opening Settings (Talk to Mint is off)")
+        } else if reason != "launch" {
+            Log.write("[ear] starting Mint (\(reason))")
+        }
     }
 
     func exited(_ status: Int32, _ reason: Process.TerminationReason) {
         child = nil
         launching = false
+        let hadOnlySettings = onlySettings
+        onlySettings = false
         watchdog.stop()
         if restartAsked && !quitting {
             restartAsked = false
             hangStopped = false
             Log.write("[ear] Mint stopped (\(reason == .uncaughtSignal ? "signal" : "code") \(status)); starting it again")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.launch(reason: "launch") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                self?.launch(reason: hadOnlySettings ? "settings" : "launch")
+            }
             return
         }
         if hangStopped && !quitting {
@@ -310,6 +331,22 @@ final class Controller: NSObject, NSApplicationDelegate {
         if quitting || (status == 0 && reason == .exit) {
             stopListener()
             NSApp.terminate(nil)
+            return
+        }
+        if status == switchedCode && reason == .exit {
+            Log.write("[ear] Talk to Mint is \(Settings.talk() ? "on" : "off")")
+            stopListener()
+            // Settings says it was switched on, and it reads as off here: a file nobody understands. Never a loop.
+            if hadOnlySettings && !Settings.talk() { rest(); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.launch(reason: "settings") }
+            return
+        }
+        if hadOnlySettings {
+            // Its window was closed, or it broke: nothing to bring back (unless Talk to Mint was switched on meanwhile).
+            if !(status == unloadedCode && reason == .exit) {
+                Log.write("[ear] Settings stopped (\(reason == .uncaughtSignal ? "signal" : "code") \(status))")
+            }
+            launch(reason: status == restartCode && reason == .exit ? "settings" : "launch")
             return
         }
         if status == restartCode && reason == .exit {
@@ -426,7 +463,27 @@ final class Controller: NSObject, NSApplicationDelegate {
 
     // --- Mint Ear -------------------------------------------------------------------
 
+    /// "Talk to Mint" is off: nothing listens and nothing is drawn; Mint Lite does its jobs, and this waits for the setting
+    /// (a kernel event, no polling) or for somebody to open Settings.
+    func rest() {
+        launching = false
+        listening = false
+        pendingSay = []
+        stopListener()
+        ui.hide()
+        automationTimer?.invalidate()
+        automationTimer = nil
+        prefsWatcher?.stop()
+        prefsWatcher = FileWatcher(path: Bundled.root + "/settings.json") { [weak self] in
+            guard let self, self.child == nil, Settings.talk() else { return }
+            self.launch(reason: "launch")
+        }
+        // (not at once at a start: Mint Lite takes the icon within seconds, and its changes come through lite.onChange)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.syncItem() }
+    }
+
     func listen() {
+        if !Settings.talk() { rest(); return }
         let prefs = Settings.read()
         prefsStamp = Settings.stamp()
         let micOn = prefs["mic"] as? Bool ?? true

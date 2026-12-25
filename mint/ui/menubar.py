@@ -175,9 +175,10 @@ STOP = "Stop what I'm doing"
 ANSWER = "Answer the question"
 RUNNING = ("working", "speaking", "thinking")   # states with something to stop, whatever the work file says
 HOOKS = ("stop", "answer", "result", "talk", "notes", "record", "clipboard", "files", "window", "window_settings", "pause", "settings", "chat", "sleep", "restart", "log", "report",
-         "more_settings", "mic_on", "quit")
+         "more_settings", "mic_on", "talk_on", "quit")
 
 
+TALK_OFF = "Talk to {name} is off"            # Settings ▸ General: the full Mint never loads
 MIC_OFF = "Microphone off - Hey Mint can't hear you"
 HIDDEN_MIC_OFF = "Mint is hidden and the microphone is off"
 PAUSED = "Paused - automations off"
@@ -294,8 +295,9 @@ class MenuBarItem:
     tests); `bar` is the NSStatusBar (a fake in the tests). Everything here runs on the main thread."""
 
     def __init__(self, hooks: dict, bar=None, paused=None, recording=None, usage=None, check=None, mic=None,
-                 hidden=None, work=None) -> None:
+                 hidden=None, work=None, talk=None) -> None:
         self.hooks = hooks
+        self.talk = talk or (lambda: True)         # "Talk to Mint" (pref "assistant_on"); asked when the menu opens
         self.work = work or (lambda: {})           # {"running", "asks", "recent"}; asked when the menu opens
         self.mic = mic or (lambda: True)           # the microphone setting (pref "mic"); asked when the menu opens
         self.hidden = hidden or (lambda: False)    # "Hidden until needed" (pref "stay_hidden")
@@ -347,6 +349,8 @@ class MenuBarItem:
         self.refresh()
 
     def lines(self) -> list[str]:
+        if not self.talk():
+            return [TALK_OFF.format(name=prefs.name())]
         return status_lines(self.loaded, self.state, bool(self.mic()), bool(self.paused()), bool(self.hidden()))
 
     def refresh(self) -> None:
@@ -354,7 +358,8 @@ class MenuBarItem:
         while everything is paused; its tooltip says the same as the menu's first line. Called on events, never on a timer."""
         if self.view is None:
             return
-        mic, paused = bool(self.mic()), bool(self.paused())
+        talk = bool(self.talk())
+        mic, paused = bool(self.mic()) or not talk, bool(self.paused()) and talk
         state = self.state if self.loaded else "sleeping"
         if not mic and state in ("sleeping", "awake"):
             state = "paused"
@@ -370,17 +375,21 @@ class MenuBarItem:
         menu.removeAllItems()
         name = prefs.name()
         sep = AppKit.NSMenuItem.separatorItem
+        talk = bool(self.talk())
         for line in self.lines():
             self._row(menu, line, None)
-        if not self.mic():
+        if not talk:
+            self._row(menu, f"Turn on Talk to {name}", "talk_on")
+        elif not self.mic():
             self._row(menu, "Turn microphone on", "mic_on")
-        work = self.work() or {}
-        if work.get("running") or (self.loaded and self.state in RUNNING):
+        work = (self.work() or {}) if talk else {}
+        if work.get("running") or (talk and self.loaded and self.state in RUNNING):
             self._row(menu, STOP, "stop")
         if self.loaded and work.get("asks"):
             self._row(menu, ANSWER, "answer")
         menu.addItem_(sep())
-        self._row(menu, f"Talk to {name}", "talk")
+        if talk:
+            self._row(menu, f"Talk to {name}", "talk")
         self._row(menu, "Meeting notes", "notes")
         seconds = self.recording()
         if seconds is None:
@@ -400,18 +409,21 @@ class MenuBarItem:
         if work.get("recent"):
             recent_menu(menu, self._row, work["recent"], self.loaded)
         menu.addItem_(sep())
-        self._row(menu, "Resume everything" if self.paused() else "Pause everything", "pause")
+        if talk:
+            self._row(menu, "Resume everything" if self.paused() else "Pause everything", "pause")
         self._row(menu, "Settings", "settings", ",")
         more = AppKit.NSMenu.alloc().initWithTitle_("More")
         more.setAutoenablesItems_(False)
-        self._row(more, "Open chat", "chat")
-        if self.loaded:
+        if talk:
+            self._row(more, "Open chat", "chat")
+        if talk and self.loaded:
             self._row(more, "Go to sleep", "sleep")
             self._row(more, f"Restart {name}", "restart")
             usage = self.usage()
             if usage:
                 self._row(more, "Usage used:  " + usage, None)
-        more.addItem_(sep())
+        if talk:
+            more.addItem_(sep())
         self._row(more, "Open log", "log")
         self._row(more, "Report a problem", "report")
         self._row(more, "More in Settings", "more_settings")

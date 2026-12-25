@@ -114,6 +114,8 @@ def _verify(key: str, timeout: float = NET_TIMEOUT) -> tuple[str, str]:
 def check_key():
     from mint.core import gemini_keys
     have = gemini_keys.keys()
+    if not have and _resting():
+        return WARN, "not set (only meeting notes, and dictation without its own model, need it)", "Settings ▸ AI models & agents"
     if not have:
         return (BAD, "not set",
                 "paste it in the welcome window or Settings ▸ Accounts (free at aistudio.google.com/apikey)")
@@ -257,7 +259,18 @@ def _mint_pids() -> list[int]:
     return pids
 
 
+def _resting() -> bool:
+    """Talk to Mint is off: no voice, no chat, and no process of theirs."""
+    from mint.core import prefs
+    return not prefs.assistant()
+
+
 def check_process():
+    if _resting():
+        from mint.app import lite_client
+        lite = lite_client.read_owner()
+        return (OK, f"Talk to Mint is off; its helper runs (pid {lite['pid']})", "") if lite else \
+            (WARN, "Talk to Mint is off, and its helper isn't running", "open Hey Mint.app")
     pids = _mint_pids()
     if not pids:
         return WARN, "not running", "open Mint.app (or Hey Mint.app)"
@@ -277,7 +290,7 @@ def check_updates():
     if not info.get("can_update"):
         words += " (this copy updates with git and install.sh)"
     if latest and updater.newer(latest, current):
-        hint = "say \"update yourself\", or Settings ▸ Updates & Help" if info.get("can_update") else \
+        hint = ("" if _resting() else "say \"update yourself\", or ") + "Settings ▸ Updates & Help" if info.get("can_update") else \
             "get it at https://github.com/shivatmax/heymint/releases"
         return WARN, f"{words}; {latest} is out", hint
     return OK, words, ""

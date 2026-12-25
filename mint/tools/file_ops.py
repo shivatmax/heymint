@@ -1129,6 +1129,15 @@ def listen() -> None:
 _observer = None
 
 
+def stop_listening() -> None:
+    """Main thread: the full Mint takes the requests again (Mint Lite had them while Talk to Mint was off)."""
+    from Foundation import NSDistributedNotificationCenter
+    global _observer
+    if _observer is not None:
+        NSDistributedNotificationCenter.defaultCenter().removeObserver_(_observer)
+        _observer = None
+
+
 def open_panel(paths: list[Path] | None = None, text: str = "") -> None:
     """Show the panel for these files (main thread or any). No files: the ones selected in Finder, else an empty
     panel to drop files on."""

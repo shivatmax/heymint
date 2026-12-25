@@ -247,6 +247,7 @@ ANCHOR_PAGES = {"keys": "models", "model_keys": "models", "plans": "models", "br
 # earlier one wins.
 SEARCH = [
     ("general", "", "General ▸ Name and personality", "name assistant personality your name about you"),
+    ("general", "", "General ▸ Talk to Mint on or off", "talk voice assistant off disable turn off memory ram light only apps notch"),
     ("general", "", "General ▸ Start at login", "login start behaviour hidden until needed quit restart"),
     ("general", "", "General ▸ Safety: ask before deleting", "guard safety ask before delete confirm"),
     ("models", "keys", "AI models & agents ▸ API keys", "api key keys gemini openai anthropic groq openrouter xai "
@@ -303,6 +304,20 @@ SEARCH = [
 # Pages with rows that only "All settings" shows: they get the Essentials | All settings switch at the top.
 ADVANCED_PAGES = {"general", "voice", "speaking", "looks", "shortcuts", "files", "accounts", "connectors", "models",
                   "meetings", "help", "storage", "speech"}
+# "Talk to Mint" off (General): what a page of the voice says instead, and the line on top of a page that is partly about it.
+RESTING_PAGES = {"voice": "how it hears you", "speaking": "how it speaks", "switches": "the switches in its notch"}
+RESTING_NOTES = {
+    "looks": "Talk to {name} is off, so its orb, notch and sounds don't show.",
+    "shortcuts": "Talk to {name} is off, so its own keys do nothing. Dictation, clipboard, files and app keys work.",
+    "brain": "Talk to {name} is off. What you keep here is for when you turn it on.",
+    "accounts": "Talk to {name} is off, so Telegram and email control rest.",
+    "models": "Talk to {name} is off. Dictation and meeting notes still use the keys; agents rest.",
+    "connectors": "Talk to {name} is off. Apps you connect still take the tasks from your meetings.",
+    "storage": "Talk to {name} is off, so the timeline and the screen memory rest.",
+}
+# Settings that are not on their page while it is off: search doesn't offer them.
+RESTING_LABELS = {"General ▸ Name and personality", "General ▸ Safety: ask before deleting", "Accounts ▸ Telegram",
+                  "Accounts ▸ Email control", "Shortcuts ▸ Apple Shortcuts"}
 # Pages that show permissions: read again every PERM_EVERY seconds while one is on screen.
 _WINDOWS: "weakref.WeakSet" = weakref.WeakSet()     # windows and sheets to redraw on a change (none kept alive)
 
@@ -413,6 +428,8 @@ def search(query: str, limit: int = 12) -> list[tuple[str, str, str]]:
     titles = dict((k, t) for k, t, _ in PAGES)
     from mint.ui import settings_apps
     for order, (page, anchor, label, keys) in enumerate(SEARCH + settings_apps.search_rows()):
+        if label in RESTING_LABELS and not prefs.assistant():
+            continue
         hay = f"{label} {titles.get(page, '')} {keys}".lower()
         tokens = re.findall(r"[\w']+", hay)
         label_tokens = re.findall(r"[\w']+", label.lower())
@@ -945,7 +962,8 @@ def _limit_words(limits: dict) -> str:
 
 class SettingsWindow:
     def __init__(self, actions: dict) -> None:
-        """actions: callbacks by name - "train_voice", "forget_voice", "audio_status"."""
+        """actions: callbacks by name - "train_voice", "forget_voice", "audio_status", and of Settings on its own
+        (desk.py) "starts_after" (what Mint waits for, once switched on) and "start_now"."""
         self.actions = actions
         self.window = None
         self.page_key = "general"
@@ -1482,7 +1500,7 @@ class SettingsWindow:
         page.card.layer().setBorderColor_(_cgc(AppKit.NSColor.systemOrangeColor(), 0.6))
         page.card.layer().setBorderWidth_(1.0)
         for kind in missing:
-            self._perm_row(page, kind, statuses.get(kind, "ask"), permissions.LOSES[kind].format(name=name),
+            self._perm_row(page, kind, statuses.get(kind, "ask"), permissions.loses(kind, name),
                            badge=False)
         page.end()
 
@@ -1508,7 +1526,7 @@ class SettingsWindow:
         for kind, *_ in permissions.ALL:            # the missing ones, each with its button on the same line
             status = statuses.get(kind, "ask")
             if status != "allowed":
-                self._perm_row(page, kind, status, permissions.LOSES[kind].format(name=name), badge=False)
+                self._perm_row(page, kind, status, permissions.loses(kind, name), badge=False)
         allowed_kinds = [kind for kind, *_ in permissions.ALL if statuses.get(kind) == "allowed"]
         if allowed_kinds:                               # the allowed ones: one compact grid of green chips
             self._chip_flow(page, [(f"{permissions.title(k)} ✓", "ok",
@@ -1597,9 +1615,61 @@ class SettingsWindow:
         # A short wait: the rows that are slow show Checking… and the watch fills them in.
         return {"perms": permissions.snapshot(set(self._perm_asked), timeout=PERM_FIRST_WAIT)}
 
+    # --- Talk to Mint, on or off --------------------------------------------------------------------------------------
+
+    def _talk_section(self, page) -> None:
+        """General: the switch for everything that is the full Mint. Off, it isn't loaded at all."""
+        name, on = prefs.name(), prefs.assistant()
+        page.section()
+        _tint(page.card, PAGE_TINTS["mint_apps"], 0.10, 0.30)
+        words = (f"The voice, the chat, the notch and {name}'s jobs. Only want the Mint apps? Turn it off to free about 230 MB of "
+                 "memory." if on else
+                 "Off, and using no memory. Dictation, clipboard, meetings, files and your other Mint apps work as before.")
+        card, top, x, h = page.row(f"Talk to {name}", words, control_w=38,
+                                   icon=_symbol_icon("waveform", PAGE_TINTS["mint_apps"]))
+        self._drawn["assistant_on"] = prefs.get("assistant_on")
+        control = self._switch(card, x, top + (h - 22) / 2, on, self._talk_switched)
+        control.setAccessibilityLabel_(f"Talk to {name}")
+        page.end()
+
+    def _talk_switched(self, on: bool) -> None:
+        """The process that shows this window ends either way, and the right one opens Settings again (launcher/ear)."""
+        if on or "starts_after" in self.actions:         # (Settings on its own, switched on and back: Mint hasn't started yet)
+            prefs.set("assistant_on", bool(on))
+            return
+        from mint.app import power
+        name = prefs.name()
+        then = ("Settings closes and comes back in a few seconds." if power.can_restart() else
+                f"{name} was started from a terminal, so it quits.")
+        alert = AppKit.NSAlert.alloc().init()
+        alert.setMessageText_(f"Turn off Talk to {name}?")
+        alert.setInformativeText_(f"The voice, the chat, the notch and {name}'s jobs stop, and routines, Telegram and email control wait. "
+                                  "Dictation, clipboard, meetings, files and your Mint apps go on"
+                                  f"{', but Mint Switches is part of the notch and rests too' if parts.has('switches') else ''}.\n\n"
+                                  f"{then} You can turn it on again here any time.")
+        alert.addButtonWithTitle_("Turn off")
+        alert.addButtonWithTitle_("Cancel")
+        if alert.runModal() == AppKit.NSAlertFirstButtonReturn:
+            prefs.set("assistant_on", False)
+        else:
+            self.refresh(keep_scroll=True)
+
+    def _talk_off_page(self, page, key: str) -> None:
+        """A page of the voice while Talk to Mint is off."""
+        name = prefs.name()
+        self._drawn["assistant_on"] = prefs.get("assistant_on")
+        self._hero(page, f"Talk to {name} is off", f"This page is about {RESTING_PAGES[key]}. Turn it on to use it.",
+                   page_tint(key), "moon.zzz.fill", buttons=[("Turn on", 90, lambda: self._talk_switched(True), True)])
+        page.end()
+
     def _page_general(self, page, facts: dict) -> None:
         name = prefs.name()
         self._part(page, "perms_important", lambda p, f: self._needs_ok_section(p, f["perms"]), skeleton=False)
+        self._talk_section(page)
+        if not prefs.assistant():
+            self._dictation_setup(page)
+            self._general_resting(page, facts)
+            return
         page.section("Assistant")
         self._row_text(page, "assistant_name", "Name", "Mint",
                        hint=f"You wake it with “Hey {name}”. A new name gets its own wake word (about a minute).")
@@ -1643,6 +1713,32 @@ class SettingsWindow:
              "tooltip": "Name, voice, permissions, shortcuts and the clips - your answers are kept."}], cols=2)
         self._rare(page, f"Restart or quit {name}", SettingsWindow._power_rows, facts,
                    hint="When something seems stuck, or to stop everything.")
+        page.end()
+
+    def _dictation_setup(self, page) -> None:
+        """While Talk to Mint is off: dictation has nobody to write it down yet (no key, no model on this Mac) - the way there."""
+        from mint.core import gemini_keys
+        from mint.voice import dictation, local_speech
+        if gemini_keys.keys() if dictation.engine() == "gemini" else local_speech.ready():
+            return
+        page.section("One step left")
+        self._row_buttons(page, "Dictation needs a voice model", [("Set up", 90, lambda: self.select("speech"), True)],
+                          hint="Free, and it stays on this Mac. A download of about 700 MB; a Gemini key works too.",
+                          icon=_symbol_icon("waveform", PAGE_TINTS["speech"]))
+        page.end()
+
+    def _general_resting(self, page, facts: dict) -> None:
+        """General while Talk to Mint is off: only what still does something."""
+        from mint.app import power
+        page.section("Behaviour")
+        card, top, x, h = page.row("Start Hey Mint when I log in", control_w=38)
+        self._switch(card, x, top + (h - 22) / 2, facts["login"],
+                     lambda on: self._background("login", lambda: power.set_start_at_login(on)))
+        self._row_switch(page, "menubar_icon", "Icon in the menu bar",
+                         "Its menu opens Settings, meeting notes, the clipboard and File actions, and quits. Without it, open "
+                         "Hey Mint again to get here.")
+        self._row_buttons(page, "Quit Hey Mint", [("Quit", 90, lambda: power.quit_fully(reason="Settings"))],
+                          hint="Your Mint apps, dictation and the clipboard stop too.")
         page.end()
 
     def _repeat_rows(self, page, name: str) -> None:
@@ -1731,6 +1827,10 @@ class SettingsWindow:
 
     def _page_voice(self, page, facts: dict) -> None:
         """Voice: one test, one training, the wake word, the devices, and calls."""
+        if not prefs.assistant():
+            self._talk_off_page(page, "voice")
+            self._devices_section(page, facts)           # dictation and meetings use them too
+            return
         name = prefs.name()
         active = facts.get("active") or [f"Hey {name}"]
         self._mic_test_section(page, active[0])      # the hero card: stays open for the voice rows below
@@ -2268,6 +2368,9 @@ class SettingsWindow:
         self._mcp_use_state = dict(use)
         allowed = bool(prefs.get("agents_use_mint"))
         self._anchor(page, "claude_code")            # the setup guide's "connect Claude Code"
+        if not prefs.assistant():
+            self._coding_apps_resting(page, meet, facts)
+            return
         page.section("Your coding apps", icon=("hammer.fill", APPS_TINT))
         card, top, x, h = page.row("Let other AI apps use Mint", "Claude Code, Codex, Cursor or Claude Desktop can "
                                    "ask it to do things on your screen. It still asks you before anything risky; "
@@ -2345,6 +2448,27 @@ class SettingsWindow:
                    hint="Asks and finishes, live steps, Telegram, checking their work.")
         page.end()
         self._note_link(page, "Their usage limits are on the Usage page.", "Usage ▸", lambda: self.select("usage"))
+
+    def _coding_apps_resting(self, page, meet: dict, facts: dict) -> None:
+        """While Talk to Mint is off: reading the meeting notes is all that works without it (a program of its own). What was
+        connected before can be taken away, and nothing new is offered."""
+        apps = (("claude", "Claude Code"), ("codex", "Codex"))
+        rows = [(key, name) for key, name in apps if key in meet]
+        old = [(f"{name} can ask Mint", lambda key=key: self._toggle_mcp(key)) for key, name in apps if self._mcp_state.get(key)]
+        old += [(f"{name} can use Mint", lambda key=key: self._toggle_mcp(key, use=True)) for key, name in apps
+                if self._mcp_use_state.get(key)]
+        if facts.get("hooks"):
+            old.append(("Claude Code asks in the notch", self._toggle_hooks))
+        if not rows and not old:
+            return
+        page.section("Your coding apps", icon=("hammer.fill", APPS_TINT))
+        for key, name in rows:
+            card, top, x, h = page.row(f"Let {name} read my meetings", "Notes, action items and transcripts of the meetings Mint "
+                                       "recorded (read-only).", control_w=38)
+            self._switch(card, x, top + (h - 22) / 2, bool(meet[key]), lambda on, key=key: self._toggle_mcp(key, meetings=True))
+        for title, off in old:
+            self._row_buttons(page, title, [("Disconnect", 110, off)], hint="Connected before. It rests while Talk to Mint is off.")
+        page.end()
 
     def _agent_option_rows(self, page, facts: dict) -> None:
         self._row_switch(page, "agent_approvals", "Pop up when one asks you something",
@@ -2589,9 +2713,11 @@ class SettingsWindow:
             page.end("After that you can delete Rectangle. If it opens by itself at login, delete it or turn that off in it.")
         page.section()
         _tint(page.card, blue, 0.10, 0.30)
-        self._row_switch(page, "notch_windows", "Windows in the notch",
-                         "Open the notch and pick the Windows tab: one click lays out the window in front, or all the "
-                         "windows of its app. The menu bar icon has them too.")
+        talk = prefs.assistant()
+        if talk:
+            self._row_switch(page, "notch_windows", "Windows in the notch",
+                             "Open the notch and pick the Windows tab: one click lays out the window in front, or all the "
+                             "windows of its app. The menu bar icon has them too.")
         waits = "" if facts.get("helper", True) else f" {name}'s helper isn't running: they wait until it is back."
         self._row_switch(page, "window_keys_on", "Keyboard shortcuts", "Move the window in front with the keys below." + waits)
         refused_now = time.monotonic() - getattr(self, "_drag_refused", -1e9) < 20.0
@@ -2621,7 +2747,7 @@ class SettingsWindow:
             self._row_buttons(page, "Accessibility is off", [("Permissions", 110, lambda: self.show("storage"), True)],
                               hint=f"macOS lets {name} move windows only with it.")
         page.end("You can also say it: “left half”, “put all my Chrome windows side by side”, “move it to the other "
-                 "display”. “Undo that” puts them back.")
+                 "display”. “Undo that” puts them back." if talk else "The menu bar icon has the layouts too.")
         usual = ("Halves", "Corners", "Thirds", "Size", "Move")
         for group in usual:
             page.section(group, icon=("rectangle.split.2x1.fill", blue))
@@ -2744,8 +2870,9 @@ class SettingsWindow:
 
         # Apple Shortcuts (the Shortcuts app): `shortcuts list` can be slow, so the keys above never wait for it.
         self._anchor(page, "shortcuts")                  # the Apple Shortcuts connector's Settings
-        self._part(page, "apple_shortcuts", self._apple_shortcuts_sections, "Apple Shortcuts")
-        self._more_section(page, "Make a new Apple Shortcut by describing it in plain words.")
+        if prefs.assistant():                            # (Mint runs them when it is asked to)
+            self._part(page, "apple_shortcuts", self._apple_shortcuts_sections, "Apple Shortcuts")
+            self._more_section(page, "Make a new Apple Shortcut by describing it in plain words.")
 
     def _shortcut_rows(self, page, rows, icons=()) -> None:
         """One row per (key, title, modifier_ok): the shortcut as a button to click and record, and Clear. `icons`:
@@ -3230,7 +3357,7 @@ class SettingsWindow:
         self._anchor(page, "meet")
         self._anchor(page, "telegram")
         self._anchor(page, "email")
-        self._tiles(page, [
+        tiles = [
             {"title": "Google", "sub": "Gmail, Calendar and Google Meet", "icon": "google", "rgb": (0.26, 0.52, 0.96),
              "chip": self._google_chip(facts.get("google_calendars")), "on_click": lambda tile: self._google_sheet(),
              "tooltip": f"Gmail and Calendar come through macOS Internet Accounts; {name} never sees a password."},
@@ -3239,18 +3366,22 @@ class SettingsWindow:
              "on_click": lambda tile: self._remote_sheet("telegram"), "tooltip": f"Telegram: {tg_words}."},
             {"title": "Email control", "sub": "Email a request, get the answer by email", "icon": "email",
              "rgb": (1.0, 0.55, 0.1), "chip": self._remote_chip(em_words, em_set, bool(em.get("address"))),
-             "on_click": lambda tile: self._remote_sheet("email"), "tooltip": f"Email control: {em_words}."}],
-            cols=1, tile_h=56.0)
+             "on_click": lambda tile: self._remote_sheet("email"), "tooltip": f"Email control: {em_words}."}]
+        if not prefs.assistant():                     # nobody is there to pair with or to answer
+            tiles = tiles[:1]
+        self._tiles(page, tiles, cols=1, tile_h=56.0)
         page.end()
         if self._advanced():                          # All settings: the Google rows right here too
             page.section("Google: Gmail, Calendar and Meet")
             self._google_rows(page)
-            page.end("Drafts only: Mint never sends an email itself - except Email control's answers, which go only "
-                     "to the verified, allowed sender of an emailed request, in its thread.")
+            page.end("Drafts only: Mint never sends an email itself" + (
+                     " - except Email control's answers, which go only to the verified, allowed sender of an emailed request, in its "
+                     "thread." if prefs.assistant() else "."))
         for opened in ("telegram", "email"):          # select(page, anchor="telegram"): its sheet, once
             if opened in self._opened:
                 self._opened.discard(opened)
-                AppHelper.callAfter(self._remote_sheet, opened)
+                if prefs.assistant():
+                    AppHelper.callAfter(self._remote_sheet, opened)
 
         self._note_link(page, f"What macOS lets {name} do (Microphone, Accessibility, Calendars…) is on its own page.",
                         "Permissions ▸", lambda: self.select("storage", anchor="permissions"))
@@ -3288,11 +3419,12 @@ class SettingsWindow:
         self._row_buttons(page, "Gmail and Calendar", [("Check again", 110, lambda: check()),
                                                        ("Connect Google", 150, accounts.open_internet_accounts, True)],
                           hint="Through macOS's Internet Accounts.", icon="google")
-        self._row_buttons(page, "Google Meet (sign in once)", [("Open sign-in", 150, self._meet_setup, True)],
-                          f"For “start a Google Meet”: {name}'s Meet window has its own Chrome profile. You sign in "
-                          "there; Mint never types passwords.", icon="meet")
-        self._rare(page, "Share in the call", SettingsWindow._meet_share_rows,
-                   hint="What Mint shares when it starts a Google Meet for you.", button="Choose")
+        if prefs.assistant():                     # (Mint joins a call only when it is asked to)
+            self._row_buttons(page, "Google Meet (sign in once)", [("Open sign-in", 150, self._meet_setup, True)],
+                              f"For “start a Google Meet”: {name}'s Meet window has its own Chrome profile. You sign in "
+                              "there; Mint never types passwords.", icon="meet")
+            self._rare(page, "Share in the call", SettingsWindow._meet_share_rows,
+                       hint="What Mint shares when it starts a Google Meet for you.", button="Choose")
 
         def check():
             status.setStringValue_("Checking…")
@@ -3913,10 +4045,11 @@ class SettingsWindow:
                          "Zoom, Teams, FaceTime, Slack… and Meet, Zoom or Teams in your browser. Never for ChatGPT, "
                          "Claude or Gemini voice, or dictation.")
         self._row_switch(page, "meeting_live", "Suggest actions during the call",
-                         "When someone says \"create a ticket for this\", Mint suggests it - say \"OK, do it\". "
-                         "Pauses in Low Power Mode.")
+                         "When someone says \"create a ticket for this\", Mint suggests it"
+                         + (" - say \"OK, do it\"" if prefs.assistant() else "") + ". Pauses in Low Power Mode.")
         card, top, x, h = page.row("Copilot on calls",
-                                   "A Copilot button on the call pill, or say \"turn on copilot\". When someone asks "
+                                   "A Copilot button on the call pill" + (", or say \"turn on copilot\"" if prefs.assistant() else "")
+                                   + ". When someone asks "
                                    "you a question, a private card (not in screen shares) suggests an answer. Text "
                                    "only: Mint never speaks in the call.", control_w=38)
         self._switch(card, x, top + (h - 22) / 2, bool(prefs.get("copilot")), self._copilot_switched)
@@ -3925,8 +4058,9 @@ class SettingsWindow:
         self._row_switch(page, "meeting_review_panel", "Review action items after a call",
                          "A small panel: tick, edit or skip each item, and Mint does them. Nothing is sent before "
                          "you approve it.")
-        self._row_switch(page, "meeting_brief", "Brief me before meetings",
-                         "A minute before a calendar meeting: what was decided last time and what is still open.")
+        if prefs.assistant():                    # (the full Mint gives it)
+            self._row_switch(page, "meeting_brief", "Brief me before meetings",
+                             "A minute before a calendar meeting: what was decided last time and what is still open.")
         page.end()
         page.section("Recording")
         self._recording_rows(page)
@@ -4195,7 +4329,7 @@ class SettingsWindow:
 
     def _troubleshoot_rows(self, page, facts: dict) -> None:
         """Updates & Help ▸ Troubleshooting."""
-        if facts.get("can_restart"):
+        if facts.get("can_restart") and prefs.assistant():        # (off, there is nothing of it to restart)
             self._row_buttons(page, "Something stuck?", [(f"Restart {prefs.name()}", 130, lambda: self._restart())],
                               hint=f"Restarts {prefs.name()} - the conversation is kept. If it is too stuck to open "
                                    "this window, press ⌃⌥⌘M (Control-Option-Command-M) anywhere, or use the "
@@ -4745,6 +4879,20 @@ class SettingsWindow:
         self._anchors = {}
         self._perm_seen = None                  # set again by a permissions section the page shows
         page = _Page(self, column, width)
+        if not prefs.assistant():
+            if key in ("speaking", "switches"):
+                self._talk_off_page(page, key)
+                return page
+            if key in RESTING_NOTES:
+                self._drawn["assistant_on"] = prefs.get("assistant_on")
+                self._note_link(page, RESTING_NOTES[key].format(name=prefs.name()), "Turn on", lambda: self._talk_switched(True))
+        waits = self.actions.get("starts_after")
+        first = waits() if waits else ""
+        if first:
+            self._drawn["assistant_on"] = prefs.get("assistant_on")
+            # Switched on in Settings on its own, in the middle of something (desk.py):
+            self._note_link(page, f"{prefs.name()} starts as soon as this is finished: {first}.", "Start now",
+                            lambda: self._act("start_now"))
         if not parts.has(key):                  # Mint Windows or Mint Switches, not installed: its page offers it
             from mint.ui import settings_apps
             settings_apps.part_page(self, page, key)
@@ -4856,7 +5004,7 @@ class SettingsWindow:
             left = 36.0
             settings_apps.pin_button(self, content, W - PAD - (210 if self.page_key in ADVANCED_PAGES else 0), H - 57)
         self._label(content, title, SIDEBAR + PAD + left, H - 58, body_w - 2 * PAD - (300 if left else 220) - left, h=28, size=20, bold=True)
-        if self.page_key in ADVANCED_PAGES:
+        if self.page_key in ADVANCED_PAGES and (prefs.assistant() or self.page_key not in {"general", *RESTING_PAGES}):
             self._advanced_switch(content, W - PAD - 200, H - 56, 200)
         body_h = H - 70
         if tabs:

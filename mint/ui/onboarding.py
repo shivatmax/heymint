@@ -983,7 +983,19 @@ class Onboarding:
                            trailing=True)
         hint = self._label(page, "About two minutes  ·  Esc to finish later", 0, 542, W, size=12, rgb=DIM, alpha=0.8,
                            align=AppKit.NSTextAlignmentCenter)
-        return [(host, 0.0, 0.6), title, sub, start, hint]
+        if prefs.get("onboarded"):                # the tour, looked at again: not a place to switch Mint off with one click
+            return [(host, 0.0, 0.6), title, sub, start, hint]
+        words = "I only want the small apps"
+        only = self._text_button(page, words, (W - 178) / 2, 572, 178, self.apps_only)
+        only.setAccessibilityLabel_(words)
+        return [(host, 0.0, 0.6), title, sub, start, hint, only]
+
+    def apps_only(self) -> None:
+        """No voice and no tour: Talk to Mint is switched off, and Settings opens on General, which asks for the permissions
+        and the voice model that dictation needs. Switched on later, this setup comes then."""
+        self.finish()
+        prefs.set("onboarded", False)
+        prefs.set("assistant_on", False)              # (main.setting_changed ends this process; the launcher opens Settings)
 
     def _heading(self, page, eyebrow, title, sub, x=80, w=560):
         mint = _accent()

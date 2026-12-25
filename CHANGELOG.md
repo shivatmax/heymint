@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Only want the small apps? Turn the voice off.** Settings ▸ General has a new switch, **Talk to Mint**. Off, the voice, the chat, the
+  notch and Mint's jobs are not loaded at all, which frees about 230 MB of memory, and nothing listens for "Hey Mint". Dictation, the
+  clipboard, meetings, files, window shortcuts and the add-ons go on. Mint Switches lives in the notch, so it rests too. New people can pick
+  "I only want the small apps" on the first page of the setup: no key needed, and dictation works with its free voice model. Turn it on
+  again in the same place, or from the menu bar icon.
+- **An update no longer cuts off a file being converted.** Mint waits until File Actions, a dictation or a recording is done before it
+  puts a new version in.
 - **Mint Compress keeps a photo's details on macOS 26.** A lighter copy of a big photo lost the name of its camera there. Comes with
   Mint Compress 1.0.1, which goes in by itself from Mint 1.8 on, unless you switched off its updates.
 

@@ -131,6 +131,9 @@ DEFAULTS: dict = {
     # Who is let into Mint's call without asking: everyone (whoever has the link) / first / ask (Telegram).
     "meet_admit": "everyone",
     "word_animation": True,
+    # "Talk to Mint" (Settings ▸ General). Off: the full Mint - voice, chat, notch, jobs - never loads (launcher/ear), and
+    # everything that is Mint Lite's goes on: dictation, clipboard, meetings, files, windows, the Mint apps.
+    "assistant_on": True,
     "voice": True,
     "mic": True,
     # ⌘J opens the console and closes it again; Esc closes it too. "close" is
@@ -381,7 +384,7 @@ def _mtime_now():
 def _load() -> dict:
     global _damaged
     try:
-        stored = json.loads(PATH.read_text(encoding="utf-8"))
+        stored = json.loads(PATH.read_text(encoding="utf-8-sig"))         # (some editors put a mark in front)
         _damaged = not isinstance(stored, dict)
         return stored if isinstance(stored, dict) else dict(_values)
     except FileNotFoundError:
@@ -448,6 +451,12 @@ def _migrate(values: dict) -> bool:
         del values["agent_open_on_done"]
     values["display_version"] = DISPLAY_VERSION
     return True
+
+
+def assistant() -> bool:
+    """Is "Talk to Mint" on?"""
+    value = get("assistant_on")
+    return not (isinstance(value, (bool, int, float)) and value == 0)       # (a 0 typed by hand too: launcher/ear reads it so)
 
 
 def is_set(key: str) -> bool:
@@ -572,6 +581,20 @@ def set(key: str, value) -> None:   # noqa: A001 - mirrors get()
         # Another process (Mint Lite, a setup window, a hand edit) may have written since the last look: take that
         # in first, or this save puts the old values back over it.
         changes = _reload()
+        if not (key in _values and _values[key] == value):
+            _values[key] = value
+            _save()
+            changes = [c for c in changes if c[0] != key] + [(key, value)]
+    _notify(changes)
+
+
+def update(key: str, change) -> None:
+    """Change part of a setting that holds many things: `change(value on disk now)` -> the new value, as one step with
+    respect to every other process (set() with a value put together before would undo what another one just saved)."""
+    with _lock, _file_lock():
+        _ensure_loaded()
+        changes = _reload()
+        value = change(get_raw(key))
         if not (key in _values and _values[key] == value):
             _values[key] = value
             _save()

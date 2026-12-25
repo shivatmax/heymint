@@ -352,6 +352,9 @@ enum Settings {
         return object
     }
 
+    /// "Talk to Mint" (settings "assistant_on"): off, Mint itself never loads. A file that can't be read right now says nothing: on.
+    static func talk() -> Bool { read()["assistant_on"] as? Bool ?? true }
+
     static func stamp() -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: Bundled.root + "/settings.json"))?[.modificationDate] as? Date
     }
