@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.9.2 (2026-12-25)
+
 - **One small ask, once.** After Mint has finished a few jobs for you over a few days, a card asks if you'd like to star it on
   GitHub. It holds back when Mint can tell you're in a call or recording, and never comes back, whatever you press.
 
