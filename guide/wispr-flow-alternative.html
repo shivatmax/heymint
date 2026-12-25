@@ -15,7 +15,8 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Hey Mint", "item": "https://hey-mint.pages.dev/"}, {"@type": "ListItem", "position": 2, "name": "Wispr Flow alternative", "item": "https://hey-mint.pages.dev/wispr-flow-alternative"}]}</script>
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is dictation in Hey Mint really free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. With a speech model on your Mac it costs nothing and has no word limit. With Gemini it uses your own free API key, which has daily limits."}}, {"@type": "Question", "name": "Does my voice leave the Mac?", "acceptedAnswer": {"@type": "Answer", "text": "Not when dictation is set to “On this Mac”. On “Automatic”, Mint asks Gemini if the model fails or doesn't know your language, and then the recording goes to Google. If you turn on “clean it up with AI”, the text goes to Google too."}}, {"@type": "Question", "name": "What if the model on my Mac fails?", "acceptedAnswer": {"@type": "Answer", "text": "On “Automatic”, Gemini takes over. On “On this Mac”, Mint tells you it failed, and the recording stays in your history so you can try again. You choose in Settings ▸ Mint apps ▸ Dictation."}}, {"@type": "Question", "name": "Does it work on Windows or iPhone?", "acceptedAnswer": {"@type": "Answer", "text": "No. Mint needs a Mac with Apple silicon and macOS 14.2 or later. Wispr Flow covers the others."}}, {"@type": "Question", "name": "Can it do more than type?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Say “Hey Mint” and it opens apps, clicks, finds files, takes meeting notes and answers out loud. A small helper of its own runs dictation, so it keeps working even when the full Mint isn't loaded. About Mint Lite"}}]}</script>
 <link rel="preload" href="assets/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/mint.css"><link rel="stylesheet" href="assets/landing.css"><link rel="stylesheet" href="assets/pages.css"></head>
+<link rel="stylesheet" href="assets/mint.css"><link rel="stylesheet" href="assets/landing.css">
+<noscript><style>[data-copy]{display:none}</style></noscript><link rel="stylesheet" href="assets/pages.css"></head>
 <body class="pg">
 <a class="skip" href="#main">Skip to the page</a>
 <header class="bezel"><div class="bezel-in"><a class="brand" href="./">Hey Mint</a>
@@ -24,7 +25,9 @@
 <a class="b-get" href="https://github.com/shivatmax/heymint/releases/latest" data-download><span>Download<i> for Mac</i></span></a></div></header>
 <main id="main">
 <section class="pg-hero f-pale"><div class="hero-notch island"><h1>A free Wispr Flow alternative.</h1><p class="lead">Hold fn, talk, let go. Your words land at the cursor, tidied up. With a speech model on your Mac it works offline, and nobody counts your words.</p>
-<div class="pg-get"><a class="btn" href="https://github.com/shivatmax/heymint/releases/latest" data-download>Download for Mac</a><a class="btn dark" href="https://github.com/shivatmax/heymint">See the code</a></div>
+<p class="pg-line">Install it: paste this into Terminal</p>
+<div class="cmd"><code>curl -fsSL https://hey-mint.pages.dev/<wbr><span class="nb">install.sh | bash</span></code><button type="button" data-copy>Copy</button></div>
+<div class="pg-get"><a class="btn" href="https://github.com/shivatmax/heymint/releases/latest" data-download>Or download it</a><a class="btn dark" href="https://github.com/shivatmax/heymint">See the code</a></div>
 <p class="pg-need">Free, with a free Gemini API key. macOS 14.2+, Apple silicon.</p>
 <div class="orb-slot"><span class="orb" aria-hidden="true"><span class="face"><span class="eyes"><span class="eye"></span><span class="eye"></span></span><span class="mouth"></span><span class="cheek l"></span><span class="cheek r"></span><span class="brows"></span><span class="shades"></span></span><span class="hand l"></span><span class="hand r"></span></span></div></div></section>
 
@@ -80,9 +83,9 @@
     </div></div>
 </section>
 <section class="start" id="get"><div class="start-notch island"><div class="start-in">
-<div class="start-text"><h2>Say hey.</h2><p class="lead">Drag it to Applications, paste your free Gemini API key, say “Hey Mint”. The first time, macOS wants one extra yes: <b>Open Anyway</b> in Privacy &amp; Security.</p>
-<p class="line">Or paste one line into Terminal, which asks nothing:</p>
-<div class="cmd"><code>curl -fsSL https://hey-mint.pages.dev/<wbr>install.sh | bash</code></div></div>
+<div class="start-text"><h2>Say hey.</h2><p class="lead">Paste this line into Terminal, add your free Gemini API key, say “Hey Mint”.</p>
+<div class="cmd"><code>curl -fsSL https://hey-mint.pages.dev/<wbr><span class="nb">install.sh | bash</span></code><button type="button" data-copy>Copy</button></div>
+<p class="line">Rather download it? Drag it to Applications. The first time, macOS wants one extra yes: <b>Open Anyway</b> in Privacy &amp; Security.</p></div>
 <div class="pg-end"><a class="btn" href="https://github.com/shivatmax/heymint/releases/latest" data-download>Download for Mac</a><a class="btn dark" href="docs/start">Read how to install it</a></div></div></div></section>
 </main>
 <footer class="end"><div class="wrap">

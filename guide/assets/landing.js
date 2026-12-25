@@ -450,11 +450,11 @@
       if (onMac && a.href.endsWith('.dmg')) say('Downloading. Then drag me into Applications and say hey.');
     });
   });
-  $('[data-copy]').addEventListener('click', async e => {
-    const b = e.currentTarget;
-    try { await navigator.clipboard.writeText($('.cmd code').textContent); b.textContent = 'Copied'; } catch { getSelection().selectAllChildren($('.cmd code')); b.textContent = 'Selected'; }
+  document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
+    const line = $('code', b.parentElement);
+    try { await navigator.clipboard.writeText(line.textContent); b.textContent = 'Copied'; } catch { getSelection().selectAllChildren(line); b.textContent = 'Selected'; }
     setTimeout(() => { b.textContent = 'Copy'; }, 2400);
-  });
+  }));
   const cinema = $('[data-cinema]'), movie = $('video', cinema);
   $('[data-film]').addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); cinema.showModal(); movie.play().catch(() => {}); });
   $('[data-close]').addEventListener('click', () => cinema.close());
