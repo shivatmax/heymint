@@ -51,7 +51,7 @@ struct Face {
         for a in points { for b in points where hypot(b.x - a.x, b.y - a.y) > far.2 { far = (a, b, hypot(b.x - a.x, b.y - a.y)) } }
         guard far.2 > 2 else { return nil }
         let x = (far.1.x - far.0.x) / far.2, y = (far.1.y - far.0.y) / far.2
-        let across = points.map { ($0.y - far.0.y) * x - ($0.x - far.0.x) * y }
+        let across = points.map { (p: CGPoint) -> CGFloat in (p.y - far.0.y) * x - (p.x - far.0.x) * y }
         return Double((across.max()! - across.min()!) / far.2)
     }
 

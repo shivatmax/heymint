@@ -66,7 +66,14 @@ enum Lighter {
         if max(facts[kCGImagePropertyPixelWidth] as? Int ?? 0, facts[kCGImagePropertyPixelHeight] as? Int ?? 0) > edge {
             how[kCGImageDestinationImageMaxPixelSize] = edge
         }
-        CGImageDestinationAddImageFromSource(out, source, 0, how as CFDictionary)      // (its date, place and turn come along)
+        // Its camera, date and place, handed over by name: macOS 26 drops the camera from a copy that is made smaller.
+        for part in [kCGImagePropertyTIFFDictionary, kCGImagePropertyExifDictionary, kCGImagePropertyGPSDictionary, kCGImagePropertyIPTCDictionary] {
+            guard var said = facts[part] as? [CFString: Any] else { continue }
+            said[kCGImagePropertyExifPixelXDimension] = nil                            // (the size is the copy's own)
+            said[kCGImagePropertyExifPixelYDimension] = nil
+            how[part] = said
+        }
+        CGImageDestinationAddImageFromSource(out, source, 0, how as CFDictionary)      // (its turn and colours come along)
         return CGImageDestinationFinalize(out)
     }
 

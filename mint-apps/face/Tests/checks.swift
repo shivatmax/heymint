@@ -155,7 +155,7 @@ func judgeTests() {
     check(judge.see(Glimpse(at: story.at, face: face(), print: [], near: 1, far: 1)) != .yes("alex"), "no numbers, no yes")
     check(Person(id: "", name: "", prints: [someone(1)]).alike([.nan]) == -1, "numbers of another length")
     var many = alex
-    for n in 0..<20 { many.learn((0..<12).map { someone(1, 0.3, UInt64(n * 12 + $0) + 50) }) }
+    for n in 0..<20 { many.learn((0..<12).map { (one: Int) in someone(1, 0.3, UInt64(n * 12 + one + 50)) }) }
     check(many.prints.count == Person.most && Array(many.prints.prefix(8)) == alex.prints, "many looks: the first ones stay")
     var strange = someone(1)
     strange[0] = .nan
@@ -425,7 +425,7 @@ func modelTests() {
             context.fill(CGRect(x: m * 10, y: n * 10, width: 10, height: 10))
         } }
         var made = Face(box: CGRect(x: 200, y: 120, width: 200, height: 200), size: CGSize(width: 640, height: 480))
-        let five = Who.places.map { CGPoint(x: 200 + $0.x * 1.8, y: 120 + $0.y * 1.8) }
+        let five = Who.places.map { (p: CGPoint) -> CGPoint in CGPoint(x: 200 + p.x * 1.8, y: 120 + p.y * 1.8) }
         made.parts = [.leftEye: [five[0]], .rightEye: [five[1]], .nose: [five[2]], .lips: [five[3], five[4]]]
         let picture = context.makeImage()!
         let first = who.print(of: made, in: picture) ?? [], two = who.two(made, in: picture)
@@ -448,7 +448,7 @@ func modelTests() {
             check(cut.minX >= 0 && cut.minY >= 0 && cut.maxX <= 640 && cut.maxY <= 480, "inside: \(cut)")
         }
     }
-    let turned = Who.places.map { CGPoint(x: 300 - $0.y * 2, y: 40 + $0.x * 2) }
+    let turned = Who.places.map { (p: CGPoint) -> CGPoint in CGPoint(x: 300 - p.y * 2, y: 40 + p.x * 2) }
     let back = Who.move(turned, onto: Who.places)!
     check(zip(turned, Who.places).allSatisfy { let p = $0.applying(back); return hypot(p.x - $1.x, p.y - $1.y) < 0.001 }, "a turned face is put straight")
     check(Who.move([.zero, .zero], onto: [.zero, .zero]) == nil, "five times the same point")

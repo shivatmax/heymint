@@ -265,7 +265,9 @@ def test_lighter_photos_and_the_own_ones_stay(job, tmp_path):
     rand = random.Random(2)
     noise = Image.frombytes("RGB", (400, 300), rand.randbytes(400 * 300 * 3)).resize((4000, 3000))
     exif = Image.Exif()
-    exif[0x0112], exif[0x010F] = 6, "Acme"                                # turned, and by which camera
+    exif[0x0112], exif[0x010F], exif[0x0110] = 6, "Acme", "Acme One"      # turned, and by which camera
+    exif.get_ifd(0x8769).update({0x9003: "2026:05:04 03:02:01", 0xA434: "Acme 50mm"})                   # when, and its lens
+    exif.get_ifd(0x8825).update({1: "N", 2: (12.0, 30.0, 0.0), 3: "E", 4: (77.0, 15.0, 0.0)})           # and where
     noise.save(place / "big.jpg", quality=97, exif=exif)
     noise.resize((200, 150)).save(place / "small.jpg", quality=60)
     before = {p.name: p.read_bytes() for p in place.iterdir()}
@@ -274,8 +276,37 @@ def test_lighter_photos_and_the_own_ones_stay(job, tmp_path):
     assert {p.name: p.read_bytes() for p in place.iterdir()} == before
     with zipfile.ZipFile(light["done"][0]) as pack:
         copy = Image.open(io.BytesIO(pack.read("Photos/big.jpg")))
-        assert copy.format == "JPEG" and max(copy.size) == 2560 and copy.getexif()[0x0112] == 6 and copy.getexif()[0x010F] == "Acme"
+        assert copy.format == "JPEG" and max(copy.size) == 2560
+        kept = copy.getexif()
+        taken, where = kept.get_ifd(0x8769), kept.get_ifd(0x8825)
+        # (one comparison: a Mac that drops some of it says which)
+        assert [kept.get(0x0112), kept.get(0x010F), kept.get(0x0110)] + [taken.get(n) for n in (0x9003, 0xA434, 0xA002, 0xA003)] + [
+            where.get(n) for n in (1, 2, 3, 4)] == [6, "Acme", "Acme One", "2026:05:04 03:02:01", "Acme 50mm", 2560, 1920,
+                                                    "N", (12.0, 30.0, 0.0), "E", (77.0, 15.0, 0.0)]
         assert pack.read("Photos/small.jpg") == before["small.jpg"]
+
+
+def test_a_lighter_iphone_photo_keeps_its_details(job, tmp_path):
+    from PIL import Image
+    exif = Image.Exif()
+    exif[0x010F], exif[0x0110], exif[0x0132] = "Acme", "Acme One", "2026:05:04 03:02:01"
+    noise = Image.frombytes("RGB", (400, 300), random.Random(4).randbytes(400 * 300 * 3)).resize((4000, 3000))
+    noise.save(tmp_path / "big.jpg", quality=97, exif=exif)
+    made = subprocess.run(["sips", "-s", "format", "heic", "-s", "formatOptions", "95", str(tmp_path / "big.jpg"), "--out", str(tmp_path / "big.heic")],
+                          capture_output=True)
+    if made.returncode or not (tmp_path / "big.heic").is_file():
+        pytest.skip("this Mac can't write HEIC")
+
+    def said(photo):
+        lines = subprocess.run(["sips", "-g", "make", "-g", "model", "-g", "creation", str(photo)], capture_output=True, text=True, check=True).stdout
+        return [line.strip() for line in lines.splitlines()[1:]]
+
+    assert said(tmp_path / "big.heic") == ["make: Acme", "model: Acme One", "creation: 2026:05:04 03:02:01"]
+    light = job([tmp_path / "big.heic"], name="light", lighter=True)
+    assert light["lighter"] == 1
+    with zipfile.ZipFile(light["done"][0]) as pack:
+        (tmp_path / "copy.heic").write_bytes(pack.read("big.heic"))
+    assert said(tmp_path / "copy.heic") == said(tmp_path / "big.heic")
 
 
 def test_cancel_leaves_nothing(program, tmp_path):
