@@ -910,6 +910,19 @@ click it to open the chat.
     macOS may ask once if Mint may look at the folder they go to, usually the Desktop.
   - **Not shown:** what a password app marks as hidden, and what comes from your iPhone's clipboard. Other things that look like a
     password, key or card number show as dots. It is all in memory: nothing is saved. Mint Clipboard (⌃⌥V) is the one that remembers.
+- **Mint Touch** (from Get more): the edges and corners of the trackpad, and the frame of your screen, do what you choose. Its window opens the
+  first time; later it is under **Edges, corners and taps** on the app's page.
+  - **Slide along an edge:** the right one is the volume and the bottom one the brightness. Any edge can also be the keyboard light, the next or last
+    track, or another desktop. Begin on the edge itself; pointing and scrolling stay as they are, and the pointer waits where it was.
+  - **Tap a corner twice**, lightly, without pressing down. The top right one turns the sound off or on. A single tap there still clicks, a moment later than usual.
+  - **Tap the frame of the screen**, beside the picture, on the left, the top or the right: twice, or once if you choose something for it.
+    The Mac feels it with its motion sensor (M2 or later), so it has to learn your taps first: **Teach it my taps**, eight on each side and then 15 seconds
+    of using the Mac as you always do. It says how many it can tell apart; **Add taps** makes it better. Tap with a fingertip, and never on the screen itself.
+  - **What a tap can do:** open an app, a web page (in Safari, Chrome, Edge, Brave and Vivaldi, a tab that has it open comes to the front), a file or folder, press keys, run a shortcut from
+    Shortcuts, play or pause, next or last track, sound off or on, Mission Control, the desktop, lock the Mac, or take a screenshot.
+  - **Try it:** the window shows your fingers and what it understood. With **Only show it, do nothing** ticked, nothing happens.
+  - **In its settings:** how wide an edge is, the small tick under your finger, the level on the screen, how hard a tap has to be, and apps in which it does nothing.
+  - The sensor is only on once you taught it, and off while the Mac is locked or asleep, or its lid is shut. The first web page may make macOS ask if Mint may look at your browser's tabs.
 - **Mint Face ID** (from Get more): unlocks your Mac when it sees you and you blink. Its window opens the first time; later it is under
   **Faces and password** on the app's page.
   - **Set up:** enter your Mac's password once (macOS has no other way in, so Mint Face ID types it for you), then add your face: macOS asks

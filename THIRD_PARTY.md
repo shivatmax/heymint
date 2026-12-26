@@ -61,6 +61,16 @@ Its networks are [GhostFaceNets](https://github.com/HamadYA/GhostFaceNets) (Copy
 trained by its authors on MS1MV3, a research collection) and [Silent-Face-Anti-Spoofing](https://github.com/minivision-ai/Silent-Face-Anti-Spoofing)
 (Copyright 2020 Minivision, Apache-2.0), converted to Core ML with 8-bit weights: `mint-apps/face/Models/README.md`.
 
+**Adapted:** Mint Touch (`mint-apps/touch`, added too) reads the trackpad and the motion sensor the way these projects found out, and is
+otherwise written anew: how a touch is laid out in macOS's private MultitouchSupport follows
+[OpenMultitouchSupport](https://github.com/Kyome22/OpenMultitouchSupport) (Copyright (c) 2019 TakutoNakamura, MIT); slides along an
+edge, and telling them from pointing, [SlideSense](https://github.com/shashvat1965/slidesense) (Copyright (c) 2026 SlideSense
+contributors, MIT), [Edgy](https://github.com/garavitgabriel/edgy) (Copyright (c) 2026 Gabriel Garavit, MIT; holding the pointer still, too) and
+[TocaPad](https://github.com/getguruhat/tocapad-macos) (Copyright (c) 2026 GuruHat contributors, MIT); the motion sensor
+[apple-silicon-accelerometer](https://github.com/olvvier/apple-silicon-accelerometer) (Copyright (c) 2026 olvvier, MIT) and
+[Tapify](https://github.com/versacecrispies/Tapify) (Copyright (c) 2026 versacecrispies, MIT). Tapping the frame of the screen is an idea
+of LidTap by Yemcube; none of its code was read or used.
+
 **Adapted:** the way "ask my meetings" (`mint/tools/meeting_ask.py`) fuses word and meaning search by reciprocal rank
 and tidies the answer's `[n]` citations (unknown numbers dropped, runs merged, a pile over many meetings dropped), and its
 prompt rules, are re-implemented from `app/src/main/library/retrieve.ts`, `agentPrompt.ts` and `app/src/shared/citations.ts`

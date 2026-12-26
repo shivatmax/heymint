@@ -548,6 +548,15 @@ was there within a second: `Shelf` sees the old contents return and drops what w
 back (`app.heymint.put-back`), for when all of that fell between two looks. Only after that
 second does the drop show for a text, and only when two things were copied within a minute, until the second of them is forgotten (`Shelf.due`). What is marked concealed, transient or automatic, or comes from another device, is never read.
 
+**Mint Touch** (`mint-apps/touch`) has two senses. `Pad` gets the fingers from macOS's private MultitouchSupport, and `Strokes` decides what they do:
+a slide counts only if it begins in the strip along an edge and goes along it, with one finger, not while typing or pressing. `Hold`
+listens to macOS's events only during a slide or a tap in a corner, so that the pointer stays where it is and the tap's click can be given
+back. `Motion` reads the MacBook's motion sensor (800 readings a second, fetched from the driver's buffer 30 times a second) and only while a
+tap on the frame can do something, or its window is open to try it. `Knocks` finds taps in it, and `Ear` compares each with the ones the user taught and with
+everyday bumps: too far from all of them, or too close to call, is no tap. A key, a click, a scroll or a finger on the trackpad at that moment
+rules it out. `Strokes`, `Knocks` and `Ear` know no Mac, so `Tests/` plays them fingers and a simulated MacBook. What was taught is
+in `taps.json` in the app's own folder, as summed-up movements, not sound; what each place does is in `plan.json`.
+
 **Mint Face ID** (`mint-apps/face`) is two programs in one file. The one Mint Lite starts (`FaceID`) keeps the password and types it, and never
 sees a picture; for each look it starts itself again as "the eye" (`Eye.swift`), which has the camera and the networks, never the password,
 answers yes or no as a line of JSON, and ends. So nothing of the camera or the networks is in memory between two looks, and macOS asks for
