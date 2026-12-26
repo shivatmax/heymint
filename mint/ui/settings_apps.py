@@ -364,9 +364,23 @@ def _touch(scene: Scene, rgb) -> None:
     scene.add((98, 47, 14, 18), WHITE, 7, to=(98, 15, 14, 50))
 
 
+def _sketch(scene: Scene, rgb) -> None:
+    """A picture with a button in it: an arrow draws itself towards the button, and a ring goes round it."""
+    page = scene.add((14, 6, 92, 58), WHITE, 6)
+    scene.add((8, 8, 34, 5), _ink(rgb, 0.45), 2, parent=page)
+    scene.add((8, 18, 22, 3), _ink(rgb, 0.22), 1.5, parent=page)
+    scene.add((8, 25, 28, 3), _ink(rgb, 0.22), 1.5, parent=page)
+    scene.add((58, 39, 24, 10), _ink(rgb, 0.35), 5, to=(57, 38, 26, 12), to_fill=_ink(rgb, 0.6), parent=page)
+    red, none = (1.0, 0.23, 0.27, 1), (1.0, 0.23, 0.27, 0)
+    scene.draw(_path((16, 46), (16, 46, 16.5, 46)), none, 3.2, to=_path((16, 46), (26, 26, 49, 40)), to_color=red, after=0.1, parent=page)
+    scene.draw(_path((49, 40), (49, 40), (49, 40)), none, 3.2, to=_path((44.5, 32), (50, 40.5), (40.5, 42)), to_color=red, after=0.45, parent=page)
+    ring = ((70, 34), (88, 34, 88, 44), (88, 54, 70, 54), (52, 54, 52, 44), (52, 34, 72, 34))
+    scene.draw(_path(*ring), none, 2.6, to=_path(*ring), to_color=red, after=0.65, parent=page)
+
+
 ADDED_SCENES = {_sw.ADDED + "peek": _peek, _sw.ADDED + "widgets": _widgets, _sw.ADDED + "quit": _quit,
                 _sw.ADDED + "compress": _compress, _sw.ADDED + "video": _video, _sw.ADDED + "drops": _drops,
-                _sw.ADDED + "face": _face, _sw.ADDED + "touch": _touch}                    # (one without gets its symbol)
+                _sw.ADDED + "face": _face, _sw.ADDED + "touch": _touch, _sw.ADDED + "sketch": _sketch}  # (one without gets its symbol)
 
 
 # --- the card in the sidebar -------------------------------------------------------------------------------------------------
