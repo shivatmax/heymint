@@ -185,8 +185,8 @@ def _middle(studio, ident):
 
 
 def test_home_is_the_first_in_the_bar_and_has_no_name_to_change(studio):
-    names = [str(v.title()) for v in studio.bar.subviews() if isinstance(v, AppKit.NSButton) and v.title()]
-    assert names[0] == "Home" and studio.dots is None
+    names = [str(v.title()) for v in studio.bar.subviews() if isinstance(v, AppKit.NSButton) and v.title() not in ("", "Button")]
+    assert names == ["Versions", "Home", "Everyday"] and studio.dots is None
     assert not any(isinstance(v, AppKit.NSTextField) and v.isEditable() for v in studio.bar.subviews())
     assert not studio.side.isHidden() and not studio.mint.view.isHidden() and studio.board.view.isHidden()
     studio.pick(boards.all_boards()[0]["id"])

@@ -425,6 +425,7 @@ class Notch:
         self._setup_until = 0.0              # "Set up" over a song: the Mint pane shows instead of the player until
         self._mouse_through = None           # last setIgnoresMouseEvents_ value (set only when it changes)
         self._scene_since = 0.0
+        self._was_open = False               # was it open at the last look?
         self._scene_shown = False
         self._failed = None                  # (when, reason, the user's words): a failed step, for the error card
 
@@ -1126,6 +1127,8 @@ class Notch:
         st = self.st
         if not self._agents_hooked:
             self._hook_agents()                 # coding agents: the wing, and their alerts (notch_state)
+        quiet = self._quiet()                   # a film is on: the closed notch is plain, and alerts wait
+        st.hush(quiet, now)
         if now - self._idle_at > 1.0:
             self._idle_at = now
             st.idle(_idle_seconds())            # away (3 min without input): news waits
@@ -1161,6 +1164,9 @@ class Notch:
         # a short rest shows the few controls that matter; staying on it (or a click) opens the full notch.
         peeking = st.peeking(now)
         hovering = st.is_open
+        if hovering != self._was_open:
+            self._was_open = hovering
+            self._look_in_front(hovering)       # (has a call begun in the app in front?)
         chat_open = getattr(getattr(hud, "chat", None), "is_open", False)
         state = getattr(hud, "_state", "")
         activity = getattr(hud, "_activity", None)
@@ -1212,7 +1218,7 @@ class Notch:
         elif pushed:
             mode = "home"
             width, height = self._home_w(), self.nh + 8 + self._body_h() + 10
-        elif music and now < self.music_peek_until and not hovering and not chat_open:
+        elif music and now < self.music_peek_until and not hovering and not chat_open and not quiet:
             mode = "music"
             width = max(compact_w, PLAYER_W + 20)
             height = self.nh + 4 + PLAYER_H + 10
@@ -1244,17 +1250,17 @@ class Notch:
             mode = "hover"                      # a short rest on the notch: just the few controls
             width = max(compact_w, len(self._row()) * STEP + 20)
             height = self.nh + 4 + BTN + 14
-        elif now < self.battery_peek_until and not chat_open:
+        elif now < self.battery_peek_until and not chat_open and not quiet:
             mode = "battery"                    # plugged in / unplugged: said in the wings for a moment
             width, height = self.nw + 2 * 92, self.nh
-        elif self._emoting(now):
+        elif self._emoting(now) and not quiet:
             mode = "emote"                      # an expression: room under the little Mint for its extras
             width, height = compact_w + 48, self.nh + 46
-        elif bar_info is not None and not getattr(hud, "hidden", False) and state in ("sleeping", "awake", "paused") \
+        elif bar_info is not None and not quiet and not getattr(hud, "hidden", False) and state in ("sleeping", "awake", "paused") \
                 and not activity and not chat_open:
             mode = "bar"                        # Mint idle, agents at work: their lead's step under the camera
             width, height = max(compact_w, self._bar_width(bar_info) + 16), self.nh + 30
-        elif (prefs.get("notch_idle_face") is False or getattr(hud, "hidden", False)) \
+        elif (quiet and not (state == "awake" and prefs.hears()) or prefs.get("notch_idle_face") is False or getattr(hud, "hidden", False)) \
                 and state in ("sleeping", "awake", "paused") and not activity and not _holding(hud):
             mode = "plain"                      # just the notch until something happens
             width, height = self.nw + 8, self.nh    # a hair wider, so the black covers the hardware edge
@@ -1288,7 +1294,7 @@ class Notch:
             self._paused_since = 0.0
         stale = bool(self._paused_since) and now - self._paused_since > PAUSED_WINGS
         wings = bool(music) and mode in ("compact", "plain", "music") and (mode == "music" or not (busy or stale)) \
-            and not (getattr(hud, "hidden", False) and mode == "plain")
+            and not quiet and not (getattr(hud, "hidden", False) and mode == "plain")
         agent_wing = wings and mode != "music" and self._agent_wing()
         self._music_wings(music if wings else None, right=not agent_wing)
         self._home(mode, music)
@@ -1319,7 +1325,7 @@ class Notch:
         # ("bar" too: the agents' bar under the camera updates itself and Core Animation moves its shimmer and the
         # sweep - looking 30 times a second for a paused Mint with an agent at work was ~5% of a core all day, 4 Dec.
         # Their changes are in _unchanged's signs, so a calm look still follows them within a second.)
-        self._calm = (mode in ("compact", "plain", "bar") and not self._hold_until and not music and not activity and not caption and not guests
+        self._calm = (mode in ("compact", "plain", "bar") and not self._hold_until and (not music or quiet) and not activity and not caption and not guests
                       and not shown_island and not agent_push and not pushed and not self.progress
                       and not st.is_open and not st.hover and state in ("sleeping", "paused", "offline"))
         if getattr(self.orb, "_parked", False) == showing_face:
@@ -1353,7 +1359,7 @@ class Notch:
                 getattr(hud, "hidden", False), prefs.muted(), prefs.voice(),
                 bool(getattr(getattr(hud, "chat", None), "is_open", False)), self._inside(mouse), self.progress,
                 self.battery_peek_until, self.search_until, self.drag_until, self.music_peek_until,
-                bool(getattr(island, "shown", False)), prefs.get("notch_idle_face"), self._agents_sign())
+                bool(getattr(island, "shown", False)), prefs.get("notch_idle_face"), self._quiet(), self._agents_sign())
         if gfx.lively() or sign != getattr(self, "_calm_sign", None) or now - getattr(self, "_full_at", 0.0) > \
                 self.FULL_EVERY:
             self._calm_sign, self._full_at = sign, now
@@ -1608,7 +1614,7 @@ class Notch:
         # The Mint pane (no music): what Mint is doing and how to reach it; the controls go under it.
         h["title"] = self._label(15, _white(0.95), AppKit.NSFontWeightSemibold)
         h["hint"] = self._label(11.5, _white(0.55), AppKit.NSFontWeightMedium, lines=2)
-        h["pencil"] = button("pencil", "Customize Home", lambda: self.customize("", "home"), 0, top_y)
+        h["pencil"] = button("pencil", "Customize Home", lambda: self.customize("", (self._home_as() or {}).get("id", "home")), 0, top_y)
         h["pencil"].setContentTintColor_(_white(0.5))
         # The right pane: what the user chose (_side), each built the first time it shows.
         h["side"], h["sides"] = None, {}
@@ -2532,6 +2538,25 @@ class Notch:
             log.debug("home", exc_info=True)
             return None
 
+    def _quiet(self) -> bool:
+        """The user watches a film (or another app they want the plain notch with): notch_follow."""
+        from mint.ui.notch_follow import follow
+        try:
+            follow.start()
+            return follow.quiet()
+        except Exception:
+            log.debug("the app in front", exc_info=True)
+            return False
+
+    def _look_in_front(self, opened: bool) -> None:
+        from mint.ui.notch_follow import follow
+        follow.open = opened
+        try:
+            if opened:
+                follow.look()
+        except Exception:
+            log.debug("the app in front", exc_info=True)
+
     def _side_kind(self) -> str:
         """What is beside Mint on Home: calendar, battery, widgets or none. The week needs macOS's permission; until then it
         is the battery."""
@@ -2805,7 +2830,7 @@ class Notch:
             return False
         mod = self._agents_mod()
         try:
-            return bool(mod is not None and mod.wing())
+            return bool(mod is not None and mod.wing() and not self.st.silent)
         except Exception:
             return False
 
@@ -3143,7 +3168,7 @@ class Notch:
             kind = "bars"
         agent = None
         if kind in ("bars", "sleep", "mic-off") and state != "speaking" and self._agents_hooked \
-                and not _holding(self.hud):
+                and not _holding(self.hud) and not self.st.silent:
             mod = self._agents_mod()
             try:
                 agent = mod.wing() if mod is not None else None
@@ -3445,7 +3470,7 @@ class Notch:
         """State said by the shape itself, redundantly with the face: needs you = an amber ring pulsing every
         1.4 s; busy = a light sweeping along the bottom edge in Mint's (or the agent's) colour; and a soft glow
         of the same colour behind the little Mint, breathing while busy. Done/error flash once (_follow_alert)."""
-        agent = getattr(self, "_wing", None) if self._agents_hooked else None
+        agent = getattr(self, "_wing", None) if self._agents_hooked and not self.st.silent else None
         a_state = agent.get("state") if agent else ""
         kind, rgb = None, None
         if getattr(self.hud, "hidden", False) and mode == "plain":

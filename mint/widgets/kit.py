@@ -194,6 +194,15 @@ def app_name(bundle: str) -> str:
     return _names[bundle]
 
 
+def installed(bundle: str) -> bool:
+    """Is this app on the Mac?"""
+    try:
+        import AppKit
+        return AppKit.NSWorkspace.sharedWorkspace().URLForApplicationWithBundleIdentifier_(bundle) is not None
+    except Exception:
+        return False
+
+
 # --- a widget ---------------------------------------------------------------------------------------------------------------
 
 class Option(NamedTuple):
@@ -251,6 +260,10 @@ class Widget:
 
     def available(self) -> bool:
         """Does it make sense on this Mac? (A battery on a Mac mini doesn't.) Quick, and never asks for anything."""
+        return True
+
+    def allowed(self) -> bool:
+        """Has it every permission it needs from macOS? Quick, and never asks. (What shows by itself leaves it out until then.)"""
         return True
 
     def read(self, chosen: dict) -> dict:

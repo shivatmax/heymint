@@ -2742,6 +2742,8 @@ class SettingsWindow:
             self._hero(page, "Boards and widgets", "Your own boards: pick widgets, move them, make the notch bigger or smaller.",
                        page_tint("notch"), "square.grid.2x2.fill", buttons=[("Customize", 110, lambda: self._customize_notch(), True)])
         self._row_switch(page, "notch_boards_on", "Your boards", "A tab of the open notch with the widgets you arranged.")
+        self._row_buttons(page, "Versions", [("Open", 90, lambda: self._customize_notch("versions"), False)],
+                          hint="Save how the notch is now, go back to one you saved, start from a ready one, or reset it.")
         self._row_popup(page, "notch_open_to", "The open notch shows", [one for one in OPEN_TO if parts.has(one[0])],
                         "Auto: Home, or your coding agents while they work.", w=200)
         page.end()
@@ -2751,6 +2753,9 @@ class SettingsWindow:
                         "Your week and today's events, the battery, or your own widgets.", w=200)
         self._row_buttons(page, "Arrange Home", [("Arrange", 100, lambda: self._customize_notch("home"), False)],
                           hint="Its widgets, and which round buttons are under Mint.")
+        self._row_switch(page, "notch_follow", "Follow the app I use", "Home shows what fits: the sound with Spotify, your agents with the Terminal. Plain during a film.")
+        self._row_buttons(page, "What shows with which apps", [("Choose", 90, lambda: self._customize_notch("apps"), False)],
+                          hint="Groups of apps: music, films, calls, chat, coding, the web, writing, and your own.")
         page.end()
 
         page.section("What it shows")

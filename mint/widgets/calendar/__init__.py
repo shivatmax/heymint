@@ -20,6 +20,10 @@ class Calendar(kit.Widget):
     options = (kit.choice("days", "Look ahead", ((1, "Today"), (2, "Until tomorrow"), (7, "A week")), 2),
                kit.switch("all_day", "All-day events too", False))
 
+    def allowed(self):
+        from mint.ui import notch_calendar
+        return notch_calendar.available()
+
     def read(self, chosen):
         from mint.ui import notch_calendar
         if not notch_calendar.available():

@@ -1,0 +1,31 @@
+{
+ "name": "A bit of everything",
+ "about": "Widgets beside Mint, and all the ready boards.",
+ "order": 5,
+ "side": "widgets",
+ "boards": [
+  "everyday",
+  "work",
+  "focus",
+  "home",
+  "maker"
+ ],
+ "items": [
+  {
+   "w": "calendar",
+   "size": "2x1"
+  },
+  {
+   "w": "timer",
+   "size": "1x1"
+  },
+  {
+   "w": "battery",
+   "size": "1x1"
+  },
+  {
+   "w": "levels",
+   "size": "2x1"
+  }
+ ]
+}

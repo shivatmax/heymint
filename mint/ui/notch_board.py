@@ -26,9 +26,9 @@ from PyObjCTools import AppHelper
 
 from mint import widgets
 from mint.core import prefs
-from mint.ui import gfx, kinetics
+from mint.ui import gfx, kinetics, notch_follow
 from mint.ui.card_view import MintCardView
-from mint.widgets import boards, home, kit
+from mint.widgets import boards, home, kit, moments
 
 log = logging.getLogger("mint.ui.notch_board")
 
@@ -53,12 +53,17 @@ def board_width(cols: int, cell: float = CELL_W) -> float:
     return cols * cell + (cols - 1) * GAP
 
 
+def homely(board: dict) -> bool:
+    """Is it Home, or what Home shows with an app (moments.py): a board with Mint on it?"""
+    return board["id"] == home.ID or "apps" in board
+
+
 def cell_of(board: dict) -> float:
-    return HOME_CELL if board["id"] == home.ID else CELL_W
+    return HOME_CELL if homely(board) else CELL_W
 
 
 def pack(board: dict) -> list:
-    return boards.pack(board["items"], board["cols"], home.MINT if board["id"] == home.ID else ())
+    return boards.pack(board["items"], board["cols"], home.MINT if homely(board) else ())
 
 
 def board_height(rows: int) -> float:
@@ -363,7 +368,7 @@ class Board:
                 one.drop()
         self.items, self.cells = keep, now
         self.live.items = list(keep.values())
-        self._empty(not board["items"], board_width(2, cell) + GAP if board["id"] == home.ID else 0.0, w, h)
+        self._empty(not board["items"], board_width(2, cell) + GAP if homely(board) else 0.0, w, h)
         if not same:
             self.sheet.scrollPoint_(AppKit.NSMakePoint(0, 0))
 
@@ -586,11 +591,13 @@ _home_pane = None
 
 
 def home_now() -> dict:
-    """Home as the user made it (asked for at every tick, as _now())."""
+    """Home as the user made it, or as it is with the app in front (asked for at every tick, as _now())."""
     _follow()
-    of = (prefs.get(home.PREF), prefs.get(home.SIDE), prefs.get(home.ROUND), _changes[0])
+    one = notch_follow.follow.moment()
+    of = (prefs.get(home.PREF), prefs.get(home.SIDE), prefs.get(home.ROUND), one, _changes[0])
     if _home_kept["of"] != of:
-        _home_kept.update(of=of, home=home.now())
+        made = home.now()
+        _home_kept.update(of=of, home=one and moments.on_home(one, made) or made)
     return _home_kept["home"]
 
 
@@ -644,7 +651,7 @@ def _follow() -> None:
         return
 
     def changed(key, value=None) -> None:
-        if key in (boards.PREF, boards.NOW, home.PREF, home.SIDE, home.ROUND):
+        if key in (boards.PREF, boards.NOW, home.PREF, home.SIDE, home.ROUND, moments.PREF, moments.FOLLOW):
             _changes[0] += 1
             AppHelper.callAfter(rebuild)
     prefs.on_change(changed)

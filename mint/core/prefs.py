@@ -182,6 +182,9 @@ DEFAULTS: dict = {
     "notch_board": "",              # the id of the board that shows
     "notch_home": {},               # Home's own widgets (mint/widgets/home.py): {"cols", "items"}; {}: the usual ones
     "notch_home_buttons": None,     # Home's round buttons, in order; None: all
+    "notch_follow": True,           # Home shows what fits the app in front (mint/widgets/moments.py)
+    "notch_moments": [],            # what shows with which apps; []: as it came
+    "notch_versions": [],           # how the notch was arranged, saved under names (mint/widgets/versions.py)
     "notch_drag_windows": True,     # notch mode: a window dragged to the notch is offered layouts (needs Mint Windows)
     "notch_drag_layouts": [],       # which ones, in order (tools/windows.py keys); []: notch_drop.USUAL
     "notch_drag_files": True,       # notch mode: a file dragged to the notch is offered actions next to the shelf (mint/drops)

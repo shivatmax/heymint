@@ -105,5 +105,8 @@ fits goes back to its default.
 
 - **A ready board**: a JSON file in [`ready/`](ready). Arrange it in Customize your notch, then **··· ▸ Copy, to share it**, and add an
   `"about"` line.
+- **A group of apps**: a JSON file in [`with_apps/`](with_apps) with the bundle identifiers of its apps and what Home shows while one of them is in
+  front. Two rows beside Mint (four cells) look best. An app missing in a group? Add its identifier (`osascript -e 'id of app "Name"'`).
+- **A ready look** for the whole notch: a JSON file in [`looks/`](looks): what is beside Mint, its round buttons, and which ready boards.
 - **A bigger thing of its own** (windows, a menu, its own process) is a [Mint app](../../mint-apps/README.md). Each installed app
   gets a widget by itself, with a button for each of its `commands`.

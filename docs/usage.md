@@ -790,11 +790,22 @@ click it to open the chat.
     has a widget in its own colour, with its buttons and switches.
   - Up to 8 boards of 24 widgets; swipe sideways in the notch to change. **+** has ready ones, and makes a board from one that was copied
     with **··· ▸ Copy, to share it**. Words, links and own buttons are never in a shared board, and are left out when you add one.
+  - **Versions** (in the window, or Settings ▸ Customize notch ▸ **Versions**) keeps how the whole notch is: Home, the boards and what shows with your
+    apps. **Save this version** gives it a name; a click on one arranges the notch like it. Up to 12. Under them are ready ones to start from
+    (Mint's own, Calm, Work day, Builder, A bit of everything). What you had before is kept by itself as *Before you switched* (the last three).
+  - **Reset**, next to it (and in **···** of a board): Home, this board to one of the ready boards, a group of apps, or everything.
   - ⌘Z and ⇧⌘Z undo and redo while the window is open. Arrow keys move the picked widget, ⌫ takes it off.
   - Widgets look at the Mac only while the board shows. The weather one sends the city you typed to Open-Meteo.
   - Off: Settings ▸ Customize notch ▸ **Your boards**.
 - **Home** (the notch's first tab) can be arranged too: the pencil on it, Settings ▸ Customize notch ▸ **Arrange Home**, or **Home** in the
   same window.
+  - **Follow the app I use** (on; Settings ▸ Customize notch): with some apps in front, Home shows what fits them beside Mint, and is as you made
+    it with all others. The groups are under **With apps** in the same window: **Calls** (sound, next events; also a call in your browser or a
+    huddle), **Films** (sound and brightness, clock, battery), **Music**, **Coding** (your agents, processor and memory, a timer), **Chat**, **Web** and
+    **Writing**. Change a group's widgets like a board's, add or remove its apps, switch it off, or make your own with **+** (up to 12).
+    Of what a group came with, anything that needs a permission Mint doesn't have is left out, and never asked for.
+  - **Plain notch** (a group's switch; on for Films): while one of its apps is in front the closed notch shows no face, song, battery or agents, and
+    alerts wait until after. It opens as always when you point at it. A video that fills the screen in a browser counts as a film, until about two minutes after it stops. When Mint listens, its face shows.
   - **Beside Mint:** your week, the battery, widgets you pick, or nothing. Adding a widget there chooses the widgets. Home grows with them, up to
     four rows; its width is 3 or 4 columns, of which Mint has two. While music plays, the player takes Mint's place.
   - **Round buttons:** tick the ones you want, and drag them on the preview to put them in order (or click one and use the arrow keys). **Stop** shows by itself while there is

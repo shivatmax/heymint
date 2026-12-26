@@ -1,0 +1,9 @@
+{
+ "name": "Mint’s own",
+ "about": "As it came: your week beside Mint, and the Everyday board.",
+ "order": 1,
+ "side": "calendar",
+ "boards": [
+  "everyday"
+ ]
+}

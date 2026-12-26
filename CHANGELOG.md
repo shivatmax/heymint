@@ -9,6 +9,12 @@
 - **Home is yours too.** Beside Mint on the notch's Home you can have your week, the battery, nothing, or widgets of your own, and Home
   grows with them. Choose which round buttons are under Mint and drag them into the order you like. It is the first page in the same
   window (the pencil on Home opens it there).
+- **The notch follows the app you use.** With Spotify in front Home has the sound and a timer beside the player, with the Terminal or Claude your coding
+  agents, with Slack what is next, and so on: calls, films, music, coding, chat, the web and writing, with any other app Home as you made it. Change
+  what each group shows and which apps it is for, or make your own. During a film the closed notch stays plain, and alerts wait; point at
+  it for the sound and the brightness. One switch turns it off (Settings ▸ Customize notch ▸ Follow the app I use).
+- **Save versions of your notch.** Keep how everything is under a name and go back to it with a click, start from a ready one, or reset Home, one
+  board or everything. What you had before you switched is kept too (the last three).
 - **Customize notch is a page in Settings**, second in the list: your boards on top, then everything the notch shows, what you can drag
   to it, and how it behaves. These were spread over Appearance & Sound.
 - **17 widgets to begin with**: music, next events, reminders, weather, a focus timer, sound and brightness sliders, Mac switches, window

@@ -15,6 +15,10 @@ class Reminders(kit.Widget):
     every = 30.0
     options = (kit.switch("dated", "Only the ones with a date", False),)
 
+    def allowed(self):
+        from mint.core import permissions
+        return permissions.status("reminders") == "allowed"
+
     def read(self, chosen):
         from mint.core import permissions
         if permissions.status("reminders") != "allowed":

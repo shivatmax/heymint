@@ -90,7 +90,8 @@ def save(home: dict) -> None:
     """Only what changed is written: whoever listens hears about that alone."""
     home, before = clean(home), now()
     if (home["cols"], home["items"]) != (before["cols"], before["items"]):
-        prefs.set(PREF, {"cols": home["cols"], "items": copy.deepcopy(home["items"])})
+        usual = home["cols"] == COLS[-1] and home["items"] == clean({})["items"]            # (back to how it came: nothing of the user's)
+        prefs.set(PREF, {} if usual else {"cols": home["cols"], "items": copy.deepcopy(home["items"])})
     if home["buttons"] != before["buttons"]:
         prefs.set(ROUND, None if tuple(home["buttons"]) == _KEYS else home["buttons"])
     if home["side"] != before["side"]:

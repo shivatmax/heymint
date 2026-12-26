@@ -50,7 +50,7 @@ SWITCHES: list[Setting] = [
                     "cute_effects:Action flourishes|cute_agents:Critter helpers|window_glow:Glow round its window|"
                     "poke_play:Poke to play|greeting:Morning hello|wander:Little trips|music_player_auto:Music player|"
                     "sounds_notch:Notch opening and closing|sounds_tasks:Tasks|sounds_play:Play"),
-    *_page("notch", "notch_boards_on:Your boards|notch_words:Words in the notch|notch_controls:Controls on hover|"
+    *_page("notch", "notch_boards_on:Your boards|notch_follow:Follow the app I use|notch_words:Words in the notch|notch_controls:Controls on hover|"
                     "notch_idle_face:Little Mint when idle|notch_playful:Playful motion|notch_music:Music in the notch|"
                     "notch_shelf:File shelf|notch_drag_files:Actions for a dragged file|notch_battery:Battery|"
                     "notch_search:Search in the notch|notch_switches:Mac switches|notch_windows:Windows|notch_composer:Type in the notch"),

@@ -455,6 +455,17 @@ and it is as tall as what is on it. `home.now()` puts its three settings togethe
 and `home.save()` takes it apart again. `notch_board.HomePane` lies over the whole of Home and lets clicks through where no widget is. In
 the studio Home is one more board; `mint.ui.home_stage` draws Mint's part of it.
 
+**With the app in front.** `mint.ui.notch_follow.follow` hears from macOS which app is in front (no polling), and `mint.widgets.moments` says which
+group that is: a small Home with its own widgets, its apps, and whether the closed notch stays plain. `notch_board.home_now()` gives the notch
+that group's Home, or the user's. Whether a call is on in that app is asked when the app comes to the front and when the notch opens (does it use the
+microphone?), whether a video plays in a full-screen browser too (does it keep the display on?). During a call and while a browser fills the
+screen it is looked at again after 4 s, then ever less often, at most every 20 s. A paused film is one for two more minutes. A quiet group makes
+`Notch._quiet()` true: the closed notch is "plain" and `notch_state.hush` makes every alert wait until the notch is opened or the film is over. Mint listening shows as always. The ready groups are files in
+`mint/widgets/with_apps`.
+
+**Versions.** `mint.widgets.versions` reads and writes the whole arrangement (`now()`, `put()`): Home, the boards and the groups. Every change in the studio goes
+through it, which is what undo keeps. Saved ones are in the setting `notch_versions`; the ready looks are files in `mint/widgets/looks`.
+
 **Dragging to the notch.** `mint.ui.notch_drop` has the two scenes. A *file*: the notch's own drop target asks `mint.drops.offers(paths)` once per
 drag; a drop (`mint/drops/<id>`) says which tiles it has for these files and does the one that was picked, after the drag has ended. The
 shelf stays the default everywhere outside a tile. A *window*: `WindowDrag` is the same listener that Mint Lite uses for the screen's edges

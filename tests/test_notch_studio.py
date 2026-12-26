@@ -269,10 +269,9 @@ def test_a_cross_that_scrolled_away_can_not_be_clicked(studio):
 def test_eight_boards_with_long_names_fit(studio):
     for n in range(7):
         studio.new_board({"name": f"A rather long name {n}", "items": []})
-    ends = [v.frame().origin.x + v.frame().size.width for v in studio.bar.subviews()]
-    starts = [v.frame().origin.x for v in studio.bar.subviews()]
-    assert len(ends) == 1 + 8 + 3 and max(ends) <= notch_studio.W
-    assert all(e <= s + 0.5 for e, s in zip(ends, starts[1:]))
+    frames = sorted((v.frame().origin.x, v.frame().origin.x + v.frame().size.width) for v in studio.bar.subviews())
+    assert len(frames) == 1 + 1 + 8 + 4 and frames[-1][1] <= notch_studio.W     # the kind, Home, eight boards; +, the name, ..., Versions
+    assert all(end <= start + 0.5 for (_, end), (start, _) in zip(frames, frames[1:]))
 
 
 def test_the_biggest_notch_does_not_reach_the_buttons_under_it(studio):
