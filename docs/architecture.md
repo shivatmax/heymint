@@ -439,6 +439,24 @@ off; Lite watches NSWorkspace's list of running apps for it (macOS sends no laun
 without a Dock icon). The drag is a global mouse monitor, there only while dragging to
 an edge is on. The tab reads the window in front on a background thread every 2 s while it shows.
 
+**Boards and widgets.** The notch's Board tab (`mint.ui.notch_board`) shows a board of widgets that the user arranges in
+"Customize your notch" (`mint.ui.notch_studio`). A widget (`mint/widgets/<id>`) never draws: `read()` looks at the Mac on a
+background thread, `card()` turns what it found into *blocks* (plain dictionaries, `mint.widgets.kit`), `do()` handles a press.
+`mint.widgets.arrange` works out where each block goes (pure, no AppKit) and one view per widget draws them
+(`mint.ui.card_view`), so text, hover, sliders and VoiceOver are the same for all. Boards are plain data in the settings
+(`notch_boards`): an ordered list that `mint.widgets.boards.pack` puts on a grid of 3 to 5 columns; every change returns a new board, which is
+all that undo needs. The studio shows the same `Board` class as the notch with a view on top that catches the pointer. Readings
+stop while the board isn't visible, and a widget's code is loaded when it is first on a board or the gallery opens. An installed
+Mint app has a widget by itself, made from the `commands` of its `app.json` (`mint/widgets/_apps.py`). None of this is loaded in Mint Lite.
+
+**Dragging to the notch.** `mint.ui.notch_drop` has the two scenes. A *file*: the notch's own drop target asks `mint.drops.offers(paths)` once per
+drag; a drop (`mint/drops/<id>`) says which tiles it has for these files and does the one that was picked, after the drag has ended. The
+shelf stays the default everywhere outside a tile. A *window*: `WindowDrag` is the same listener that Mint Lite uses for the screen's edges
+(`mint.ui.window_snap.Drag`), with other places to let go. It runs in the full Mint because the notch does, opens only when the pointer
+reaches the notch itself, and its tiles lie below the menu bar, so they never compete with an edge. The window itself is placed by Mint Lite
+(`windows.do(key, drop=...)`), which remembers where windows were: so "Put it back" works, and Lite listens too, also without edge dragging, to give
+a window its old size when it is dragged away again. Between drags neither costs anything.
+
 The small apps inside Mint (windows, switches, files, dictation, clipboard, meetings) are one entry in the Settings
 sidebar: `settings.MINT_APPS`, drawn as tiles by `mint.ui.settings_apps`. A new one needs its page in `settings.PAGES`, a
 colour, a line and a scene in `settings_apps`, and its version and words in `mint.core.own_apps`.

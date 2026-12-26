@@ -177,6 +177,14 @@ DEFAULTS: dict = {
     "window_rectangle_seen": False,
     "window_mac_tiling": [],        # the parts of macOS's own dragging to an edge that were on before window_drag took its place
     "notch_windows": True,          # notch mode: the Windows tab
+    "notch_boards_on": True,        # notch mode: the Board tab - widgets the user arranges (notch_board, mint/widgets)
+    "notch_boards": [],             # the user's boards (mint/widgets/boards.py); []: the first ready one
+    "notch_board": "",              # the id of the board that shows
+    "notch_drag_windows": True,     # notch mode: a window dragged to the notch is offered layouts (needs Mint Windows)
+    "notch_drag_layouts": [],       # which ones, in order (tools/windows.py keys); []: notch_drop.USUAL
+    "notch_drag_files": True,       # notch mode: a file dragged to the notch is offered actions next to the shelf (mint/drops)
+    "notch_drops_off": [],          # the drops (mint/drops) that were switched off
+    "notch_counts": {},             # what the counter widgets counted today
     # The Mint apps that were added (tools/mint_apps.py): {id: {"on", "version", "auto", "set": {option: value}}}.
     "mint_apps_pinned": [],             # page keys ("speech", "app:peek"): rows of their own in the Settings sidebar
     "mint_apps_auto_update": True,      # new versions of them go in by themselves ("auto": False = not this one)

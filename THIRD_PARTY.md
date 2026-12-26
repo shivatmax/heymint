@@ -35,6 +35,9 @@ Ethan Bills, GPL-3.0, the same licence as Hey Mint), which itself follows [AltTa
 in the manner of Google's Material 3 Expressive. The weather comes from [Open-Meteo](https://open-meteo.com) (CC BY 4.0), what
 happened on a day from Wikipedia (CC BY-SA 4.0).
 
+**Used, not included:** the Weather widget of the notch's boards (`mint/widgets/weather`) shows the weather from
+[Open-Meteo](https://open-meteo.com) (CC BY 4.0).
+
 **Adapted:** the rules by which Mint Quit (`mint-apps/quit`, an app that is added, not part of Mint's download) leaves an app open (act only on a
 window the user closed, look twice, keep it when anything is unclear) follow [CloseQuit](https://github.com/MehbubRashid/CloseQuit)
 (MIT, Copyright (c) 2026 MehbubRashid); the code is Mint's own.

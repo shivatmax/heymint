@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Customize your notch.** The open notch has a new tab, **Your boards**: widgets you choose and arrange yourself. Click the pencil on it (or
+  Settings ▸ Appearance & Sound ▸ Customize your notch, or say "customize my notch") and a window opens with your notch in it. Drag
+  widgets from the gallery onto it, move them, pull a corner to make one bigger, and pull the notch's own corner to make it wider or
+  taller. ⌘Z takes anything back.
+- **17 widgets to begin with**: music, next events, reminders, weather, a focus timer, sound and brightness sliders, Mac switches, window
+  layouts, recent copies, your coding agents, battery, processor and memory, a counter, day progress, clocks, your apps, and **My buttons**: buttons
+  of your own that ask Mint something, run a shortcut, or open a link or an app. Each Mint app you installed has a widget too.
+- **Up to 8 boards**, for work and for home: swipe sideways in the notch to change. Five ready ones to start from, and you can copy a
+  board to give it to someone.
+- **Drag a window to the notch** and it opens with layouts: halves, thirds, full. Let go on one and the window goes there; a tint shows where
+  before you do. You choose which layouts show (Settings ▸ Mint apps ▸ Windows). Needs Mint Windows.
+- **Drag a file to the notch** and next to the shelf are the things to do with it: AirDrop, make smaller, convert, copy the text, zip.
+- **For developers: a widget is one small Python file.** `python scripts/widget.py new coffee "Coffee"` makes one that works
+  ([how](mint/widgets/README.md)). So is something new to do with a dragged file ([how](mint/drops/README.md)).
 - **“Featured on Product Hunt”** at the top of the website and in the README, with a link to Mint's page there.
 
 ## 1.11.0 (2026-12-26)

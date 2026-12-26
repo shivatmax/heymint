@@ -870,6 +870,7 @@ class Lite:
                 "pause": safe(self.toggle_pause),
                 "mic_on": safe(self.mic_on),
                 "settings": safe(lambda: file_ops.open_settings("general")),
+                "customize_notch": safe(lambda: file_ops.open_settings("notch_board")),
                 "voice_on": safe(self.voice_on),
                 "talk_on": safe(self.talk_on),
                 "quit": safe(self.quit_app)}
@@ -1161,7 +1162,7 @@ class Lite:
         if key == "shortcuts" or key in parts.SWITCHED.values() or key == parts.PREF:
             from PyObjCTools import AppHelper
             AppHelper.callAfter(safe(self.register, on_error=self.publish_owns))
-        if (key.startswith("window_") or key == "mint_parts") and self.windows is not None:
+        if (key.startswith("window_") or key in ("mint_parts", "notch_mode", "notch_drag_windows")) and self.windows is not None:
             from PyObjCTools import AppHelper
             AppHelper.callAfter(safe(lambda: self.windows.prefs_changed(key)))
         elif key == "mint_apps" and self.apps is not None:
@@ -1331,7 +1332,7 @@ class Lite:
 # --- --selftest: everything but the run loop, then the numbers -----------------------------------------------------------------
 
 HEAVY_NAMES = {"llm", "video", "tidy", "work_tools", "runtime", "skillbook", "session", "notch", "tools", "registry", "vision", "harness", "harness_tools", "extra_tools", "live", "main",
-               "island", "hud", "orb", "chat", "settings", "memory", "conversation"}
+               "island", "hud", "orb", "chat", "settings", "memory", "conversation", "notch_board", "notch_studio"}
 
 
 def heavy_loaded() -> list[str]:

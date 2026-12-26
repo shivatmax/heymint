@@ -135,7 +135,7 @@ MCP_NAMES = {"claude": "Claude Code", "codex": "Codex"}
 WHERE = [(False, "A floating orb", functools.partial(settings_art.where, False), "Anywhere on screen - drag it"),
          (True, "The notch", functools.partial(settings_art.where, True), "Lives in the island at the top")]
 OPEN_TO = [("auto", "Auto", ("sparkles", _PURPLE), "Home, or your agents while they work"),
-           ("home", "Home", ("house.fill", _BLUE)), ("search", "Search", ("magnifyingglass", _TEAL)),
+           ("home", "Home", ("house.fill", _BLUE)), ("board", "Your boards", ("square.grid.2x2.fill", _GREEN)), ("search", "Search", ("magnifyingglass", _TEAL)),
            ("shelf", "Shelf", ("tray.full.fill", _ORANGE)), ("switches", "Mac switches", ("switch.2", _TEAL)),
            ("windows", "Windows", ("rectangle.split.2x1.fill", _BLUE)),
            ("agents", "Coding agents", ("chevron.left.forwardslash.chevron.right", (0.85, 0.47, 0.34)))]
@@ -247,6 +247,7 @@ ANCHOR_PAGES = {"keys": "models", "model_keys": "models", "plans": "models", "br
                 "voice": "voice", "shortcuts": "shortcuts", "add": "connectors"}
 # Settings search: (page, anchor, what the result says, the words it is found by). In page order: on a tie the
 # earlier one wins.
+NOTCH_LABEL = "Appearance & Sound ▸ Customize your notch"        # (only with a notch: the page has its row then)
 SEARCH = [
     ("general", "", "General ▸ Name and personality", "name assistant personality your name about you"),
     ("general", "", "General ▸ Voice on or off", "voice talk speak hey mint wake word mic microphone off disable turn off memory ram battery"),
@@ -274,6 +275,8 @@ SEARCH = [
     ("speaking", "", "Voice ▸ Speaking ▸ Replies", "replies captions subtitles"),
     ("speech", "", "Mint Dictation", "dictation dictate transcription fn key words spell history"),
     ("looks", "", "Appearance & Sound ▸ View", "theme orb notch look appearance motion animation colour"),
+    ("looks", "", NOTCH_LABEL,
+     "customize customise notch board boards widget widgets arrange bigger smaller size width height buttons layout"),
     ("looks", "", "Appearance & Sound ▸ Sounds", "sound sounds volume"),
     ("switches", "", "Mint Switches ▸ Switches in the notch",
      "mac switch switches toggle toggles dark light mode keep awake caffeine hidden files dock menu bar desktop icons "
@@ -435,7 +438,7 @@ def search(query: str, limit: int = 12) -> list[tuple[str, str, str]]:
     titles = dict((k, t) for k, t, _ in PAGES)
     from mint.ui import settings_apps
     for order, (page, anchor, label, keys) in enumerate(SEARCH + settings_apps.search_rows()):
-        if label in RESTING_LABELS and not prefs.assistant():
+        if label in RESTING_LABELS and not prefs.assistant() or label == NOTCH_LABEL and not prefs.get("notch_mode"):
             continue
         hay = f"{label} {titles.get(page, '')} {keys}".lower()
         tokens = re.findall(r"[\w']+", hay)
@@ -2440,6 +2443,9 @@ class SettingsWindow:
                    hint="Orb position, how much it moves, the notch's timing.")
         self._rare(page, "Face and animation", SettingsWindow._looks_more_rows, facts,
                    hint="Its face, expressions, little animations, on-screen effects, the music player.")
+        if prefs.get("notch_mode"):
+            self._row_buttons(page, "Customize your notch", [("Open", 90, self._customize_notch, True)],
+                              hint="Your own boards: pick widgets, move them, make the notch bigger or smaller.")
         self._rare(page, "Notch parts", SettingsWindow._notch_rows,
                    hint="What the notch shows: words, controls, music, files, calendar, battery, search.")
         key = (prefs.get("shortcuts") or {}).get("hide") or ""
@@ -2723,12 +2729,15 @@ class SettingsWindow:
         """Appearance & Sound ▸ Notch parts (rows in the open card)."""
         self._row_popup(page, "notch_open_to", "The open notch shows", [one for one in OPEN_TO if parts.has(one[0])],
                         "Auto: Home, or your coding agents while they work.", w=200)
+        self._row_switch(page, "notch_boards_on", "Your boards", "Widgets you arrange yourself: Customize your notch.")
         self._row_switch(page, "notch_words", "Words in the notch", "What Mint says, word by word, as it drops down.")
         self._row_switch(page, "notch_controls", "Controls on hover", "Mic, voice, chat, sleep and more when you point at it.")
         self._row_switch(page, "notch_idle_face", "Little Mint when idle", "Off: a plain notch until something happens.")
         self._row_switch(page, "notch_playful", "Playful motion", "Bouncy springs, a hop as it opens, breathing with the voice.")
         self._row_switch(page, "notch_music", "Music in the notch", "Artwork and dancing bars while something plays; the player when you point at it.")
         self._row_switch(page, "notch_shelf", "File shelf", "Drag files to the notch to keep them handy; AirDrop, share or open them.")
+        self._row_switch(page, "notch_drag_files", "Actions for a dragged file", "Next to the file shelf: AirDrop, make smaller, convert, zip...")
+        self._drop_rows(page)
         self._row_switch(page, "notch_calendar", "Calendar", "The week and today's events in the open notch.")
         self._row_switch(page, "notch_battery", "Battery", "The charge in the open notch, and a peek when you plug in or unplug.")
         self._row_switch(page, "notch_search", "Search in the notch", "Find files and apps from the notch; what Mint finds shows there too.")
@@ -2737,6 +2746,50 @@ class SettingsWindow:
         if parts.has("windows"):
             self._row_switch(page, "notch_windows", "Windows", "Halves, corners, or all windows of an app at once.")
         self._row_switch(page, "notch_composer", "Type in the notch", "The + in the open notch turns it into a box to type a request.")
+
+    def _drop_rows(self, page) -> None:
+        """Which of the things that can be done with a dragged file are offered (mint/drops)."""
+        from mint import drops
+        every = drops.every()
+        self._check_boxes(page, [(d.id, d.title, d.about) for d in every], lambda: {d.id for d in every if drops.is_on(d.id)}, drops.turn)
+
+    def _check_boxes(self, page, rows, on, turn) -> None:
+        """A row of check boxes: [(key, title, tooltip)]. on() -> the keys that are on now; turn(key, on) when one is clicked, and then
+        every box shows what is on (a click may have been refused)."""
+        boxes = {}
+
+        def show() -> None:
+            now = on()
+            for key, box in boxes.items():
+                box.setState_(AppKit.NSControlStateValueOn if key in now else AppKit.NSControlStateValueOff)
+        across = 4 if page.width >= 600 else 2 if page.width < 420 else 3
+        card, top, _, _ = page.row("", height=-(-len(rows) // across) * 28 + 16)
+        w = (page.width - 32) / across
+        for n, (key, title, tip) in enumerate(rows):
+            box = AppKit.NSButton.checkboxWithTitle_target_action_(title, None, None)
+            box.setFrame_(AppKit.NSMakeRect(16 + (n % across) * w, top + 8 + (n // across) * 28, w - 6, 22))
+            box.setFont_(AppKit.NSFont.systemFontOfSize_(12))
+            box.cell().setLineBreakMode_(AppKit.NSLineBreakByTruncatingTail)
+            box.setToolTip_(tip)
+            self._on(box, lambda c, k=key: (turn(k, c.state() == AppKit.NSControlStateValueOn), show()))
+            card.addSubview_(box)
+            boxes[key] = box
+        show()
+
+    def _notch_layout_rows(self, page) -> None:
+        """Windows ▸ Which layouts the notch offers for a window that is dragged to it."""
+        from mint.tools import windows
+        from mint.ui import notch_drop
+
+        def turn(key: str, on: bool) -> None:
+            now = notch_drop.chosen_layouts()
+            if on and len(now) >= notch_drop.MOST:
+                AppKit.NSBeep()
+                return
+            now = [k for k in now if k != key] + ([key] if on else [])
+            prefs.set(notch_drop.LAYOUTS, [k for k in notch_drop.places() if k in now])
+        self._check_boxes(page, [(k, windows.title(k), windows.title(k)) for k in notch_drop.places()],
+                          lambda: set(notch_drop.chosen_layouts()), turn)
 
     def _sound_rows(self, page) -> None:
         """Appearance & Sound ▸ Which sounds. Hear them plays a sample only when pressed."""
@@ -2854,6 +2907,12 @@ class SettingsWindow:
             if getattr(self, "page_key", "windows") == "windows" and self.window is not None:
                 self.refresh(keep_scroll=True)
         self._switch(card, x, top + (h - 22) / 2, bool(prefs.get("window_drag")), drag)
+        if talk and prefs.get("notch_mode"):
+            from mint.ui import notch_drop
+            self._row_switch(page, "notch_drag_windows", "Drag to the notch",
+                             "Drag a window to the notch: it opens with layouts, and you let go on one.")
+            self._rare(page, "Layouts in the notch", SettingsWindow._notch_layout_rows,
+                       hint=f"For a window you drag there. Up to {notch_drop.MOST}; none picked brings the usual ones back.")
         self._row_popup(page, "window_repeat", "The same shortcut again", WINDOW_REPEAT,
                         "Left half pressed twice, for example.", w=200)
         space = prefs.get("window_gap")
@@ -3444,6 +3503,10 @@ class SettingsWindow:
         shown.setAccessibilityLabel_("The quick wheel for a PDF")
         host.addSubview_(shown)
         return host
+
+    def _customize_notch(self) -> None:
+        from mint.ui import notch_studio
+        notch_studio.open_studio()
 
     def _customize_wheel(self) -> None:
         from mint.ui import file_wheel_editor

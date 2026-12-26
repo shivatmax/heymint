@@ -937,10 +937,17 @@ class Wheel:
         if item.op == "merge":
             point, paths = self.point, list(self.paths)
             self.close()
-            from mint.ui import file_order
-            file_order.ask(paths, lambda ordered: self.run(item, ordered, point))
+            self.do(item, paths, point)
             return
         self.run(item, self.paths, self.point, collapse=True)
+
+    def do(self, item, paths, point) -> None:
+        """An action for these files, from the wheel or a tile of the notch they were dropped on. Merging asks for the order first."""
+        if item.op == "merge":
+            from mint.ui import file_order
+            file_order.ask(list(paths), lambda ordered: self.run(item, ordered, point))
+        else:
+            self.run(item, paths, point)
 
     def show_all(self) -> None:
         paths = list(self.paths)

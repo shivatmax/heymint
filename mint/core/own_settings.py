@@ -49,12 +49,12 @@ SWITCHES: list[Setting] = [
                     "auto_emotions:Expressions during conversation|status_badge:Status badge|"
                     "cute_effects:Action flourishes|cute_agents:Critter helpers|window_glow:Glow round its window|"
                     "poke_play:Poke to play|greeting:Morning hello|wander:Little trips|music_player_auto:Music player|"
-                    "notch_words:Words in the notch|notch_controls:Controls on hover|"
+                    "notch_boards_on:Your boards|notch_words:Words in the notch|notch_controls:Controls on hover|"
                     "notch_idle_face:Little Mint when idle|notch_playful:Playful motion|notch_music:Music in the notch|"
-                    "notch_shelf:File shelf|notch_calendar:Calendar|notch_battery:Battery|"
+                    "notch_shelf:File shelf|notch_drag_files:Actions for a dragged file|notch_calendar:Calendar|notch_battery:Battery|"
                     "notch_search:Search in the notch|notch_switches:Mac switches|notch_windows:Windows|notch_composer:Type in the notch|"
                     "sounds_notch:Notch opening and closing|sounds_tasks:Tasks|sounds_play:Play"),
-    *_page("windows", "window_keys_on:Keyboard shortcuts"),
+    *_page("windows", "window_keys_on:Keyboard shortcuts|notch_drag_windows:Drag to the notch"),
     *_page("files", "file_actions_on:Mint Files"),
     *_page("speech", "dictation_on:Mint Dictation"),
     *_page("clipboard", "clipboard_on:Mint Clipboard|clipboard_text:Keep text|clipboard_pictures:Keep pictures|"

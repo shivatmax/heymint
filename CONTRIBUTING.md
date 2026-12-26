@@ -35,7 +35,9 @@ protected; nothing lands there without one.
    `feat/…`, `fix/…`, `docs/…`, `perf/…`, `chore/…`.
 3. Put code in the package that matches its job ([architecture](docs/architecture.md#packages));
    new tools go in `mint/tools/` ([how](docs/development.md#where-new-code-goes)). A small app of its own goes in
-   `mint-apps/` ([how](mint-apps/README.md)): people install it from Settings. New source files get the
+   `mint-apps/` ([how](mint-apps/README.md)): people install it from Settings. A widget for the notch is one small Python file
+   in `mint/widgets/` ([how](mint/widgets/README.md)), and so is something to do with a file dragged to the notch, in `mint/drops/`
+   ([how](mint/drops/README.md)): both are good first changes. New source files get the
    licence header: `python3 scripts/spdx_headers.py` adds it.
 4. `make ci` must pass before you push: it runs the same checks as GitHub's CI (licence headers, local-only
    files, ruff, the Swift builds, the tests on Python 3.12; GitHub adds 3.11 and 3.13) on your Mac. Keep a pull request to one or

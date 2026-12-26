@@ -174,7 +174,7 @@ LABELS = {                                   # what the full Mint is doing (the 
 STOP = "Stop what I'm doing"
 ANSWER = "Answer the question"
 RUNNING = ("working", "speaking", "thinking")   # states with something to stop, whatever the work file says
-HOOKS = ("stop", "answer", "result", "talk", "notes", "record", "clipboard", "files", "window", "window_settings", "pause", "settings", "chat", "sleep", "restart", "log", "report",
+HOOKS = ("stop", "answer", "result", "talk", "notes", "record", "clipboard", "files", "window", "window_settings", "pause", "settings", "customize_notch", "chat", "sleep", "restart", "log", "report",
          "more_settings", "mic_on", "voice_on", "talk_on", "quit")
 
 
@@ -423,6 +423,8 @@ class MenuBarItem:
         if talk:
             self._row(menu, "Resume everything" if self.paused() else "Pause everything", "pause")
         self._row(menu, "Settings", "settings", ",")
+        if talk and prefs.get("notch_mode") and prefs.get("notch_boards_on") is not False:
+            self._row(menu, "Customize notch", "customize_notch")
         more = AppKit.NSMenu.alloc().initWithTitle_("More")
         more.setAutoenablesItems_(False)
         if talk and voice:

@@ -525,6 +525,7 @@ class _Past:
     key: str = ""
     times: int = 0              # how often in a row the same layout was asked for
     asked: tuple = (0, 0)       # the size asked for then (an app may have a smallest or a largest one)
+    dropped: bool = False       # it was dragged there: at an edge, or on the notch
 
 
 _past: dict[int, _Past] = {}    # window number -> _Past (this process; Mint Lite's is the one that counts)
@@ -574,7 +575,7 @@ def _remember(window: Window, now, key: str, times: int, target, start=None) -> 
     kept = past is not None and near(at[2:], past.after[2:], 2) and near(at[:2], past.after[:2], 40 if start else 2)
     _past.pop(window.wid, None)                   # (put last: the oldest are dropped first)
     _past[window.wid] = _Past(past.before if kept else tuple(start or window.frame), tuple(now), key, times,
-                              tuple(target[2:]))
+                              tuple(target[2:]), start is not None)
     while len(_past) > 300:
         _past.pop(next(iter(_past)))
 
@@ -585,6 +586,12 @@ def size_before(wid: int, frame) -> tuple | None:
     if past is None or not near(past.after[2:], frame[2:], 2) or near(past.before[2:], frame[2:], 2):
         return None
     return past.before[2:]
+
+
+def was_dropped(wid: int) -> bool:
+    """Was the window dragged to the place it has, not put there by a shortcut or a click?"""
+    past = _past.get(wid)
+    return past is not None and past.dropped
 
 
 def unsnap(pid: int, wid: int, point) -> None:
@@ -778,19 +785,35 @@ def front() -> dict:
 LITE_WAIT = 12.0                    # (longer than SEVERAL_TIME and a slow window)
 
 
-def do(key: str, app: str = "", undo: bool = True, cycle: bool = True) -> str:
-    """Lay out windows and note how to undo it. Mint Lite does it when it is there: it remembers what its shortcuts did."""
+def dropped(drop) -> dict:
+    """What act() needs for a window that was dragged and let go, from do()'s `drop` (it came through Lite's socket). {}: none, or
+    not a drop at all."""
+    try:
+        whole, free = (tuple(float(v) for v in part) for part in drop["display"])
+        start = tuple(float(v) for v in drop["start"])
+        if (len(whole), len(free), len(start)) != (4, 4, 4):
+            return {}
+        return {"pid": int(drop["pid"]), "wid": int(drop["wid"]), "display": Display(whole, free), "start": start}
+    except (KeyError, TypeError, ValueError):
+        return {}
+
+
+def do(key: str, app: str = "", undo: bool = True, cycle: bool = True, drop: dict | None = None) -> str:
+    """Lay out windows and note how to undo it. Mint Lite does it when it is there: it remembers what its shortcuts did.
+    drop: a window that was let go on this layout: {"pid", "wid", "display": (whole, free), "start": its frame before the drag}."""
     from mint.app import lite_client
     done = None
+    if drop is not None and not dropped(drop):
+        return "FAILED: that window can't be found any more."
     if lite_client.owns("windows"):
-        answer = lite_client.request("window", LITE_WAIT, key=key, app=app, cycle=cycle)
+        answer = lite_client.request("window", LITE_WAIT, key=key, app=app, cycle=cycle, **({"drop": drop} if drop else {}))
         if "said" in answer:
             done = answer
         elif not str(answer.get("error", "")).startswith(("FileNotFoundError", "ConnectionRefusedError")):
             log.warning("window layout through Mint Lite: %s", answer.get("error"))
             return "FAILED: the window didn't answer in time."      # (it may still move: never do it twice)
     if done is None:
-        done = act(key, app, cycle=cycle)
+        done = act(key, app, cycle=cycle, **dropped(drop))
     if done.get("ok") and undo and done.get("before"):
         from mint.tools import undo as journal
         with journal.together("window", str(done["said"]).rstrip(".")):

@@ -119,6 +119,7 @@ class Presence:
                         and AppHelper.callAfter(self._sync_item))
         self.callbacks.setdefault("log", self._open_log)
         self.callbacks.setdefault("settings", self._open_settings)
+        self.callbacks.setdefault("customize_notch", lambda: self.fire("open_settings", "notch_board"))
 
         if self.hud is not None:
             self.hud.fire = self.fire
@@ -368,6 +369,8 @@ class Presence:
         self._row(menu, ("Show " if hidden else "Hide ") + prefs.name()
                   + (f"  ({hotkeys.display(key)})" if key else ""), "hide")
         menu.addItem_(AppKit.NSMenuItem.separatorItem())
+        if prefs.get("notch_mode") and prefs.get("notch_boards_on") is not False:
+            self._row(menu, "Customize notch", "customize_notch")
         self._row(menu, "Settings", "open_settings", key=",")
 
     def _settings_menu(self):

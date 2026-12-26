@@ -863,7 +863,8 @@ def _reminder_store():
     return skills._event_store(EventKit.EKEntityTypeReminder)
 
 
-def _fetch(store, predicate) -> list:
+def _fetch(store, predicate, sure: bool = False) -> list:
+    """sure: a TimeoutError when Reminders doesn't answer, not an empty list."""
     done, found = threading.Event(), []
 
     def got(items):
@@ -871,7 +872,8 @@ def _fetch(store, predicate) -> list:
         done.set()
 
     store.fetchRemindersMatchingPredicate_completion_(predicate, got)
-    done.wait(20)
+    if not done.wait(20) and sure:
+        raise TimeoutError("Reminders doesn't answer")
     return found
 
 
@@ -972,8 +974,8 @@ def _list_named(store, name: str) -> tuple[object | None, str]:
     return lists[titles.index(real)], ""
 
 
-def _open_items(store, calendars) -> list:
-    return _fetch(store, store.predicateForIncompleteRemindersWithDueDateStarting_ending_calendars_(None, None, calendars))
+def _open_items(store, calendars, sure: bool = False) -> list:
+    return _fetch(store, store.predicateForIncompleteRemindersWithDueDateStarting_ending_calendars_(None, None, calendars), sure)
 
 
 def _done_items(store, calendars, days: int = 60) -> list:

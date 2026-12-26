@@ -782,6 +782,24 @@ click it to open the chat.
     runs, Mint's shortcuts and dragging wait, because both apps would move the window; they start when it quits. The
     centre third is ⌃⌥S here, not ⌃⌥F, which is Mint's File actions wheel. Not in Mint: Rectangle's Todo mode, its list of
     ignored apps and its `rectangle://` links.
+- **Your boards** (the notch's Board tab): widgets you arrange yourself. The pencil on it, Settings ▸ Appearance & Sound ▸ **Customize
+  your notch**, "Customize notch" in Mint's menu, or saying "customize my notch" opens the window for it.
+  - Click a widget in the gallery, or drag it onto the notch. Drag to move; pull its corner to resize; × or dragging it out takes
+    it off. Pull the notch's own corner (or use Width and Height) for 3 to 5 columns and 1 to 4 rows; a longer board scrolls.
+  - A click on a widget shows its options. **My buttons** ask Mint, run a shortcut, or open a link or an app. An installed Mint app
+    has a widget with its commands.
+  - Up to 8 boards of 24 widgets; swipe sideways in the notch to change. **+** has ready ones, and makes a board from one that was copied
+    with **··· ▸ Copy, to share it**. Words, links and own buttons are never in a shared board, and are left out when you add one.
+  - ⌘Z and ⇧⌘Z undo and redo while the window is open. Arrow keys move the picked widget, ⌫ takes it off.
+  - Widgets look at the Mac only while the board shows. The weather one sends the city you typed to Open-Meteo.
+  - Off: Settings ▸ Appearance & Sound ▸ Notch parts ▸ **Your boards**.
+- **Drag a window to the notch**: it opens with layouts. Hold the window over one and a tint shows where it will be; let go and it goes there.
+  Dragging it away again gives it its old size back. Which layouts (up to 16): Settings ▸ Mint apps ▸ Windows ▸ **Layouts in the notch**. It needs Mint
+  Windows and Accessibility, and works next to dragging to a screen edge.
+- **Drag a file to the notch**: let go on the left to keep it on the shelf, or on a tile to AirDrop it or run one of your File actions (make
+  smaller, convert, copy the text, zip...). The result is a new file next to the old one. The tiles are AirDrop and your File actions wheel
+  for that kind of file, 8 at most. Actions that need something typed stay on the wheel ("Under a size" is "Smaller" here). Above 200
+  files there is only the shelf and AirDrop. It needs the file shelf to be on. Which ones: Settings ▸ Appearance & Sound ▸ Notch parts ▸ **Actions for a dragged file**.
 - **More Mint apps** (Settings ▸ Mint apps ▸ Get more): small programs that aren't part of Mint until you click **Install**,
   or say "install Mint Peek". Each gets its own page with an on/off switch, its options and **Remove**. One that is off uses no
   memory. They work with the permissions Mint has; the page says which one is missing.

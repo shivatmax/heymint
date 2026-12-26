@@ -143,12 +143,18 @@ class Service:
     # --- the drag to an edge (main thread) ------------------------------------------------------------------------------
 
     def sync_drag(self) -> None:
-        want = parts.has("windows") and bool(prefs.get("window_drag")) and not self.other
+        """Follow dragged windows for the screen's edges, or only to give a window its old size back when it is dragged out of its
+        place: also one that was let go on the notch (the full Mint's notch_drop), whose old size is remembered here."""
+        edges = bool(prefs.get("window_drag"))
+        want = parts.has("windows") and not self.other and \
+            (edges or bool(prefs.get("notch_mode")) and prefs.get("notch_drag_windows") is not False)
         if want and self.drag is None:
             from mint.ui import window_snap
             self.drag = window_snap.Drag(self.run, self._report)
             self.drag.listen()
-        elif not want and self.drag is not None:
+        if self.drag is not None:
+            self.drag.edges = edges
+        if not want and self.drag is not None:
             drag, self.drag = self.drag, None
             drag.stop()
 
@@ -220,7 +226,7 @@ class Service:
         """Main thread."""
         if key in KEYS:
             self.register()
-        elif key == "window_drag":
+        elif key in ("window_drag", "notch_drag_windows", "notch_mode"):
             self.sync_drag()
         elif key == parts.PREF and self.hot is not None:
             self.installed()
@@ -250,6 +256,9 @@ class Service:
 
     def _window(self, request: dict) -> dict:
         key, app = str(request.get("key") or ""), str(request.get("app") or "")
+        drop = windows.dropped(request["drop"]) if "drop" in request else {}
+        if "drop" in request and not drop:           # (never the front window instead)
+            return {"ok": False, "said": "FAILED: that window can't be found any more.", "before": []}
         done, begun, given_up, answer = threading.Event(), threading.Event(), threading.Event(), {}
 
         def job():
@@ -257,7 +266,7 @@ class Service:
                 return
             begun.set()
             try:
-                answer.update(windows.act(key, app, cycle=bool(request.get("cycle", True))))
+                answer.update(windows.act(key, app, cycle=bool(request.get("cycle", True)), **drop))
             except Exception as error:
                 log.warning("window layout failed", exc_info=True)
                 answer.update(ok=False, said=f"FAILED: {error}", before=[])
@@ -271,5 +280,5 @@ class Service:
         return {"ok": False, "said": f"FAILED: {said}", "before": []}
 
     def _status(self, request: dict) -> dict:
-        return {"ok": True, "rectangle": self.other, "held": self.held, "taken": list(self.taken), "drag": self.drag is not None,
+        return {"ok": True, "rectangle": self.other, "held": self.held, "taken": list(self.taken), "drag": self.drag is not None and self.drag.edges,
                 "paused": time.monotonic() < self.paused_until, "keys": dict(self.keys)}

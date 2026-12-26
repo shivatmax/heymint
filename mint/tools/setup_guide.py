@@ -656,6 +656,13 @@ def _app_page(words: str, reason: str) -> str:
     return page if asked and page in settings_window.MINT_APPS | {"mint_apps"} else ""
 
 
+def _notch_board(words: str) -> bool:
+    """Is it the window where the notch is arranged that is asked for: "customize my notch", "notch widgets"?"""
+    said = set(_norm(words).split())
+    return "notch" in said and bool(said & {"customize", "customise", "customization", "customisation", "widget", "widgets", "board",
+                                            "boards", "arrange", "studio", "playground", "layout", "bigger", "smaller", "size"})
+
+
 def open_setup(args: dict) -> str:
     args = args or {}
     words = str(args.get("feature") or "").strip()
@@ -671,6 +678,9 @@ def open_setup(args: dict) -> str:
         if not _open(mine.page, ""):
             return f"NOT OPENED (Settings can't be opened from here). {own_settings.describe(mine)}"
         return f"OPENED {own_settings.where(mine)}. {own_settings.describe(mine)} Say it in one short sentence."
+    if _notch_board(words):
+        return "OPENED Customize your notch. Say so in a few words." if _open("notch_board", "") else \
+            "NOT OPENED (it can't be opened from here). It is in Settings ▸ Appearance & Sound ▸ Customize your notch."
     page = _app_page(words, reason)
     if page:
         if not _open(page, ""):
@@ -744,7 +754,8 @@ def declarations():
             name="open_setup",
             description=("Help the user set up or connect one of your features: Telegram, Gmail/Google account, "
                          "Google Meet, Claude Code, Apple Shortcuts, Email control, a Gemini / TypeSafe / OpenAI / "
-                         "other model key, voice training, or a macOS permission. ONLY when the user asks to set "
+                         "other model key, voice training, a macOS permission, or the window where they customize the "
+                         "notch (feature='customize notch'). ONLY when the user asks to set "
                          "up, connect, add or 'how do I' it, or to open its settings - never on your own. Already "
                          "set up: nothing opens, just tell them. Otherwise Settings opens at the right place and "
                          "you get the steps: say them in at most two short sentences."),

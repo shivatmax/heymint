@@ -93,6 +93,15 @@ def tab_step(count: int, room: float) -> float:
     return max(24.0, min(36.0, (room + 2) / max(1, count)))
 
 
+def tabs_that_fit(here: dict, tab: str, room: float) -> dict:
+    """The header's tabs when there is no room for all of them (a narrow board): the one that shows, Home and the boards
+    stay, then the others in this order. Every other tab has room for them all."""
+    most = max(1, int((room + 2) // 24))
+    order = [tab, "home", "board", "search", "compose", "shelf", "agents", "switches", "windows"]
+    keep = [name for name in dict.fromkeys(order) if here.get(name)][:most]
+    return {name: bool(ok) and name in keep for name, ok in here.items()}
+
+
 # --- where the notch is -------------------------------------------------------------------------
 
 def geometry():
@@ -239,7 +248,7 @@ class MintNotchView(AppKit.NSView):
 
     # Files dropped on the notch go on the shelf (notch_shelf).
     def draggingEntered_(self, sender):
-        ok = self.owner is not None and self.owner.dragged_in(sender.draggingPasteboard())
+        ok = self.owner is not None and self.owner.dragged_in(sender.draggingPasteboard(), sender.draggingLocation())
         return AppKit.NSDragOperationCopy if ok else AppKit.NSDragOperationNone
 
     def draggingUpdated_(self, sender):
@@ -253,7 +262,7 @@ class MintNotchView(AppKit.NSView):
         return True
 
     def performDragOperation_(self, sender):
-        return bool(self.owner is not None and self.owner.dropped(sender.draggingPasteboard()))
+        return bool(self.owner is not None and self.owner.dropped(sender.draggingPasteboard(), sender.draggingLocation()))
 
 
 class MintNotchLabel(AppKit.NSTextField):
@@ -364,6 +373,9 @@ class Notch:
         self.home = None                     # the open notch's pieces, built the first time it opens
         self.battery_peek_until = 0.0        # plugged in / unplugged: the wings show it for a moment
         self.battery_event = ""
+        self._window_here = False            # a window is being dragged over the notch: it offers layouts (notch_drop)
+        self._window_drag = None
+        self._drop_of = (None, [])           # the drag the drop zone was made for: (its count, the files)
         self.drag_until = 0.0                # a file is being dragged near the notch: open on the shelf
         self._carrying = False               # the little Mint was pulled out and is still being carried
         self.inner_since = 0.0               # since when the pointer has rested on the small row's plain part
@@ -867,6 +879,8 @@ class Notch:
         self._prog_at = now
         if getattr(self, "_prog_hidden", False):
             return                                  # closed with its ×: the job goes on out of sight
+        if self._scene is not None and self._scene[0] in ("windows", "drop"):
+            return                                  # something is being dragged onto the notch: the bar comes after it
         if scene is None and _live[0] and (self.st.is_open or self.mode == "home" or now - self._prog_since > 3.0):
             symbol = "sparkles"
             try:
@@ -959,9 +973,10 @@ class Notch:
             self._hide_scene("greeting")             # (in case its on_done never came)
         # The error card: a failed step, once the turn has settled (nothing running any more).
         failed = getattr(self, "_failed", None)
-        if failed and state not in ("thinking", "working") and getattr(self.hud, "_activity", None) is None:
+        if failed and state not in ("thinking", "working") and getattr(self.hud, "_activity", None) is None \
+                and kind not in ("windows", "drop"):    # (while something is dragged onto the notch it waits)
             self._failed = None
-            if now - failed[0] < 8.0 and kind not in ("composer", "drop"):
+            if now - failed[0] < 8.0 and kind != "composer":
                 self.show_error("Mint couldn't finish that", failed[1], failed[2])
                 kind = "error"
         if kind == "error":
@@ -973,6 +988,9 @@ class Notch:
             pressed = bool(AppKit.NSEvent.pressedMouseButtons() & 1)
             if (pressed and not inside) or not self.st.is_open:
                 self._hide_scene("composer")
+        # The layouts go with the window that is dragged.
+        if kind == "windows" and not self._window_here:
+            self._hide_scene("windows")
         # The drop zone goes with the drag.
         if kind == "drop" and now > self.drag_until and not getattr(self, "_drop_done", False):
             self._hide_scene("drop")
@@ -982,7 +1000,7 @@ class Notch:
             self._hide_scene("progress")
         if self._scene is None:
             return False
-        return alert is None or self._scene[0] in ("composer", "drop", "error")
+        return alert is None or self._scene[0] in ("composer", "drop", "windows", "error")
 
     def step_ended(self, ok: bool, text: str) -> None:
         """A step of Mint's turn ended (hud.activity_end). A failure is remembered with the user's words; the tick
@@ -1179,7 +1197,7 @@ class Notch:
             width, height = BIG_W, self.nh + 8 + BIG_H + 10
         elif pushed:
             mode = "home"
-            width, height = HOME_W, self.nh + 8 + self._body_h() + 10
+            width, height = self._home_w(), self.nh + 8 + self._body_h() + 10
         elif music and now < self.music_peek_until and not hovering and not chat_open:
             mode = "music"
             width = max(compact_w, PLAYER_W + 20)
@@ -1189,7 +1207,7 @@ class Notch:
             text_w, text_h = self._text_size(caption)
             if hovering and controls:
                 mode = "home"                   # staying opens it all, Mint's words in its pane
-                width, height = HOME_W, self.nh + 8 + self._body_h() + 10
+                width, height = self._home_w(), self.nh + 8 + self._body_h() + 10
             elif peeking and controls:
                 mode = "hover"                  # a short rest: the words and the few controls
                 width = max(compact_w, len(self._row()) * STEP + 20, text_w + 2 * PAD_X)
@@ -1207,7 +1225,7 @@ class Notch:
         elif (hovering or now < self.drag_until or now < self.search_until or self._typing()) and controls \
                 and not chat_open:
             mode = "home"                       # boring.notch's open notch: tabs, player or Mint, calendar, shelf
-            width, height = HOME_W, self.nh + 8 + self._body_h() + 10
+            width, height = self._home_w(), self.nh + 8 + self._body_h() + 10
         elif peeking and controls and not chat_open and now >= self.battery_peek_until:
             mode = "hover"                      # a short rest on the notch: just the few controls
             width = max(compact_w, len(self._row()) * STEP + 20)
@@ -1547,6 +1565,7 @@ class Notch:
             self.box.addSubview_(b)
             return b
         h["tabs"] = {"home": button("house.fill", "Home", lambda: self._set_tab("home"), left, top_y),
+                     "board": button("square.grid.2x2.fill", "Your boards", lambda: self._set_tab("board"), left, top_y),
                      "search": button("magnifyingglass", "Search files and apps", lambda: self._set_tab("search"),
                                       left + 36, top_y),
                      "shelf": button("tray.full.fill", "Shelf: files to AirDrop or share", lambda: self._set_tab("shelf"),
@@ -1783,17 +1802,56 @@ class Notch:
     def _windows_mod(self):
         return self._mod("notch_windows") if parts.has("windows") and prefs.get("notch_windows") is not False else None
 
+    def _board_mod(self):
+        """The user's boards (notch_board): widgets they arranged, on a notch as wide and tall as they made it."""
+        mod = self._mod("notch_board")
+        return mod if mod is not None and mod.available() else None
+
+    def _own_mod(self, name: str):
+        return {"switches": self._switches_mod, "windows": self._windows_mod, "board": self._board_mod}[name]()
+
+    def _home_w(self) -> float:
+        """The open notch's width for the tab that shows."""
+        if self.tab != "board" or self._scene_shown:
+            return HOME_W
+        try:
+            mod = self._board_mod()
+            return mod.width() if mod is not None else HOME_W
+        except Exception:
+            return HOME_W
+
+    def customize(self, item: str = "") -> None:
+        """The pencil on a board: "Customize your notch", on this widget."""
+        self._put_away_scene()
+        self.st.close(time.monotonic())
+        studio = self._mod("notch_studio")
+        if studio is not None:
+            AppHelper.callLater(0.05, lambda: studio.open_studio(item))
+
+    def _go(self, where: str) -> None:
+        """A widget's button that leads somewhere: "tab:agents", "settings:clipboard"."""
+        kind, _, name = where.partition(":")
+        if kind == "tab" and name in ((self.home or {}).get("tabs") or {}):
+            self._set_tab(name)
+        elif kind == "settings":
+            self._settings_from_button(name or None)
+
+    def _ask_from_board(self, words: str) -> None:
+        self.hud._fire("submit", words)
+        self.tab = "home"                       # (the working card, as after typing in the notch)
+
     def _own_pane(self, name: str, on: bool, body_top: float) -> None:
-        """The body of the "switches" or the "windows" tab: a view of its own height, built the first time it shows."""
+        """The body of the "switches", "windows" or "board" tab: a view of its own size, built the first time it shows."""
         h = self.home
         view = h.get(name)
         if on and view is None:
-            mod = self._switches_mod() if name == "switches" else self._windows_mod()
+            mod = self._own_mod(name)
             if mod is None:
                 return
             try:
                 mod.on_settings = lambda: self._settings_from_button(name)
                 mod.on_fold = lambda: self.st.close(time.monotonic())
+                mod.on_customize, mod.on_go, mod.on_ask = self.customize, self._go, self._ask_from_board
                 view, update = mod.view(HOME_W - 24)
                 view.setHidden_(True)
                 self.box.addSubview_(view)
@@ -1806,15 +1864,15 @@ class Notch:
         if on:
             if view.isHidden():
                 self._repaint_soon(h.get(name + "_update"))
-            height = view.frame().size.height
-            self._reveal(view, AppKit.NSMakeRect(WIN_W / 2 - (HOME_W - 24) / 2, body_top - height, HOME_W - 24,
-                                                 height), delay=0.06)
+            size = view.frame().size
+            self._reveal(view, AppKit.NSMakeRect(WIN_W / 2 - size.width / 2, body_top - size.height, size.width, size.height),
+                         delay=0.06)
         elif not view.isHidden():
             self._conceal(view)
 
     def _body_h(self) -> float:
-        if self.tab in ("switches", "windows"):
-            mod = self._switches_mod() if self.tab == "switches" else self._windows_mod()
+        if self.tab in ("switches", "windows", "board"):
+            mod = self._own_mod(self.tab)
             try:
                 return mod.height() if mod is not None else BODY_H
             except Exception:
@@ -1981,9 +2039,10 @@ class Notch:
         agents_ok = self._agents_ok()
         switches_ok = self._switches_mod() is not None
         windows_ok = self._windows_mod() is not None
+        board_ok = self._board_mod() is not None
         if (self.tab == "shelf" and not shelf_ok) or (self.tab == "search" and not self._search_ok()) or \
                 (self.tab == "agents" and not agents_ok) or (self.tab == "switches" and not switches_ok) or \
-                (self.tab == "windows" and not windows_ok):
+                (self.tab == "windows" and not windows_ok) or (self.tab == "board" and not board_ok):
             self.tab = "home"
         now = time.monotonic()
         if on and not self.mode == "home" and now >= self.drag_until and now >= self.search_until \
@@ -1996,23 +2055,30 @@ class Notch:
             self.tab = "agents" if claude else "home"
             first = prefs.get("notch_open_to")          # Settings ▸ Appearance & Sound: the tab it opens to
             if {"home": True, "search": self._search_ok(), "shelf": shelf_ok, "agents": agents_ok,
-                    "switches": switches_ok, "windows": windows_ok}.get(first):
+                    "switches": switches_ok, "windows": windows_ok, "board": board_ok}.get(first):
                 self.tab = first
         self._agents_asked = False
         body_top = WIN_H - self.nh - 8
         body_bottom = body_top - BODY_H
-        left = WIN_W / 2 - HOME_W / 2 + 16
-        right = WIN_W / 2 + HOME_W / 2 - 16
+        wide = min(HOME_W, self._home_w())          # (a narrow board brings the header in; a wide one leaves it where it was)
+        left = WIN_W / 2 - wide / 2 + 16
+        right = WIN_W / 2 + wide / 2 - 16
         top_y = WIN_H - self.nh / 2
         # header (it arrives last as the notch opens)
         search_ok = self._search_ok()
         composer = prefs.get("notch_composer") is not False
         slot = 0
-        here = {"home": shelf_ok or search_ok or agents_ok or composer or switches_ok or windows_ok, "shelf": shelf_ok,
+        here = {"home": shelf_ok or search_ok or agents_ok or composer or switches_ok or windows_ok or board_ok, "shelf": shelf_ok,
                 "search": search_ok, "agents": agents_ok, "compose": composer, "switches": switches_ok,
-                "windows": windows_ok}
+                "windows": windows_ok, "board": board_ok}
         face_left = self.face_center[0] - FACE / 2
+        here = tabs_that_fit(here, self.tab, face_left - 4 - left)
         step = tab_step(sum(map(bool, here.values())), face_left - 4 - left)
+        if on:
+            for button, x in ((h["gear"], right - 32), (h["chat"], right - 64)):
+                at = button.frame()
+                if abs(at.origin.x - x) > 0.5:
+                    button.setFrameOrigin_(AppKit.NSMakePoint(x, at.origin.y))
         for name, b in h["tabs"].items():
             show = on and here[name]
             if show:                                # side by side, no gaps for the tabs that don't apply
@@ -2120,6 +2186,7 @@ class Notch:
         self._agents_pane(body and self.tab == "agents", body_top)
         self._own_pane("switches", body and self.tab == "switches", body_top)
         self._own_pane("windows", body and self.tab == "windows", body_top)
+        self._own_pane("board", body and self.tab == "board", body_top)
         # body: shelf tab
         shelf = h["shelf"]
         if shelf is not None:
@@ -2499,21 +2566,28 @@ class Notch:
             self.tab = "shelf"
             self.panel.setIgnoresMouseEvents_(False)
             self._mouse_through = False
-            self._drop_zone()
+            self._drop_zone(board)
 
-    def _drop_zone(self):
-        """A file coming: the body becomes the drop zone (notch_fx: a dashed marching border, Mint as a folder)."""
+    def _drop_zone(self, pasteboard):
+        """A file coming: the body becomes the drop zone (a dashed marching border, Mint as a folder) with what can be done with
+        this file next to it (notch_drop)."""
         if self._composing():
             return None
-        ctl = self._scene_ctl("drop")
+        from mint.ui import notch_drop, notch_shelf
+        ctl, count = self._scene_ctl("drop"), pasteboard.changeCount()
+        if ctl is None or count != self._drop_of[0]:
+            paths = notch_shelf.paths_from(pasteboard)
+            if ctl is not None and paths != self._drop_of[1]:
+                self._hide_scene("drop")             # (the last drag's tiles, still there for a moment)
+                ctl = None
+            self._drop_of = (count, paths)
         if ctl is None:
-            from mint.ui import notch_fx
             self._drop_done = False
-            ctl = self._show_scene("drop", notch_fx.drop_zone)
+            ctl = self._show_scene("drop", lambda w, h: notch_drop.file_drop(w, h, self._drop_of[1]))
         return ctl
 
-    def dragged_in(self, pasteboard) -> bool:
-        if self._search_dragging():
+    def dragged_in(self, pasteboard, point=None) -> bool:
+        if self._search_dragging() or prefs.get("notch_shelf") is False:
             return False
         shelf = self._mod("notch_shelf")
         if shelf is None or not shelf.accepts_drag(pasteboard):
@@ -2521,9 +2595,12 @@ class Notch:
         shelf.set_drag_over(True)
         self.tab = "shelf"
         self.drag_until = time.monotonic() + 0.6
-        ctl = self._drop_zone()
+        ctl = self._drop_zone(pasteboard)
         if ctl is not None:
-            ctl.hover(True)
+            if point is not None and hasattr(ctl, "over"):
+                ctl.over(point)
+            else:
+                ctl.hover(True)
         return True
 
     def dragged_out(self) -> None:
@@ -2534,10 +2611,26 @@ class Notch:
         if ctl is not None:
             ctl.hover(False)                    # (it goes with the drag: the tick, once it's no longer near)
 
-    def dropped(self, pasteboard) -> bool:
+    def dropped(self, pasteboard, point=None) -> bool:
         shelf = self._mod("notch_shelf")
         if shelf is None:
             return False
+        ctl = self._scene_ctl("drop")
+        key = ctl.under(point) if point is not None and hasattr(ctl, "under") else ""
+        if key:
+            drop, choice = ctl.offers[key]
+            paths, where = shelf.paths_from(pasteboard), AppKit.NSEvent.mouseLocation()
+            shelf.set_drag_over(False)
+            self._done_dragging("drop")
+
+            def do():
+                try:
+                    drop.do(choice.key, paths, where)
+                except Exception:
+                    log.exception("drop %s", drop.id)
+                    self.show_error("That didn't work", f"{choice.label}: something went wrong.")
+            AppHelper.callLater(0.15, do)               # (after the drag is over: a sheet can't open in the middle of one)
+            return True
         added = shelf.add_paths(shelf.paths_from(pasteboard))
         shelf.set_drag_over(False)
         self.tab, self.drag_until = "shelf", time.monotonic() + 3.7       # stay open to show it landed
@@ -2548,6 +2641,53 @@ class Notch:
             AppHelper.callLater(1.2, lambda: self._hide_scene("drop", ctl))
         print(f"  [notch shelf: {added} file(s) added]", flush=True)
         return added > 0
+
+    def _done_dragging(self, scene: str) -> None:
+        """Something was let go on a tile: the notch folds, and doesn't open again under the pointer that is still there."""
+        self.drag_until, self._window_here = 0.0, False
+        self._hide_scene(scene)
+        self.st.close(time.monotonic())
+        self.st.armed = False
+        gfx.kick_soon()
+
+    # --- a window dragged to the notch: its layouts -----------------------------------------------
+
+    def watch_windows(self) -> None:
+        """Main thread: follow windows that are dragged, or stop, as the settings are now."""
+        want = _live[0] and prefs.get("notch_drag_windows") is not False and parts.has("windows")
+        if want and self._window_drag is None:
+            from mint.ui import notch_drop
+            self._window_drag = notch_drop.WindowDrag(self)
+            self._window_drag.listen()
+        elif not want and self._window_drag is not None:
+            drag, self._window_drag = self._window_drag, None
+            drag.stop()
+
+    def window_near(self, x: float, y: float) -> str:
+        """A window is being dragged with the pointer here (Cocoa's screen points): the layout under it ('' = none). It opens at the
+        notch itself, so moving windows about under the menu bar doesn't, and stays while the pointer is on it."""
+        ctl = self._scene_ctl("windows")
+        side, down = abs(x - self.cx), self.top - y
+        here = side <= HOME_W / 2 + 24 and down <= self.nh + BODY_H + 40 if ctl is not None else \
+            side <= self.nw / 2 + 60 and down <= self.nh + 14
+        here = here and down >= -1              # (a display above this one)
+        if here and ctl is None:
+            if self.phase != "on" or self._composing() or self._scene_ctl("drop") is not None:
+                return ""
+            from mint.ui import notch_drop
+            ctl = self._show_scene("windows", notch_drop.window_tiles)
+        self._window_here = here and ctl is not None
+        if not self._window_here:
+            if ctl is not None:
+                gfx.kick_soon()
+            return ""
+        gfx.kick_soon()
+        return ctl.under(self.panel.convertPointFromScreen_(AppKit.NSMakePoint(x, y)))
+
+    def window_gone(self) -> None:
+        """The window was let go, or the drag was something else."""
+        if self._window_here or self._scene_ctl("windows") is not None:
+            self._done_dragging("windows")
 
     # --- plugged in / unplugged ----------------------------------------------------------------
 
@@ -3778,6 +3918,7 @@ def _arrive() -> None:
     except Exception:
         pass
     _live[0] = True
+    notch.watch_windows()
     face = notch.global_face()                       # the hidden floating window parks on the little Mint,
     size = window.frame().size                       # so the chat, sparks and cards find the notch
     window.setFrameOrigin_(AppKit.NSMakePoint(face[0] - size.width / 2, face[1] - size.height / 2))
@@ -3845,6 +3986,7 @@ def _depart() -> None:
     """The swap back: the floating orb is Mint again; the notch lets go of everything."""
     hud = notch.hud
     _live[0] = False
+    notch.watch_windows()
     notch.face_host.setOpacity_(0.0)
     notch.show_words(None, None)
     notch.words.setAlphaValue_(0.0)
@@ -3983,6 +4125,8 @@ def _watch_setting() -> None:
     def changed(key, value):
         if key == PREF:
             AppHelper.callAfter(_switch, bool(value))
+        elif key in ("notch_drag_windows", parts.PREF):
+            AppHelper.callAfter(notch.watch_windows)
     prefs.on_change(changed)
 
 
