@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Mint Touch, a new Mint app** (Settings ▸ Mint apps ▸ Get more). Slide a finger up the right edge of the trackpad for the volume, along
+  the bottom for the brightness, or tap a corner twice. On a MacBook with an M2 or later you can also tap the frame of the screen, on the
+  left, the top or the right, once you have shown it how you tap (about a minute). A tap can open an app, a web page or a file, press
+  keys, run a shortcut and more; a slide can also change the keyboard light, the track or the desktop. Its window is a drawing of your MacBook: click a place, choose, and try it right there.
 - **“Featured on Product Hunt”** at the top of the website and in the README, with a link to Mint's page there.
 
 ## 1.11.0 (2026-12-26)

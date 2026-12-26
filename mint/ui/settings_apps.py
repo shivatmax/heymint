@@ -354,9 +354,19 @@ def _drops(scene: Scene, rgb) -> None:
     scene.add((108, 27, 2, 2), (*rgb, 0), 4.5, to=(105, 24, 9, 9), to_fill=(*rgb, 1))
 
 
+def _touch(scene: Scene, rgb) -> None:
+    """A trackpad: a finger goes up its right edge, and the level beside it rises with it."""
+    pad = scene.add((8, 7, 78, 58), SOFT, 9)
+    scene.add((68, 6, 4, 46), _ink(rgb, 0.3), 2, parent=pad)
+    scene.add((61, 40, 14, 14), _ink(rgb, 0.18), 7, to=(59, 3, 18, 18), parent=pad)
+    scene.add((64, 43, 8, 8), WHITE, 4, to=(63, 7, 10, 10), parent=pad)
+    scene.add((98, 7, 14, 58), (1, 1, 1, 0.28), 7)
+    scene.add((98, 47, 14, 18), WHITE, 7, to=(98, 15, 14, 50))
+
+
 ADDED_SCENES = {_sw.ADDED + "peek": _peek, _sw.ADDED + "widgets": _widgets, _sw.ADDED + "quit": _quit,
                 _sw.ADDED + "compress": _compress, _sw.ADDED + "video": _video, _sw.ADDED + "drops": _drops,
-                _sw.ADDED + "face": _face}                    # (one without gets its symbol)
+                _sw.ADDED + "face": _face, _sw.ADDED + "touch": _touch}                    # (one without gets its symbol)
 
 
 # --- the card in the sidebar -------------------------------------------------------------------------------------------------
