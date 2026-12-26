@@ -39,6 +39,7 @@ def quiet_mac(monkeypatch):
         monkeypatch.setattr(type(widgets.get(name)), "available", lambda self: True)
         monkeypatch.setattr(type(widgets.get(name)), "allowed", lambda self: True)
     prefs.set("notch_mode", True)
+    prefs.set(moments.FOLLOW, True)
 
 
 @pytest.fixture
@@ -355,7 +356,7 @@ SCRIPT = textwrap.dedent("""
     from mint.core import powerstate, prefs
     powerstate._probe = lambda: (False, False)
     prefs.PATH = pathlib.Path(sys.argv[2]) / "settings.json"
-    prefs.PATH.write_text(json.dumps({"notch_mode": True, "mic": False}))
+    prefs.PATH.write_text(json.dumps({"notch_mode": True, "notch_follow": True, "mic": False}))
     import AppKit
     from PyObjCTools import AppHelper
     from mint.ui import hud as hud_mod, notch, notch_follow
@@ -446,7 +447,7 @@ def _titles(studio):
 def test_a_group_is_arranged_like_home(studio):
     studio.pick("coding")
     assert studio.homely and not studio.at_home and not studio.mint.view.isHidden() and not studio.side.isHidden()
-    assert _titles(studio) == ["Versions", "Calls", "Films", "Music", "Coding", "Chat", "Web", "Writing"]
+    assert _titles(studio) == ["Save", "Versions", "Calls", "Films", "Music", "Coding", "Chat", "Web", "Writing"]
     before = studio.now
     studio.put_on(widgets.get("clock"))
     assert [i["w"] for i in moments.every()[3]["items"]] == ["agents", "system", "timer", "clock"] and home.now()["side"] != "widgets"

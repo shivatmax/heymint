@@ -111,9 +111,11 @@ final class Card: NSView {
             let path = (url?.path ?? "").removingPercentEncoding ?? ""
             words(path.count > 1 ? path : "", 10.5, color: Look.soft, box: NSRect(x: 10, y: 16, width: room.width, height: 28), lines: 2)
         case .colour:
-            view.layer?.backgroundColor = Words.colour(thing.text.trimmingCharacters(in: .whitespacesAndNewlines))?.cgColor
-            let light = (Words.colour(thing.text.trimmingCharacters(in: .whitespacesAndNewlines))?.usingColorSpace(.sRGB)).map { 0.3 * $0.redComponent + 0.59 * $0.greenComponent + 0.11 * $0.blueComponent > 0.6 } ?? false
-            words(thing.text.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(), 13, .semibold, light ? .black.withAlphaComponent(0.75) : .white, lines: 1, NSRect(x: 10, y: 10, width: room.width, height: 18))
+            let code = thing.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let colour: NSColor? = Words.colour(code)
+            view.layer?.backgroundColor = colour?.cgColor
+            let ink: NSColor = Card.isLight(colour) ? NSColor.black.withAlphaComponent(0.75) : NSColor.white
+            words(code.uppercased(), 13, .semibold, ink, lines: 1, NSRect(x: 10, y: 10, width: room.width, height: 18))
         case .picture:
             show(view)
         case .files:
@@ -128,6 +130,12 @@ final class Card: NSView {
         }
 
         func words(_ text: String, _ size: CGFloat, color: NSColor, box: NSRect, lines: Int = 1) { words(text, size, .regular, color, lines: lines, box) }
+    }
+
+    private static func isLight(_ colour: NSColor?) -> Bool {
+        guard let rgb = colour?.usingColorSpace(.sRGB) else { return false }
+        let red: CGFloat = 0.3 * rgb.redComponent, green: CGFloat = 0.59 * rgb.greenComponent, blue: CGFloat = 0.11 * rgb.blueComponent
+        return red + green + blue > 0.6
     }
 
     private static func isPicture(_ path: String) -> Bool { ["png", "jpg", "jpeg", "heic", "gif", "tiff", "webp"].contains((path as NSString).pathExtension.lowercased()) }

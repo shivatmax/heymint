@@ -5,16 +5,19 @@
 - **Customize your notch.** The open notch has a new tab, **Your boards**: widgets you choose and arrange yourself. Click the pencil on it (or
   Settings ▸ Customize notch, or say "customize my notch") and a window opens with your notch in it. Drag
   widgets from the gallery onto it, move them, pull a corner to make one bigger, and pull the notch's own corner to make it wider or
-  taller. ⌘Z takes anything back.
+  taller. ⌘Z takes anything back, and **Save** keeps it all under a name.
+- **A plain notch if you want one.** Switch off your boards right in the window: what you made is kept for when you switch them on again.
+  Or pick **Just Home** under Versions: the notch as it always was.
 - **Home is yours too.** Beside Mint on the notch's Home you can have your week, the battery, nothing, or widgets of your own, and Home
   grows with them. Choose which round buttons are under Mint and drag them into the order you like. It is the first page in the same
   window (the pencil on Home opens it there).
-- **The notch follows the app you use.** With Spotify in front Home has the sound and a timer beside the player, with the Terminal or Claude your coding
+- **The notch can follow the app you use.** Off until you switch on **Follow the app I use** (in the window under With apps, or in Settings): until
+  then Home always has your calendar, as before. On, with Spotify in front Home has the sound and a timer beside the player, with the Terminal or Claude your coding
   agents, with Slack what is next, and so on: calls, films, music, coding, chat, the web and writing, with any other app Home as you made it. Change
   what each group shows and which apps it is for, or make your own. During a film the closed notch stays plain, and alerts wait; point at
-  it for the sound and the brightness. One switch turns it off (Settings ▸ Customize notch ▸ Follow the app I use).
-- **Save versions of your notch.** Keep how everything is under a name and go back to it with a click, start from a ready one, or reset Home, one
-  board or everything. What you had before you switched is kept too (the last three).
+  it for the sound and the brightness.
+- **Save versions of your notch.** **Save** asks for a name once and then saves into that version; it says **Saved** when there is nothing
+  new. Go back to one with a click, start from a ready one, or reset Home, one board or everything. What you had before you switched is kept too (the last three).
 - **Customize notch is a page in Settings**, second in the list: your boards on top, then everything the notch shows, what you can drag
   to it, and how it behaves. These were spread over Appearance & Sound.
 - **17 widgets to begin with**: music, next events, reminders, weather, a focus timer, sound and brightness sliders, Mac switches, window
@@ -26,6 +29,7 @@
 - **Drag a window to the notch** and it opens with layouts: halves, thirds, full. Let go on one and the window goes there; a tint shows where
   before you do. You choose which layouts show (Settings ▸ Mint apps ▸ Windows). Needs Mint Windows.
 - **Drag a file to the notch** and next to the shelf are the things to do with it: AirDrop, make smaller, convert, copy the text, zip.
+  AirDrop always works; the rest needs Mint Files.
 - **For developers: a widget is one small Python file.** `python scripts/widget.py new coffee "Coffee"` makes one that works
   ([how](mint/widgets/README.md)). A Mint app says in its `app.json` what is on its widget ([how](mint-apps/README.md)). So is something new to do with a dragged file ([how](mint/drops/README.md)).
 - **Mint Touch, a new Mint app** (Settings ▸ Mint apps ▸ Get more). Slide a finger up the right edge of the trackpad for the volume, along

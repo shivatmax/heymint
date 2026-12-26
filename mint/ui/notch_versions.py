@@ -3,7 +3,7 @@
 """The versions in "Customize your notch" (notch_studio.py), in the place of the gallery.
 
     Versions   Click one to use it.                                    [Reset v] [Done]
-    [ + Save this version ] [Work, today 14:05 …] [Before you switched]
+    [ + Save as a new version ] [Work, today 14:05 …] [Before you switched]
     Ready to use
     [Mint's own] [Calm] [Work day] …
 
@@ -139,6 +139,9 @@ def _cells(packed: list, cols: int, x: float, y: float, w: float, h: float) -> N
 def _picture(one: dict, x: float, y: float, w: float, h: float) -> None:
     """Home, and the first board beside it."""
     half, made = (w - 12) / 2, one["home"]
+    boarded = one["show"]["boards"]
+    if not boarded:
+        x += half / 2 + 6                                       # (only Home: in the middle)
     white = AppKit.NSColor.whiteColor()
     alone = made["side"] == "none"
     left = x + half / 4 if alone else x                             # (nothing beside Mint: it sits in the middle)
@@ -158,6 +161,8 @@ def _picture(one: dict, x: float, y: float, w: float, h: float) -> None:
     elif made["side"] == "battery":
         _block(side + 6, y + 14, 36, 17, _color(kit.TINTS["green"], 0.85), 4)
         _block(side + 43, y + 19, 3, 7, _color(kit.TINTS["green"], 0.85), 1)
+    if not boarded:
+        return
     _block(x + half + 5.5, y + 4, 1, h - 8, white.colorWithAlphaComponent_(0.15), 0.5)
     board = one["boards"][0]
     _cells(boards.pack(board["items"], board["cols"]), board["cols"], x + half + 12, y, half, h)
@@ -174,6 +179,8 @@ def when(at: float, now: dt.datetime | None = None) -> str:
 
 
 def what(one: dict) -> str:
+    if not one["show"]["boards"]:
+        return "Home only"
     names = [b["name"] for b in one["boards"]]
     return ", ".join(names[:2]) + (f" and {len(names) - 2} more" if len(names) > 2 else "")
 
@@ -197,11 +204,10 @@ class VersionsPane:
         self.sheet = MintVersionsFlat.alloc().initWithFrame_(scroll.bounds())
         scroll.setDocumentView_(self.sheet)
         self.view.addSubview_(scroll)
-        self.looks = versions.looks()
+        self.looks: list[dict] = []
         self.cards: dict = {}                                       # a version's id, or a look's key -> its card
         self.dots: dict = {}                                        # a version's id -> its "more" button
-        self.shown = None
-        self.naming = None                                          # (the version that is getting its name, the field)
+        self.shown, self.like = None, False
 
     def _button(self, title: str, x: float, w: float, fn):
         button = AppKit.NSButton.buttonWithTitle_target_action_(title, None, None)
@@ -215,7 +221,6 @@ class VersionsPane:
         self.studio = self.reset = None
 
     def _clear(self) -> None:
-        self.naming = None
         for card in self.cards.values():
             card.press = card.one = None
             for area in list(card.trackingAreas()):
@@ -228,30 +233,33 @@ class VersionsPane:
 
     def draw(self) -> None:
         """As the setting is now. Nothing is drawn anew when nothing of it changed."""
-        now, every = versions.now(), versions.every()
-        on = next((one.get("id") or one["key"] for one in (*(o for o in every if not o["last"]), *self.looks, *every) if versions.same(now, one)), "")
-        shown = every, on
-        if shown == self.shown or self.naming is not None and self.shown is not None and every == self.shown[0]:
+        now, every, self.looks = versions.now(), versions.every(), versions.looks()
+        using = versions.in_use()
+        on = next((one.get("id") or one["key"] for one in (*([using] if using else []), *(o for o in every if not o["last"]), *self.looks, *every) if versions.same(now, one)), "")
+        like = bool(using) and on != using["id"]                      # (it looks like that one, but Save goes on with another)
+        shown = every, on, like, self.looks
+        if shown == self.shown:
             return
-        self.shown = shown
+        self.shown, self.like = shown, like
         window = self.view.window()
         here = next((key for key, card in self.cards.items() if window is not None and window.firstResponder() is card), None)
         self._clear()
         y = 4.0
         full = sum(not one["last"] for one in every) >= versions.MOST
-        rows = [("save", None, "Save this version", f"{versions.MOST} is the most: delete one first" if full else "Come back to it any time")]
+        rows = [("save", None, "Save as a new version", f"{versions.MOST} is the most: delete one first" if full else "How your notch is now")]
         rows += [(one["id"], one, one["name"], f"{when(one['at'])} · {what(one)}") for one in every]
         y = self._grid(rows, y, on, full)
         self.sheet.addSubview_(self.label("Ready to use", 18, y + 2, 300, 18, 12.5, bold=True))
-        y = self._grid([(look["key"], look, look["name"], look["about"]) for look in self.looks], y + 26, on, full)
+        y = self._grid([(look["key"], look, look["name"], look["about"]) for look in self.looks], y + 26, on, full, lines=2)
         self.sheet.setFrameSize_(AppKit.NSMakeSize(self.view.frame().size.width, max(y, self.scroll.frame().size.height)))
         if here in self.cards:                                      # (the keyboard stays where it was)
             window.makeFirstResponder_(self.cards[here])
 
-    def _grid(self, rows: list, y: float, on: str, full: bool) -> float:
+    def _grid(self, rows: list, y: float, on: str, full: bool, lines: int = 1) -> float:
+        high = CARD_H + (lines - 1) * 13
         for n, (key, one, name, under) in enumerate(rows):
             r, c = divmod(n, 4)
-            card = MintVersionCard.alloc().initWithFrame_(AppKit.NSMakeRect(16 + c * (CARD_W + GAP), y + r * CARD_H, CARD_W, PIC_H + 36))
+            card = MintVersionCard.alloc().initWithFrame_(AppKit.NSMakeRect(16 + c * (CARD_W + GAP), y + r * high, CARD_W, high - 6))
             card.one, card.on = one, key == on
             if one is None:
                 card.press = None if full else self.save
@@ -265,12 +273,15 @@ class VersionsPane:
             room = CARD_W - 8 - (30 if own else 0)
             title = self.label(name, 4, PIC_H + 3, room, 16, 12, bold=True)
             card.addSubview_(title)
-            under = f"In use · {under}" if card.on else under
-            card.addSubview_(self.label(under, 4, PIC_H + 20, room, 15, 10.5, dim=True))
+            state = "Like this now" if self.like else "In use"
+            under = f"{state} · {under}" if card.on else under
+            words = self.label(under, 4, PIC_H + 20, room, 15, 10.5, dim=True, lines=lines)
+            words.setMaximumNumberOfLines_(lines)
+            card.addSubview_(words)
             card.setToolTip_(f"{name}\n{under}")
             card.setAccessibilityElement_(True)
             card.setAccessibilityRole_(AppKit.NSAccessibilityButtonRole)
-            card.setAccessibilityLabel_(name if one is None else f"{name}, in use" if card.on else f"Use {name}")
+            card.setAccessibilityLabel_(name if one is None else f"{name}, {state[0].lower()}{state[1:]}" if card.on else f"Use {name}")
             card.setAccessibilityHelp_(under)
             card.setAccessibilityEnabled_(card.press is not None)
             self.sheet.addSubview_(card)
@@ -284,71 +295,38 @@ class VersionsPane:
                 self.sheet.addSubview_(dots)
                 self.dots[key] = dots
             self.cards[key] = card
-        return y + math.ceil(len(rows) / 4) * CARD_H + 4
+        return y + math.ceil(len(rows) / 4) * high + 4
 
     # --- what can be done with one
 
     def save(self) -> None:
-        ident = self.studio.save_version()
-        if ident:
-            self.name(ident)
+        self.studio.save_new()
 
     def _more(self, ident: str) -> None:
         one = versions.get(ident)
-        sender = self.dots.get(ident)                               # (a name just typed drew the cards anew: it is there now)
+        sender = self.dots.get(ident)                               # (something just typed may have drawn the cards anew: it is there now)
         if one is None or sender is None:
             return
         rows = [("Use it", lambda: self.studio.use(one, one["name"]))]
         if one["last"]:
             rows.append(("Keep it as a version", None if versions.full() else lambda: self._keep(ident)))
         else:
-            rows += [("Rename", lambda: self.name(ident)), ("Save how it is now here", lambda: self._replace(ident))]
+            rows += [("Rename", lambda: self.studio.rename_version(ident)), ("Save how it is now here", lambda: self._replace(ident))]
         self.studio._menu([*rows, None, ("Delete", lambda: self._delete(ident))], sender)
 
     def _keep(self, ident: str) -> None:
         one = versions.get(ident)
         if one is not None:
             self.studio.change_version(ident, {**one, "last": False})
-            self.name(ident)
+            self.studio.rename_version(ident)
 
     def _replace(self, ident: str) -> None:
         import time
         one = versions.get(ident)
         if one is not None:
-            self.studio.change_version(ident, {**one, **versions.now(), "at": time.time()})
+            self.studio.change_version(ident, {**one, **versions.now(), "at": time.time()}, go_on=True)
             self.studio.hint.setStringValue_(f"“{one['name']}” is how the notch is now. ⌘Z takes it back.")
 
     def _delete(self, ident: str) -> None:
         self.studio.change_version(ident, None)
         self.studio.hint.setStringValue_("Deleted. ⌘Z brings it back.")
-
-    def name(self, ident: str) -> None:
-        """Its name becomes a field, ready to type in."""
-        one, card = versions.get(ident), self.cards.get(ident)
-        if one is None or card is None:
-            return
-        field = AppKit.NSTextField.textFieldWithString_(one["name"])
-        at = card.frame().origin
-        field.setFrame_(AppKit.NSMakeRect(at.x + 1, at.y + PIC_H, CARD_W - 34, 21))
-        field.setFont_(AppKit.NSFont.systemFontOfSize_(12))
-        field.setAccessibilityLabel_("The version’s name")
-
-        def ended(f):
-            if self.naming is None or self.naming[1] is not field:
-                return
-            self.naming, name, now = None, versions.tidy(str(f.stringValue())), versions.get(ident)
-            field.removeFromSuperview()
-            if now is not None and name and name != now["name"]:
-                self.studio.change_version(ident, {**now, "name": name})
-            else:
-                self.shown = None
-                self.draw()
-        act = self.studio._act(ended)
-        field.setDelegate_(act)
-        objc.setAssociatedObject(field, "mint-act", act, objc.OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        self.sheet.addSubview_(field)
-        self.naming = ident, field
-        self.sheet.scrollRectToVisible_(card.frame())
-        window = self.view.window()
-        if window is not None:
-            window.makeFirstResponder_(field)

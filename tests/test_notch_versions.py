@@ -44,8 +44,21 @@ def studio():
 def _change():
     """Something of the user's in all three parts."""
     now = versions.now()
-    versions.put({"home": {**now["home"], "side": "battery"}, "boards": boards.add_board(now["boards"], {"name": "Mine", "items": []})[0],
+    versions.put({**now, "home": {**now["home"], "side": "battery"}, "boards": boards.add_board(now["boards"], {"name": "Mine", "items": []})[0],
                   "moments": moments.without(now["moments"], "web")})
+
+
+def _answer(studio, words, do=True):
+    """Type in the box that asks for a name, and press its button."""
+    asking = studio.asking
+    asking.field.setStringValue_(words)
+    if asking.field.currentEditor() is not None:
+        asking.field.currentEditor().setString_(words)
+    asking.end(do)
+
+
+def _look(key):
+    return next(look for look in versions.looks() if look["key"] == key)
 
 
 def _menu(rows):
@@ -87,9 +100,9 @@ def test_names_are_given_and_there_is_a_most():
     made = [versions.save(versions.now()) for _ in range(versions.MOST)]
     assert all(made) and len(set(made)) == versions.MOST and versions.full()
     assert versions.save(versions.now(), "One more") == ""
-    assert [v["name"] for v in versions.every()] == [f"Version {n}" for n in range(versions.MOST, 0, -1)]         # (the newest first)
+    assert [v["name"] for v in versions.every()] == [*(f"My notch {n}" for n in range(versions.MOST, 1, -1)), "My notch"]    # (the newest first)
     versions.put_back(made[0], None)
-    assert not versions.full() and versions.save(versions.now()) and "Version 1" in [v["name"] for v in versions.every()]
+    assert not versions.full() and versions.save(versions.now()) and "My notch" in [v["name"] for v in versions.every()]
 
 
 def test_what_is_replaced_is_kept_by_itself_three_times_and_only_when_it_is_nowhere_else():
@@ -110,7 +123,7 @@ def test_what_is_replaced_is_kept_by_itself_three_times_and_only_when_it_is_nowh
 @pytest.mark.parametrize("stored", [None, 3, {"a": 1}, [None, 3, "x", {}, {"id": 4}, {"id": "a b"}]])
 def test_whatever_was_stored_there_are_no_broken_versions(stored):
     prefs.set(versions.PREF, stored)
-    assert versions.every() == []
+    assert versions.every() == [] and not versions.is_saved(versions.now())
 
 
 def test_a_damaged_version_is_made_whole():
@@ -164,7 +177,7 @@ def test_using_a_look_keeps_what_was_and_undo_brings_it_back(studio):
     _change()
     before = versions.now()
     studio.show_versions(True)
-    look = versions.looks()[1]
+    look = _look("calm")
     studio.versions.cards[look["key"]].press()
     assert versions.same(versions.now(), look) and studio.versions.cards[look["key"]].on
     kept, = versions.every()
@@ -181,12 +194,15 @@ def test_saving_naming_replacing_and_deleting_can_be_taken_back(studio):
     studio.show_versions(True)
     pane = studio.versions
     pane.cards["save"].press()
+    assert versions.every() == [] and studio.asking.words() == "My notch"
+    _answer(studio, "First")
     one, = versions.every()
-    assert one["name"] == "Version 1" and pane.naming is not None
-    field = pane.naming[1]
-    field.setStringValue_("  For   work ")
-    field.delegate().fn(field)
-    assert versions.every()[0]["name"] == "For work" and pane.naming is None and one["id"] in pane.cards
+    assert one["name"] == "First" and one["id"] in pane.cards
+    studio.rename_version(one["id"])
+    assert studio.asking.words() == "First"
+    _answer(studio, "  For   work ")
+    one, = versions.every()
+    assert one["name"] == "For work" and studio.asking is None
     _change()
     pane._replace(one["id"])
     assert versions.same(versions.get(one["id"]), versions.now()) and versions.get(one["id"])["name"] == "For work"
@@ -197,7 +213,7 @@ def test_saving_naming_replacing_and_deleting_can_be_taken_back(studio):
     studio.undo()
     assert versions.every()[0]["name"] == "For work"
     studio.undo()
-    assert versions.every()[0]["name"] == "Version 1"
+    assert versions.every()[0]["name"] == "First"
     studio.undo()
     assert versions.every() == []
     for _ in range(4):
@@ -205,14 +221,14 @@ def test_saving_naming_replacing_and_deleting_can_be_taken_back(studio):
     assert versions.every() == []                                       # (saved, named, replaced and deleted again)
 
 
-def test_an_empty_name_leaves_the_old_one(studio):
-    studio.show_versions(True)
-    studio.versions.cards["save"].press()
-    field = studio.versions.naming[1]
-    field.setStringValue_("   ")
-    field.delegate().fn(field)
-    assert versions.every()[0]["name"] == "Version 1" and studio.versions.naming is None and len(studio.past) == 1
-    assert field.superview() is None
+def test_without_a_name_the_box_stays(studio):
+    studio.save()
+    asking = studio.asking
+    _answer(studio, "   ")
+    asking.typed()
+    assert studio.asking is asking and not asking.ok.isEnabled() and versions.every() == []
+    _answer(studio, "Mine")
+    assert studio.asking is None and asking.shade.superview() is None and versions.every()[0]["name"] == "Mine"
 
 
 def test_one_kept_by_itself_can_stay(studio):
@@ -221,7 +237,7 @@ def test_one_kept_by_itself_can_stay(studio):
     studio.use(versions.fresh(versions.looks()[0]), "Mint’s own")
     one, = versions.every()
     studio.versions._keep(one["id"])
-    assert not versions.get(one["id"])["last"] and studio.versions.naming[0] == one["id"]
+    assert not versions.get(one["id"])["last"] and studio.asking.words() == one["name"]
 
 
 def test_when_there_are_as_many_as_can_be_nothing_more_is_saved(studio):
@@ -339,8 +355,9 @@ def test_when_it_was():
 
 
 def test_what_it_has():
-    three = {"boards": [{"name": n} for n in ("A", "B", "C", "D")]}
-    assert notch_versions.what(three) == "A, B and 2 more" and notch_versions.what({"boards": three["boards"][:1]}) == "A"
+    three = {"boards": [{"name": n} for n in ("A", "B", "C", "D")], "show": {"boards": True, "apps": True}}
+    assert notch_versions.what(three) == "A, B and 2 more" and notch_versions.what({**three, "boards": three["boards"][:1]}) == "A"
+    assert notch_versions.what({**three, "show": {"boards": False, "apps": True}}) == "Home only"
 
 
 def test_every_card_can_be_drawn(studio):
@@ -358,9 +375,9 @@ def test_every_card_can_be_drawn(studio):
 def test_closing_with_the_versions_open_and_opening_again(studio):
     studio.show_versions(True)
     studio.versions.cards["save"].press()
-    studio.versions.naming[1].setStringValue_("Half typed")
+    studio.asking.field.setStringValue_("Half typed")
     studio.closed()
-    assert versions.every()[0]["name"] == "Half typed" and studio.versions is None
+    assert versions.every() == [] and studio.versions is None and studio.asking is None      # (closing isn't saving)
     studio._build()
     studio.refresh()
     assert not studio.gallery.isHidden()
@@ -379,19 +396,19 @@ def _three_kept(studio):
 
 def test_undo_brings_back_the_kept_one_that_a_switch_pushed_out(studio):
     kept = _three_kept(studio)
-    studio.use(versions.fresh(versions.looks()[1]), "Calm")
+    studio.use(versions.fresh(_look("calm")), "Calm")
     assert versions.every() != kept and len(versions.every()) == versions.MOST_LAST
     studio.undo()
     assert versions.every() == kept
     studio.undo(again=True)
-    assert versions.every() != kept and versions.same(versions.now(), versions.looks()[1])
+    assert versions.every() != kept and versions.same(versions.now(), _look("calm"))
 
 
 def test_a_deleted_one_comes_back_even_after_a_switch(studio):
     kept = _three_kept(studio)
     studio.show_versions(True)
     studio.versions._delete(kept[-1]["id"])
-    studio.use(versions.fresh(versions.looks()[1]), "Calm")
+    studio.use(versions.fresh(_look("calm")), "Calm")
     studio.undo()
     studio.undo()
     assert versions.every() == kept
@@ -411,16 +428,14 @@ def test_a_version_without_groups_has_the_ready_ones():
     assert versions.same(versions.now(), versions.get("v1"))
 
 
-def test_the_menu_of_a_version_opens_beside_it_also_while_a_name_is_typed(studio, monkeypatch):
+def test_the_menu_of_a_version_opens_beside_it(studio, monkeypatch):
     ident = versions.save(versions.now(), "Old one")
     studio.show_versions(True)
-    studio.versions.cards["save"].press()
-    studio.versions.naming[1].setStringValue_("New")
     at = []
     monkeypatch.setattr(studio, "_menu", lambda rows, sender: at.append((_menu(rows), sender)))
     studio.versions.dots[ident].target().fire_(studio.versions.dots[ident])
     (rows, sender), = at
-    assert sender.window() is studio.window and "Rename" in rows and versions.every()[0]["name"] == "New"
+    assert sender.window() is studio.window and {"Use it", "Rename", "Save how it is now here", "Delete"} <= set(rows)
 
 
 def _key(letter, code):
@@ -430,7 +445,7 @@ def _key(letter, code):
 
 def test_the_cards_work_with_the_keyboard(studio):
     studio.show_versions(True)
-    look = versions.looks()[1]["key"]
+    look = _look("calm")["key"]
     card = studio.versions.cards[look]
     assert card.canBecomeKeyView() and studio.window.makeFirstResponder_(card)
     card.keyDown_(_key(" ", 49))
@@ -443,7 +458,7 @@ def test_escape_ends_the_name_then_closes_the_versions(studio):
     studio.show_versions(True)
     studio.versions.cards["save"].press()
     studio.window.cancelOperation_(None)
-    assert studio.versions is not None and studio.versions.naming is None
+    assert studio.versions is not None and studio.asking is None and versions.every() == []
     studio.catcher.keyDown_(_key("\x1b", 53))                             # (the stage has the keyboard)
     assert studio.versions is None
     studio.show_versions(True)
@@ -468,3 +483,285 @@ def test_the_tab_key_reaches_the_cards(studio):
         seen.append(view)
         view = view.nextKeyView()
     assert any(view is studio.versions.cards[versions.FIRST] for view in seen), [type(v).__name__ for v in seen]
+
+
+# --- Save, and the switches ---------------------------------------------------------------------------------------------------------------------------
+
+def test_save_asks_for_a_name_once_and_then_goes_on_with_that_version(studio):
+    assert studio.keep.title() == "Save" and studio.keep.isEnabled()
+    studio.keep.target().fire_(studio.keep)
+    _answer(studio, "Mine")
+    one, = versions.every()
+    assert studio.keep.title() == "Saved" and not studio.keep.isEnabled() and versions.in_use()["id"] == one["id"]
+    studio.take_off(studio.now["items"][0]["id"])
+    assert studio.keep.title() == "Save" and studio.keep.isEnabled() and "“Mine”" in str(studio.hint.stringValue())
+    studio.keep.target().fire_(studio.keep)
+    assert studio.asking is None and studio.keep.title() == "Saved"
+    kept, = versions.every()
+    assert kept["id"] == one["id"] and versions.same(kept, versions.now()) and not versions.same(kept, one)
+    studio.undo()
+    assert versions.same(versions.every()[0], one) and studio.keep.title() == "Save"
+    studio.undo()
+    assert versions.same(versions.now(), one) and studio.keep.title() == "Saved"
+
+
+def test_save_goes_on_with_the_version_that_was_picked(studio):
+    first = versions.save(versions.now(), "First")
+    boards.save(boards.add_board(boards.all_boards())[0])
+    second = versions.save(versions.now(), "Second")
+    studio.refresh()
+    studio.use(versions.get(first), "First")
+    assert versions.in_use()["id"] == first
+    studio.take_off(studio.now["items"][0]["id"])
+    studio.save()
+    assert versions.same(versions.get(first), versions.now()) and not versions.same(versions.get(second), versions.now())
+    studio.undo()
+    studio.undo()
+    studio.undo()
+    assert versions.in_use()["id"] == second and versions.same(versions.now(), versions.get(second))
+
+
+def test_after_a_ready_one_save_asks_again(studio):
+    ident = versions.save(versions.now(), "Mine")
+    before = versions.get(ident)
+    studio.use(versions.fresh(_look("calm")), "Calm")
+    studio.save()
+    assert studio.asking is not None
+    _answer(studio, "Quiet")
+    assert versions.get(ident) == before and [v["name"] for v in versions.every()] == ["Quiet", "Mine"]
+
+
+def test_saving_into_one_from_its_menu_goes_on_with_it(studio):
+    ident = versions.save(versions.now(), "Mine")
+    versions.save({**versions.now(), "show": {"boards": False, "apps": True}}, "Other")
+    studio.show_versions(True)
+    studio.versions._replace(ident)
+    assert versions.in_use()["id"] == ident
+
+
+def test_with_as_many_as_can_be_save_says_so(studio):
+    for n in range(versions.MOST):
+        versions.save({**versions.now(), "show": {"boards": False, "apps": n % 2 == 0}})
+    prefs.set(versions.ON, "")
+    studio.save()
+    assert studio.asking is None and studio.versions is not None and "most" in str(studio.hint.stringValue())
+
+
+@pytest.mark.parametrize("on, key", [("everyday", "boards"), ("coding", "apps")])
+def test_a_part_is_switched_off_and_on_in_the_window(studio, on, key):
+    prefs.set(moments.FOLLOW, True)
+    studio.pick(on if key == "apps" else boards.current()["id"])
+    before = versions.now()
+    studio.power.setState_(0)
+    studio.power.target().fire_(studio.power)
+    assert prefs.get(versions.SHOW[key]) is False and studio.off and studio.gallery.isHidden() and not studio.nothing.isHidden()
+    assert studio.side.isHidden() and studio.dots is None and studio.sizes.isHidden() and "off" in str(studio.hint.stringValue())
+    x, y, w, h = studio.box(studio.now["items"][0]["id"])
+    studio.down(x + 3, y + 3)                                           # (its × is there, but not now)
+    studio.up(x + 3, y + 3)
+    assert studio.held is None and studio.picked == "" and versions.now() == {**before, "show": {**before["show"], key: False}}
+    button = next(v for v in studio.nothing.subviews() if isinstance(v, AppKit.NSButton))
+    button.target().fire_(button)
+    assert versions.now() == before and not studio.gallery.isHidden() and studio.nothing.isHidden() and studio.power.state() == 1
+    studio.undo()
+    assert studio.off
+    studio.undo()
+    assert not studio.off and versions.now() == before
+
+
+def test_the_gallery_is_as_wide_as_there_is_room(studio):
+    prefs.set(moments.FOLLOW, True)
+    wide = studio.gallery.frame().size.width
+    studio.pick("coding")
+    narrow = studio.gallery.frame().size.width
+    studio.switch(False)
+    studio.pick(boards.current()["id"])
+    assert narrow < wide == studio.gallery.frame().size.width
+    studio.select(studio.now["items"][0]["id"])                         # (the options come: the kinds make room)
+    assert studio.gallery.frame().size.width == narrow
+    kinds = studio.kinds.frame()
+    assert kinds.origin.x + kinds.size.width <= studio.side.frame().origin.x
+    assert kinds.origin.x >= studio.power_words.frame().origin.x + studio.power_words.attributedStringValue().size().width
+
+
+def test_just_home_is_the_plain_notch_and_undo_brings_the_rest_back(studio):
+    prefs.set(moments.FOLLOW, True)
+    studio.refresh()
+    before, board = versions.now(), studio.on
+    studio.use(versions.fresh(_look("just_home")), "Just Home")
+    assert not notch_board.available() and prefs.get(moments.FOLLOW) is False and studio.at_home and studio.icons[1].isHidden()
+    studio.undo()
+    assert versions.now() == before and studio.on == board and notch_board.available() and not studio.icons[1].isHidden()
+
+
+def test_as_mint_comes_home_has_the_calendar_with_every_app():
+    assert home.now()["side"] == "calendar" and moments.now("com.spotify.client") is None and moments.now("com.apple.Terminal") is None
+    assert versions.same(versions.now(), versions.usual())
+
+
+def test_a_version_from_before_the_switches_leaves_them_alone(studio):
+    prefs.set(versions.PREF, [{"id": "v1", "name": "Old", "at": 5}])
+    assert versions.get("v1")["show"] == {"boards": True, "apps": False} == versions.usual()["show"] == versions.looks()[0]["show"]
+    prefs.set(moments.FOLLOW, True)
+    _change()
+    studio.use(versions.get("v1"), "Old")
+    assert prefs.get(moments.FOLLOW) is True
+
+
+def test_a_click_elsewhere_ends_the_typing_but_not_the_question(studio):
+    studio.change_board({**studio.now, "items": [{"id": "w1", "w": "counter", "size": "1x1", "set": {}}]})
+    studio.select("w1")
+    field = next(v for v in studio.side.subviews()[0].documentView().subviews() if isinstance(v, AppKit.NSTextField) and v.isEditable())
+    studio.window.makeFirstResponder_(field)
+    field.currentEditor().setString_("Coffee")
+    inside = field.convertPoint_toView_(AppKit.NSMakePoint(5, 5), None)
+
+    def click(at):
+        return types.SimpleNamespace(locationInWindow=lambda: at)
+    assert not studio.clicked_away(click(inside)) and studio.clicked_away(click(AppKit.NSMakePoint(500, 500)))
+    studio.put_in()
+    assert studio.now["items"][0]["set"] == {"what": "Coffee"}
+    studio.save()
+    assert not studio.clicked_away(click(AppKit.NSMakePoint(5, 5)))
+
+
+def test_return_saves_and_escape_does_not(studio):
+    studio.save()
+    asking = studio.asking
+    assert asking.keeper.control_textView_doCommandBySelector_(asking.field, None, "cancelOperation:")
+    assert studio.asking is None and versions.every() == []
+    studio.save()
+    asking = studio.asking
+    assert asking.keeper.control_textView_doCommandBySelector_(asking.field, None, "insertNewline:")
+    assert studio.asking is None and versions.every()[0]["name"] == "My notch"
+    asking.end(True)                                                    # (twice: once)
+    assert len(versions.every()) == 1
+
+
+def test_of_two_that_are_the_same_save_goes_on_with_the_one_that_was_clicked(studio):
+    work, travel = versions.save(versions.now(), "Work"), versions.save(versions.now(), "Travel")
+    studio.show_versions(True)
+    studio.versions.cards[work].press()
+    assert versions.in_use()["id"] == work and studio.versions.cards[work].on and not studio.versions.cards[travel].on
+    studio.show_versions(False)
+    studio.take_off(studio.now["items"][0]["id"])
+    studio.save()
+    assert versions.same(versions.get(work), versions.now()) and not versions.same(versions.get(travel), versions.now())
+
+
+def test_a_ready_one_that_is_the_same_is_not_saved_into_the_users(studio):
+    work = versions.save(versions.now(), "Work")
+    before = versions.get(work)
+    studio.show_versions(True)
+    studio.versions.cards[versions.FIRST].press()
+    studio.take_off(studio.now["items"][0]["id"])
+    studio.save()
+    assert studio.asking is not None and versions.get(work) == before
+
+
+def test_what_became_like_another_version_can_still_be_saved_into_its_own(studio):
+    one = versions.save(versions.now(), "One")
+    studio.take_off(studio.now["items"][0]["id"])
+    versions.save(versions.now(), "Two")
+    studio.use(versions.get(one), "One")
+    studio.take_off(studio.now["items"][0]["id"])
+    assert studio.keep.title() == "Save"
+    studio.save()
+    assert versions.same(versions.get(one), versions.now()) and studio.keep.title() == "Saved"
+
+
+def test_undo_leaves_the_other_switch_as_settings_put_it(studio):
+    studio.switch(False)
+    prefs.set(moments.FOLLOW, True)
+    studio.undo()
+    assert notch_board.available() and prefs.get(moments.FOLLOW) is True
+
+
+def test_a_ready_one_leaves_following_the_apps_alone_unless_it_is_about_that(studio):
+    prefs.set(moments.FOLLOW, True)
+    studio.show_versions(True)
+    studio.versions.cards["calm"].press()
+    assert prefs.get(moments.FOLLOW) is True and studio.versions.cards["calm"].on
+    prefs.set(moments.FOLLOW, False)
+    studio.refresh()
+    assert studio.versions.cards["calm"].on
+    studio.versions.cards["full"].press()
+    assert prefs.get(moments.FOLLOW) is True
+    studio.versions.cards[versions.FIRST].press()
+    assert prefs.get(moments.FOLLOW) is False
+
+
+def test_what_is_off_can_not_be_changed_with_the_keyboard_or_voiceover_either(studio):
+    boards.save(boards.add_board(boards.all_boards())[0])
+    boards.pick("b1")
+    studio.refresh()
+    first = studio.now["items"][0]["id"]
+    assert studio.spoken()
+    studio.switch(False)
+    before = versions.now(), prefs.get(boards.NOW)
+    assert studio.spoken() == []
+    studio.select(first)
+    assert studio.picked == ""
+    studio.take_off(first)
+    studio.nudge(1)
+    studio.turn(1)
+    assert (versions.now(), prefs.get(boards.NOW)) == before
+
+
+def test_the_keyboard_stays_in_the_question(studio):
+    studio.show_versions(True)
+    studio.take_off(studio.now["items"][0]["id"])
+    studio.save()
+    asking, seen, view = studio.asking, [], studio.asking.field
+    studio.window.displayIfNeeded()
+    for _ in range(6):
+        view = view.nextKeyView()
+        seen.append(view)
+    assert all(any(view is one for one in (asking.field, asking.no, asking.ok)) for view in seen) and studio.spoken() == []
+    before = versions.now()
+    studio.window.makeFirstResponder_(asking.no)
+    undo = AppKit.NSEvent.keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode_(
+        AppKit.NSEventTypeKeyDown, (0, 0), AppKit.NSEventModifierFlagCommand, 0, 0, None, "z", "z", False, 6)
+    studio.window.performKeyEquivalent_(undo)
+    assert versions.now() == before
+    asking.end(False)
+    studio.window.performKeyEquivalent_(undo)
+    assert versions.now() != before and studio.window.autorecalculatesKeyViewLoop()
+
+
+def test_a_click_on_the_board_that_is_on_leaves_it_on(studio):
+    chip = next(v for v in studio.bar.subviews() if isinstance(v, AppKit.NSButton) and str(v.title()) == studio.now["name"])
+    chip.setState_(0)                                                   # (what the click itself does)
+    chip.target().fire_(chip)
+    assert chip.state() == 1 and chip.window() is not None
+
+
+def test_the_ready_ones_follow_a_switch_that_settings_turned(studio):
+    _change()
+    studio.show_versions(True)
+    prefs.set(moments.FOLLOW, True)
+    studio.from_outside()
+    studio.versions.cards["calm"].press()
+    assert prefs.get(moments.FOLLOW) is True
+
+
+def test_a_version_from_before_the_switches_can_be_saved_with_them(studio):
+    prefs.set(versions.PREF, [{"id": "v1", "name": "Old", "at": 5}])
+    versions.go_on("v1")
+    studio.switch(False)
+    assert studio.keep.title() == "Save"
+    studio.save()
+    assert studio.keep.title() == "Saved" and versions.get("v1")["show"]["boards"] is False
+    prefs.set("notch_boards_on", True)
+    assert versions.get("v1")["show"]["boards"] is False
+
+
+def test_only_the_one_that_save_goes_on_with_says_in_use(studio):
+    one = versions.save(versions.now(), "One")
+    studio.take_off(studio.now["items"][0]["id"])
+    two = versions.save(versions.now(), "Two")
+    studio.show_versions(True)
+    assert studio.versions.cards[two].accessibilityLabel() == "Two, in use"
+    versions.go_on(one)
+    studio.refresh()
+    assert studio.versions.cards[two].accessibilityLabel() == "Two, like this now"

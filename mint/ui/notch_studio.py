@@ -6,10 +6,11 @@
     │  music …      next events …                     │      × or out of the notch to take it off;
     │  clock  timer  sound                            │◢     the notch's own corner makes it wider and taller
     └─────────────────────────────────────────────────┘
-     [Boards|With apps]  Home  Everyday  Work  +            Home and the boards, or what Home shows with which apps      [Versions]
+     [Home|Boards|With apps]  Everyday  Work  +  ···         the boards, or what Home shows with which apps     [Versions] [Save]
      [gallery: every widget, drawn as it looks]  [options of the one that is picked]      (or the versions: notch_versions.py)
 
-What is changed is saved at once and the real notch follows (notch_board listens to the setting); ⌘Z takes it back.
+What is changed is in the real notch at once (notch_board listens to the setting); ⌘Z takes it back. Save keeps all of it as a version
+under a name. The boards, and following the apps, each have a switch: off, the window says so and offers nothing to arrange.
 The preview is notch_board.Board, so it can't look different from the notch. Home is on the stage like a board, with Mint and its
 round buttons drawn where they are (home_stage.py); so is a group of apps (mint/widgets/moments.py), which is Home with its own
 widgets. Nothing runs while the window is closed.
@@ -32,6 +33,7 @@ from mint.ui import gfx, home_stage, kinetics, look, notch_board
 from mint.ui.card_view import MintCardView
 from mint.ui.notch_board import CELL_H, GAP, SIDE, TOP, Board, Item, board_height, board_width, cell_of
 from mint.ui.notch_versions import VersionsPane
+from mint.ui.studio_ask import Ask
 from mint.widgets import boards, home, kit, moments, versions
 
 log = logging.getLogger("mint.ui.notch_studio")
@@ -49,6 +51,9 @@ SYMBOLS = (("sparkles", "Sparkles"), ("sun.max.fill", "Sun"), ("bolt.fill", "Bol
            ("lightbulb.fill", "Light"), ("camera.fill", "Camera"), ("rectangle.3.group", "Windows"), ("star.fill", "Star"))
 UNDO = 60
 FULL_HOME = "Home is full. Take something off, or make it wider."
+SWITCHES = {"boards": "Boards in the notch", "apps": "Follow the app I use"}
+OFF = {"boards": ("Your boards are off", "The notch shows Home, without the tab for boards. What you made is kept."),
+       "apps": ("The notch doesn’t follow your apps", "Home is the same with every app. Turned on, it shows the sound with Spotify, your agents with the Terminal, and so on.")}
 VERSIONS, APPS = "versions", "apps"      # open_studio(board=...): the window with the versions, or the first group of apps
 
 
@@ -67,11 +72,17 @@ class MintStudioWindow(AppKit.NSWindow):
         if self.owner is not None:
             self.owner.escape()
 
+    def sendEvent_(self, event):
+        # A click anywhere else ends what is being typed, also one on nothing: first, so that it lands on what is there then.
+        if event.type() == AppKit.NSEventTypeLeftMouseDown and self.owner is not None and self.owner.clicked_away(event):
+            self.owner.put_in()
+        objc.super(MintStudioWindow, self).sendEvent_(event)
+
     def performKeyEquivalent_(self, event):
         keys = event.modifierFlags() & AppKit.NSEventModifierFlagDeviceIndependentFlagsMask
         letter = (event.charactersIgnoringModifiers() or "").lower()
         if keys & AppKit.NSEventModifierFlagCommand and self.owner is not None:
-            if letter == "z" and not isinstance(self.firstResponder(), AppKit.NSTextView):
+            if letter == "z" and self.owner.asking is None and not isinstance(self.firstResponder(), AppKit.NSTextView):
                 self.owner.undo(bool(keys & AppKit.NSEventModifierFlagShift))
                 return True
             if letter == "w":
@@ -262,6 +273,8 @@ class Studio:
         self.window = None
         self.on = ""                             # the id of the board on the stage (home.ID: Home), or of a group of apps
         self.versions = None                     # the versions, while they show instead of the gallery
+        self.asking = None                       # the question for a name, while it is there
+        self.saved = False                       # is the notch as it is now kept as a version?
         self.shown = None                        # what the stage shows: _outside() at that moment
         self.past, self.future = [], []
         self.picked = self.over = ""             # item ids
@@ -270,6 +283,7 @@ class Studio:
         self.group = ""
         self.sky = self.hint = None
         self.tiles: list = []
+        self._wide = 0.0                         # how wide the gallery was filled
 
     # --- the window ---------------------------------------------------------------------------------------------------------------
 
@@ -277,6 +291,7 @@ class Studio:
         _follow()
         if self.window is None:
             self._build()
+        self._no_question()
         self.put_in()
         self.where_to_begin(board)
         self.show_versions(board == VERSIONS)
@@ -289,6 +304,8 @@ class Studio:
 
     def where_to_begin(self, board: str) -> None:
         board = moments.every()[0]["id"] if board == APPS else board
+        if not board and not notch_board.available():
+            board = home.ID                                 # (no boards in the notch: what it does show)
         self.on = board if board == home.ID or any(m["id"] == board for m in moments.every()) else ""
 
     def seen(self) -> bool:
@@ -311,9 +328,34 @@ class Studio:
         return control
 
     def put_in(self) -> None:
-        """Whatever is being typed in a field is saved, where it belongs, before anything else changes."""
-        if self.window is not None and isinstance(self.window.firstResponder(), AppKit.NSTextView):
+        """Whatever is being typed in a field is saved, where it belongs, before anything else changes. (Not a name that is asked for.)"""
+        if self.asking is None and self.window is not None and isinstance(self.window.firstResponder(), AppKit.NSTextView):
             self.window.makeFirstResponder_(self.catcher)
+
+    def clicked_away(self, event) -> bool:
+        """Is something being typed, and was this click outside its field?"""
+        typing = self.window.firstResponder()
+        if self.asking is not None or not isinstance(typing, AppKit.NSTextView):
+            return False
+        field = typing.delegate()
+        return isinstance(field, AppKit.NSView) and not AppKit.NSPointInRect(field.convertPoint_fromView_(event.locationInWindow(), None),
+                                                                             field.bounds())
+
+    def ask(self, title: str, words: str, name: str, button: str, done) -> None:
+        """A box over the window asks for a name; done(name) with what was typed."""
+        self.put_in()
+        self._let_go()
+        self._no_question()
+
+        def closed():
+            self.asking = None
+            if self.window is not None:
+                self.window.makeFirstResponder_(self.catcher)
+        self.asking = Ask(self.root, title, words, name, button, done, closed)
+
+    def _no_question(self) -> None:
+        if self.asking is not None:
+            self.asking.end(False)
 
     def _build(self) -> None:
         style = AppKit.NSWindowStyleMaskTitled | AppKit.NSWindowStyleMaskClosable | AppKit.NSWindowStyleMaskMiniaturizable \
@@ -352,10 +394,12 @@ class Studio:
         self._gallery()
         self.side = MintStudioFlat.alloc().initWithFrame_(AppKit.NSMakeRect(W - INSPECT_W, 0, INSPECT_W, LOW_H))
         self.low.addSubview_(self.side)
+        self._switches()
         window.center()
 
     def closed(self) -> None:
         """What was being typed is kept, and nothing of the window stays in memory."""
+        self._no_question()
         if self.window is not None:
             self.window.makeFirstResponder_(None)
             self.show_versions(False)
@@ -375,8 +419,8 @@ class Studio:
         window.setContentView_(None)
         self.mint = self.board = self.root = self.stage = self.catcher = self.bar = self.low = self.side = self.shape = None
         self.gallery = self.kinds = self.sheet = self.every = self.front = self.sizes = self.hint = self.sky = self._list = None
-        self.more = self.dots = None
-        self.icons, self._narrow, self._scrolled, self._names, self.shown = [], None, ("", 0), None, None
+        self.more = self.dots = self.keep = self.power = self.power_words = self.nothing = None
+        self.icons, self._scrolled, self._names, self.shown = [], ("", 0), None, None
         self.past, self.future, self.picked, self.over, self.ring, self.held = [], [], "", "", "", None
 
     # --- the stage: a calm desktop with the notch on it ----------------------------------------------------------------------------------
@@ -481,6 +525,16 @@ class Studio:
         return self.at_home or self.with_apps is not None
 
     @property
+    def part(self) -> str:
+        """Which of the switches is about what is on the stage ("" = Home, which is always there)."""
+        return "" if self.at_home else "apps" if self.with_apps is not None else "boards"
+
+    @property
+    def off(self) -> bool:
+        """Is what is on the stage switched off? Then it is pale, and nothing of it can be changed."""
+        return bool(self.part) and prefs.get(versions.SHOW[self.part]) is False
+
+    @property
     def now(self) -> dict:
         """What is on the stage: Home, a group of apps (Home with its widgets), or a board. (The notch may have gone on to another
         board this moment: from_outside.)"""
@@ -499,7 +553,7 @@ class Studio:
         from mint.ui.notch import beside
         every = versions.now()
         return every, boards.current()["id"], notch_board.available(), bool(prefs.get("notch_mode")), beside(every["home"]["side"]), \
-            prefs.voice(), prefs.hears(), prefs.get(moments.FOLLOW), prefs.get(versions.PREF)
+            prefs.voice(), prefs.hears(), prefs.get(moments.FOLLOW), prefs.get(versions.PREF), prefs.get(versions.ON)
 
     def from_outside(self) -> None:
         """Main thread: a board was changed or picked somewhere else, such as a swipe in the notch. The stage follows."""
@@ -520,18 +574,21 @@ class Studio:
             for one in self.board.items.values():
                 one.view.setAlphaValue_(1.0)
 
-    def change(self, new: dict, keep: bool = True, side: bool = True, kept: tuple = ()) -> bool:
+    def change(self, new: dict, keep: bool = True, side: bool = True, kept: tuple = (), to: str = "") -> bool:
         """The notch is arranged like this from now on (as versions.now() gives it). side: the options are drawn again too.
-        kept: (the stored versions before this step), when it changed those too. -> did anything change?"""
+        kept: the stored versions before this step (versions.stored()), when it changed those too. to: what
+        is on the stage after it. -> did anything change?"""
         before = versions.now()
         if new == before:
             return False
         ident = self.now["id"]
         versions.put(new)
         if keep or not self.past:
-            self._step((before, ident, versions.now(), *(kept or (prefs.get(versions.PREF),)), prefs.get(versions.PREF)))
+            self._step((before, ident, versions.now(), kept or versions.stored(), versions.stored()))
         else:                                               # (one drag: one step, that ends here)
             self.past[-1] = (*self.past[-1][:2], versions.now(), *self.past[-1][3:])
+        if to:
+            self._go_to(to)
         self.refresh(moving=True, side=side)
         return True
 
@@ -560,25 +617,52 @@ class Studio:
             return self.change({**every, "home": home.clean(board)}, keep, side)
         return self.change({**every, "moments": moments.with_one(every["moments"], board)}, keep, side)
 
-    def change_version(self, ident: str, one: dict | None) -> None:
-        """A version is saved, renamed, replaced or (None) deleted: that can be taken back too."""
+    def change_version(self, ident: str, one: dict | None, go_on: bool = False) -> None:
+        """A version is saved, renamed, replaced or (None) deleted: that can be taken back too. go_on: it is the one in use now."""
         self._let_go()
-        kept = prefs.get(versions.PREF)
+        kept = versions.stored()
         versions.put_back(ident, one)
-        self._step((None, "", None, kept, prefs.get(versions.PREF)))
+        if go_on:
+            versions.go_on(ident)
+        self._step((None, "", None, kept, versions.stored()))
         self.refresh()
 
-    def save_version(self) -> str:
-        """How it is now becomes a version. -> its id ("" = there are as many as can be)."""
+    def save(self) -> None:
+        """The button: the version in use is like this now. When there is none yet, it asks for a name."""
         self.put_in()
         self._let_go()
-        kept, ident = prefs.get(versions.PREF), versions.save(versions.now())
-        if not ident:
-            return ""
-        self._step((None, "", None, kept, prefs.get(versions.PREF)))
-        self.refresh()
-        self.hint.setStringValue_("Saved. Give it a name, or just go on.")
-        return ident
+        one = versions.in_use()
+        if one is None:
+            self.save_new()
+            return
+        self.change_version(one["id"], {**one, **versions.now(), "at": time.time()})
+        self.hint.setStringValue_(f"Saved in “{one['name']}”.")
+
+    def save_new(self) -> None:
+        """How it is now, under a name of its own."""
+        if versions.full():
+            self.show_versions(True)
+            self.hint.setStringValue_(f"{versions.MOST} versions is the most: delete one first.")
+            return
+        self.ask("Save your notch", "Come back to it any time, under Versions.", versions.free_name(), "Save", self._save_as)
+
+    def _save_as(self, name: str) -> None:
+        kept = versions.stored()
+        ident = versions.save(versions.now(), name)
+        if ident:
+            self._step((None, "", None, kept, versions.stored()))
+            self.refresh()
+            self.hint.setStringValue_(f"Saved as “{versions.get(ident)['name']}”. You find it under Versions.")
+
+    def rename_version(self, ident: str) -> None:
+        one = versions.get(ident)
+        if one is not None:
+            self.ask("Rename this version", "The name you find it by.", one["name"], "Rename", lambda name: self._version_name(ident, name))
+
+    def _version_name(self, ident: str, name: str) -> None:
+        one, name = versions.get(ident), versions.tidy(name)
+        if one is not None and name != one["name"]:
+            self.change_version(ident, {**one, "name": name})
 
     def undo(self, again: bool = False) -> None:
         self.put_in()
@@ -589,14 +673,14 @@ class Studio:
             return
         before, ident, after, kept, since = here.pop()
         if kept != since:
-            prefs.set(versions.PREF, kept)
+            versions.restore(kept)
         if before is None:
             there.append((None, "", None, since, kept))
             self.refresh()
             return
         now, was = versions.now(), self.now["id"]
         # Only what that step changed goes back: Settings may have changed something else since.
-        versions.put({"home": {**now["home"], **{k: v for k, v in before["home"].items() if v != after["home"][k]}},
+        versions.put({**{k: {**now[k], **{one: v for one, v in before[k].items() if v != after[k][one]}} for k in ("home", "show")},
                       **{k: before[k] if before[k] != after[k] else now[k] for k in ("boards", "moments")}})
         there.append((now, was, versions.now(), since, kept))
         self._go_to(ident)
@@ -609,7 +693,10 @@ class Studio:
         if not self.homely:
             self.on = boards.current()["id"]
         self.shown = self._outside()
-        now = self.now
+        now, off = self.now, self.off
+        self.saved = self.held is None and versions.is_saved(versions.now())
+        if off:
+            self.picked = ""
         own = not self.homely or now["side"] == "widgets"
         self.board.show(now if own else {**now, "items": []}, moving=moving)
         self.board.view.setHidden_(not own)
@@ -625,14 +712,20 @@ class Studio:
             Quartz.CATransaction.setDisableActions_(True)
             self.shape.setPath_(path)
             Quartz.CATransaction.commit()
-        for art, x in zip(self.icons, ((W - w) / 2 + 14, (W - w) / 2 + 46, (W - w) / 2 + 78, (W + w) / 2 - 38)):
+        tabs = not self.homely or notch_board.available()                    # (without boards the notch has no tab for them)
+        self.icons[1].setHidden_(not tabs)
+        for art, x in zip(self.icons, ((W - w) / 2 + 14, (W - w) / 2 + 46, (W - w) / 2 + (78 if tabs else 46), (W + w) / 2 - 38)):
             art.setFrameOrigin_(AppKit.NSMakePoint(x, 9))
         for art, on in zip(self.icons, (self.homely, not self.homely, False, False)):
             art.setContentTintColor_(AppKit.NSColor.colorWithWhite_alpha_(1.0, 0.9 if on else 0.35))
         if self.picked not in self.board.items:
             self.picked = ""
+        self.board.view.setAlphaValue_(0.3 if off else 1.0)
+        self.mint.view.setAlphaValue_(0.3 if off else 1.0)
+        self.sizes.setHidden_(off)
         self._size_buttons()
         self._bar()
+        self._low()
         if side:
             self._inspector()
         self._hint()
@@ -645,12 +738,17 @@ class Studio:
     def _hint(self) -> None:
         if not prefs.get("notch_mode"):
             words = f"{prefs.name()} isn’t in the notch yet: boards show there."
+        elif self.off:
+            words = "This is off. What you made is kept."
+        elif self.with_apps is not None and not self.with_apps["on"]:
+            words = "This group is off: Home stays as it is with these apps."
+        elif self.past and not self.saved and self.held is None:
+            one = versions.in_use()
+            words = "It is in your notch now. " + (f"Save keeps it in “{one['name']}”." if one is not None else "Save keeps it under a name.")
         elif self.with_apps is not None:
             words = self._group_words(self.with_apps)
         elif self.at_home:
             words = "Drag the round buttons to put them in order. Drag a widget here to have it beside " + prefs.name() + "."
-        elif not notch_board.available():
-            words = "Boards are off in the notch. Settings ▸ Customize notch ▸ Your boards turns them on."
         elif self.board.view.tall:
             words = "Not all of it shows at once: scroll, or pull the notch’s corner down."
         elif self.now["items"]:
@@ -661,10 +759,6 @@ class Studio:
 
     @staticmethod
     def _group_words(group: dict) -> str:
-        if prefs.get(moments.FOLLOW) is False:
-            return "This is off for all apps. Settings ▸ Customize notch ▸ Follow the app I use turns it on."
-        if not group["on"]:
-            return "This group is off: Home stays as it is with these apps."
         return "Home shows these widgets while one of its apps is in front." if group["items"] else \
             "Click a widget below, or drag it here. Without one, Home stays as it is."
 
@@ -705,6 +799,8 @@ class Studio:
         return math.hypot(x - px, y - py) <= by
 
     def pointed(self, x: float, y: float) -> None:
+        if self.off:
+            return
         over = self.under(x, y)
         cursor = AppKit.NSCursor.arrowCursor()
         if self._pulls(x, y) or self._on_handle(x, y):
@@ -769,7 +865,7 @@ class Studio:
             one = self.board.items[ident]
             if one.widget is not None and len(one.widget.sizes) > 1:
                 self._bracket(x + w - 5, y + h - 5, 9, mint if ident == self.picked else white.colorWithAlphaComponent_(0.7))
-        if self._can_pull():
+        if self._can_pull() and not self.off:
             self._bracket(*self.corner(), 16, white.colorWithAlphaComponent_(0.55))
 
     @staticmethod
@@ -786,6 +882,8 @@ class Studio:
 
     def down(self, x: float, y: float) -> None:
         self.held = None
+        if self.off:
+            return
         gone, pulled = self._on_cross(x, y), self._on_handle(x, y)
         ring = self.mint.under(x, y) if self.at_home else ""
         if gone:
@@ -874,6 +972,12 @@ class Studio:
             held["kept"] = True
 
     def up(self, x: float, y: float) -> None:
+        held = self.held
+        self._up(x, y)
+        if held is not None and held.get("kept"):
+            self.refresh(side=False)                        # (the drag is over: is it saved, and what can be done now?)
+
+    def _up(self, x: float, y: float) -> None:
         held, self.held = self.held, None
         if held is None or held["what"] != "item" or not held["moved"]:
             return
@@ -910,12 +1014,14 @@ class Studio:
             self.ghost = None
 
     def take_off(self, ident: str, keep: bool = True) -> None:
-        if ident not in self.board.items:
+        if ident not in self.board.items or self.off:
             return
         self.picked = self.over = self.ring = ""
         self.change_board(boards.remove(self.now, ident), keep=keep)
 
     def nudge(self, by: int) -> None:
+        if self.off:
+            return
         ids = [i["id"] for i in self.now["items"]]
         if self.at_home and self.ring and not self.picked:
             self.move_round(self.ring, by)
@@ -934,15 +1040,16 @@ class Studio:
         self._once(held, boards.resize(now, now["cols"] if cols is None else cols, now["rows"] if rows is None else rows))
 
     def escape(self) -> None:
-        """Esc: what is being typed is done, then the versions close, then nothing is picked."""
-        if self.versions is not None and self.versions.naming is not None:
-            self.put_in()
+        """Esc: the question goes, or the versions close, or nothing is picked any more."""
+        if self.asking is not None:
+            self._no_question()
         elif self.versions is not None:
             self.show_versions(False)
         else:
             self.select("")
 
     def select(self, ident: str) -> None:
+        ident = "" if self.off else ident
         if ident and self.versions is not None:
             self.show_versions(False)                       # (its options are there)
         if ident != self.picked:
@@ -953,6 +1060,8 @@ class Studio:
     def spoken(self) -> list:
         """For VoiceOver: the widgets, each to pick."""
         from mint.ui.card_view import MintCardElement
+        if self.off or self.asking is not None:
+            return []
         out = self.mint.spoken(self.move_round, self.catcher) if self.at_home else []
         for ident, one in self.board.items.items():
             x, y, w, h = self.box(ident)
@@ -999,10 +1108,14 @@ class Studio:
             tile.removeFromSuperview()
         self.tiles = []
 
+    def _room(self) -> float:
+        """How wide the gallery is: the options have the right side while there are any."""
+        return W - (INSPECT_W if not self.off and (self.picked or self.homely) else 0)
+
     def _fill(self, group: str | None = None) -> None:
         self.group = self.group if group is None else group
         self._empty_gallery()
-        wide = W - (INSPECT_W if self.picked or self.homely else 0)
+        wide = self._wide = self._room()
         self.gallery.setFrameSize_(AppKit.NSMakeSize(wide, LOW_H - 32))
         cols = 3 if wide > 900 else 2
         w, h = board_width(2), CELL_H
@@ -1084,69 +1197,58 @@ class Studio:
     _names = None
 
     def _bar(self) -> None:
-        now, every = self.now, self._row()
-        apps = self.with_apps is not None
-        names = (now["id"], [(b["id"], b["name"], b.get("on")) for b in every], self.versions is not None)
+        now, every, part = self.now, self._row(), self.part
+        using = versions.in_use()
+        names = (now["id"], [(b["id"], b["name"], b.get("on")) for b in every], self.versions is not None, self.off, self.saved,
+                 using and using["name"], len(moments.every()))
         if names == self._names:
-            return                                          # (somebody may be about to type in it)
+            return
         self._names = names
         for old in list(self.bar.subviews()):
             old.removeFromSuperview()
         kind = AppKit.NSSegmentedControl.segmentedControlWithLabels_trackingMode_target_action_(
-            ["Boards", "With apps"], AppKit.NSSegmentSwitchTrackingSelectOne, None, None)
-        kind.setSelectedSegment_(1 if apps else 0)
-        kind.setToolTip_("Your boards and Home, or what Home shows with the app you use")
-        kind.setAccessibilityLabel_("Boards, or with apps")
+            ["Home", "Boards", "With apps"], AppKit.NSSegmentSwitchTrackingSelectOne, None, None)
+        kind.setSelectedSegment_(("", "boards", "apps").index(part))
+        kind.setToolTip_("The notch’s Home, your own boards, or what Home shows with the app you use")
+        kind.setAccessibilityLabel_("What to arrange")
         kind.sizeToFit()
-        kind.setFrameOrigin_(AppKit.NSMakePoint(14, 10))
-        self._on(kind, lambda c: self.pick(moments.every()[0]["id"] if c.selectedSegment() else home.ID))
-        kind.setEnabled_forSegment_(bool(moments.every()), 1)
+        kind.setFrameOrigin_(AppKit.NSMakePoint(16, 10))
+        self._on(kind, lambda c: self.pick((home.ID, boards.current()["id"], moments.every()[0]["id"])[c.selectedSegment()]))
         self.bar.addSubview_(kind)
-        right = W - 16 - 104
-        save = AppKit.NSButton.buttonWithTitle_target_action_("Versions", None, None)
-        save.setImage_(gfx.symbol("clock.arrow.circlepath", 11))
-        save.setImagePosition_(AppKit.NSImageLeading)
-        save.setImageHugsTitle_(True)
-        save.setBezelStyle_(AppKit.NSBezelStyleRounded)
-        save.setButtonType_(AppKit.NSButtonTypePushOnPushOff)
-        save.setState_(1 if self.versions is not None else 0)
-        if self.versions is not None:
-            save.setBezelColor_(AppKit.NSColor.controlAccentColor())
-        save.setFrame_(AppKit.NSMakeRect(right, 9, 104, save.frame().size.height))
-        save.setToolTip_("Save how the notch is now, go back to one you saved, or reset it")
-        self._on(save, lambda _: self.show_versions(self.versions is None))
-        self.bar.addSubview_(save)
-        self.dots = None
-        if not self.at_home:                                # (Home has one name, and nothing to delete or share)
-            dots = AppKit.NSButton.buttonWithImage_target_action_(gfx.symbol("ellipsis", 12), None, None)
-            dots.setBezelStyle_(AppKit.NSBezelStyleRounded)
-            right -= 50
-            dots.setFrame_(AppKit.NSMakeRect(right, 9, 44, dots.frame().size.height or 26))
-            dots.setAccessibilityLabel_("More for this group" if apps else "More for this board")
-            self._on(dots, lambda _: (self._group_menu if self.with_apps is not None else self._board_menu)(self.dots))
-            self.bar.addSubview_(dots)
-            self.dots = dots
-            right -= 134
-            title = "The group’s name" if apps else "The board’s name"
-            name = AppKit.NSTextField.textFieldWithString_(now["name"])
-            name.setFrame_(AppKit.NSMakeRect(right, 11, 128, 24))
-            name.setBezelStyle_(AppKit.NSTextFieldRoundedBezel)
-            name.setAccessibilityLabel_(title)
-            name.setToolTip_(title)
-            act = self._act(lambda field, i=now["id"]: self.rename(i, str(field.stringValue())))
-            name.setDelegate_(act)
-            objc.setAssociatedObject(name, "mint-act", act, objc.OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-            self.bar.addSubview_(name)
+        right = W - 16 - 84
+        keep = self.keep = AppKit.NSButton.buttonWithTitle_target_action_("Saved" if self.saved else "Save", None, None)
+        keep.setBezelStyle_(AppKit.NSBezelStyleRounded)
+        keep.setEnabled_(not self.saved)
+        if not self.saved:
+            keep.setBezelColor_(AppKit.NSColor.controlAccentColor())
+        keep.setFrame_(AppKit.NSMakeRect(right, 9, 84, keep.frame().size.height))
+        keep.setToolTip_("Your notch as it is now is saved" if self.saved else f"Save the changes in “{using['name']}”" if using is not None else
+                         "Keep your notch as it is now, under a name")
+        self._on(keep, lambda _: self.save())
+        self.bar.addSubview_(keep)
+        right -= 6 + 104
+        old = AppKit.NSButton.buttonWithTitle_target_action_("Versions", None, None)
+        old.setImage_(gfx.symbol("clock.arrow.circlepath", 11))
+        old.setImagePosition_(AppKit.NSImageLeading)
+        old.setImageHugsTitle_(True)
+        old.setBezelStyle_(AppKit.NSBezelStyleRounded)
+        old.setButtonType_(AppKit.NSButtonTypePushOnPushOff)
+        old.setState_(1 if self.versions is not None else 0)
+        old.setFrame_(AppKit.NSMakeRect(right, 9, 104, old.frame().size.height))
+        old.setToolTip_("Go back to one you saved, start from a ready one, or reset")
+        self._on(old, lambda _: self.show_versions(self.versions is None))
+        self.bar.addSubview_(old)
+        self.dots = self.more = None
+        if not part or self.off:                            # (Home is one; what is off has nothing to choose)
+            return
+        apps = part == "apps"
+        right -= 12
         x = kind.frame().origin.x + kind.frame().size.width + 12
-        room = right - x - 38 - 14
+        room = right - x - 38 - 4 - 38
         chips = []
         for board in every:
             on = board["id"] == now["id"]
             chip = AppKit.NSButton.buttonWithTitle_target_action_(board["name"], None, None)
-            if board["id"] == home.ID:
-                chip.setImage_(gfx.symbol("house.fill", 10))
-                chip.setImagePosition_(AppKit.NSImageLeading)
-                chip.setImageHugsTitle_(True)
             chip.setBezelStyle_(AppKit.NSBezelStyleRounded)
             chip.setButtonType_(AppKit.NSButtonTypePushOnPushOff)
             chip.setState_(1 if on else 0)
@@ -1155,7 +1257,11 @@ class Studio:
             elif board.get("on") is False:
                 chip.setAlphaValue_(0.5)
             chip.sizeToFit()
-            self._on(chip, lambda _, i=board["id"]: self.pick(i))
+
+            def go(c, i=board["id"]):
+                c.setState_(1)                              # (a click on the one that is on leaves it on)
+                self.pick(i)
+            self._on(chip, go)
             chips.append((chip, chip.frame().size.width, board["name"]))
         most = _share([w for _, w, _ in chips], room - 4 * len(chips))
         for chip, wide, name in chips:                      # (many long names: the longest are cut, none is lost)
@@ -1172,15 +1278,67 @@ class Studio:
         words = "New group of apps" if apps else "New board"
         more.setToolTip_(words)
         more.setAccessibilityLabel_(words)
-        more.setEnabled_(len(every) < moments.MOST if apps else len(every) - 1 < boards.MOST_BOARDS)
-        # (A name just typed drew the bar anew: the "+" there is now.)
+        more.setEnabled_(len(every) < (moments.MOST if apps else boards.MOST_BOARDS))
+        # (Something just typed may have drawn the bar anew: the button there is now.)
         self._on(more, lambda _: self.new_group() if self.with_apps is not None else self._new_menu(self.more))
         self.bar.addSubview_(more)
         self.more = more
+        dots = AppKit.NSButton.buttonWithImage_target_action_(gfx.symbol("ellipsis", 12), None, None)
+        dots.setBezelStyle_(AppKit.NSBezelStyleRounded)
+        dots.setFrame_(AppKit.NSMakeRect(x + 42, 9, 38, dots.frame().size.height or 26))
+        words = f"Rename, reset or delete “{now['name']}”"
+        dots.setToolTip_(words)
+        dots.setAccessibilityLabel_(words)
+        self._on(dots, lambda _: (self._group_menu if self.with_apps is not None else self._board_menu)(self.dots))
+        self.bar.addSubview_(dots)
+        self.dots = dots
 
     def _row(self) -> list[dict]:
-        """What the row of names has: Home and the boards, or the groups of apps."""
-        return moments.every() if self.with_apps is not None else [home.now(), *boards.all_boards()]
+        """What the row of names has: the boards, or the groups of apps. (Home is one by itself.)"""
+        return {"": lambda: [home.now()], "boards": boards.all_boards, "apps": moments.every}[self.part]()
+
+    # --- the switches --------------------------------------------------------------------------------------------------------------------------------
+
+    def _switches(self) -> None:
+        """Left of the gallery's kinds: are the boards in the notch, does it follow the apps? And what is there while it is off."""
+        self.power = AppKit.NSSwitch.alloc().initWithFrame_(AppKit.NSMakeRect(19, 2, 38, 22))
+        self.power.setControlSize_(AppKit.NSControlSizeSmall)
+        self._on(self.power, lambda c: self.switch(bool(c.state())))
+        self.power_words = _label("", 64, 5, 220, 17, 12.5, bold=True)
+        self.nothing = MintStudioFlat.alloc().initWithFrame_(AppKit.NSMakeRect(0, 40, W, LOW_H - 40))
+        for one in (self.power, self.power_words, self.nothing):
+            self.low.addSubview_(one)
+
+    def _low(self) -> None:
+        """What is under the row of names: the switch, and the gallery or why there is none."""
+        part, off, here = self.part, self.off, self.versions is None
+        for one in (self.power, self.power_words):
+            one.setHidden_(not part or not here)
+        self.nothing.setHidden_(not off or not here)
+        for one in (self.gallery, self.kinds):
+            one.setHidden_(off or not here)
+        if not part:
+            return
+        self.power.setState_(0 if off else 1)
+        self.power.setAccessibilityLabel_(SWITCHES[part])
+        self.power_words.setStringValue_(SWITCHES[part])
+        for old in list(self.nothing.subviews()):
+            old.removeFromSuperview()
+        if off:
+            for words, y, size, bold in ((OFF[part][0], 52, 16, True), (OFF[part][1], 78, 12.5, False)):
+                line = _label(words, 100, y, W - 200, 20, size, bold=bold, dim=not bold)
+                line.setAlignment_(AppKit.NSTextAlignmentCenter)
+                self.nothing.addSubview_(line)
+            button = self._on(AppKit.NSButton.buttonWithTitle_target_action_("Turn on", None, None), lambda _: self.switch(True))
+            button.setBezelStyle_(AppKit.NSBezelStyleRounded)
+            button.setFrame_(AppKit.NSMakeRect(W / 2 - 50, 108, 100, 28))
+            self.nothing.addSubview_(button)
+
+    def switch(self, on: bool) -> None:
+        """Show the boards in the notch, or follow the apps, from now on (or not)."""
+        if self.part:
+            every = versions.now()
+            self.change({**every, "show": {**every["show"], self.part: on}})
 
     def pick(self, ident: str) -> None:
         self.put_in()
@@ -1209,8 +1367,7 @@ class Studio:
         else:
             self.versions.drop()
             self.versions = None
-        for view in (self.gallery, self.kinds):
-            view.setHidden_(on)
+        self._low()
         self._inspector()
         self._bar()
         self.marks()
@@ -1219,14 +1376,20 @@ class Studio:
         """Arrange the notch like this version or look. What it was is kept by itself, if it isn't already."""
         self.put_in()
         self._let_go()
-        was = versions.now()
+        was, kept = versions.now(), versions.stored()
+        ident = "" if one.get("last") else one.get("id", "")        # (Save goes on with it; a ready one becomes one of the user's)
         if versions.same(was, one):
+            versions.go_on(ident)
+            if versions.stored() != kept:
+                self._step((None, "", None, kept, versions.stored()))
+                self.refresh()
             self.hint.setStringValue_(f"It is like “{name}” already.")
             return
-        kept = prefs.get(versions.PREF)
         versions.keep_last(was)
+        versions.go_on(ident)
         self.picked = self.ring = ""
-        self.change({k: one[k] for k in ("home", "boards", "moments")}, kept=(kept,))
+        gone = bool(self.part) and not one["show"][self.part]              # (what it doesn't have isn't what to look at)
+        self.change({k: one[k] for k in ("home", "boards", "moments", "show")}, kept=kept, to=home.ID if gone else "")
         self.board.live.fresh()
         self.hint.setStringValue_(f"The notch is like “{name}” now. ⌘Z takes it back.")
 
@@ -1253,10 +1416,10 @@ class Studio:
         if versions.same(now, new):
             self.hint.setStringValue_("It is as it came already.")
             return
-        kept = prefs.get(versions.PREF)
+        kept = versions.stored()
         versions.keep_last(now)
         self.picked = self.ring = ""
-        self.change(new, kept=(kept,))
+        self.change(new, kept=kept)
         self.board.live.fresh()
         self.hint.setStringValue_("Reset. ⌘Z takes it back.")
 
@@ -1276,6 +1439,8 @@ class Studio:
 
     def turn(self, way: int) -> None:
         """A swipe on the stage: the next board, as in the notch."""
+        if self.off:
+            return
         every = [b["id"] for b in self._row()]
         at = every.index(self.now["id"]) + way
         if 0 <= at < len(every):
@@ -1286,9 +1451,13 @@ class Studio:
         name = " ".join(name.split())[:boards.MOST_NAME]
         if board is not None and name and name != board["name"]:
             self.change_board({**board, "name": name}, side=False)     # (an option may have the cursor)
-        elif self.window is not None and board is not None and not name:
-            self._names = None
-            self._bar()                                     # (an empty name: the old one shows again)
+
+    def ask_name(self) -> None:
+        """Rename the board or the group on the stage."""
+        now = self.now
+        what = "group" if self.with_apps is not None else "board"
+        self.ask(f"Rename this {what}", "The name in the row above." if what == "group" else "The name you see in the notch.", now["name"],
+                 "Rename", lambda name: self.rename(now["id"], name))
 
     def _menu(self, rows, sender) -> None:
         menu = AppKit.NSMenu.alloc().initWithTitle_("")
@@ -1326,7 +1495,7 @@ class Studio:
     def _board_menu(self, sender) -> None:
         now, every = self.now, boards.all_boards()
         at = [b["id"] for b in every].index(now["id"])
-        self._menu([("Duplicate", lambda: self.new_board(now) if len(every) < boards.MOST_BOARDS else None),
+        self._menu([("Rename", self.ask_name), ("Duplicate", lambda: self.new_board(now) if len(every) < boards.MOST_BOARDS else None),
                     ("Move left", (lambda: self.change_boards(boards.moved_board(every, now["id"], at - 1))) if at else None),
                     ("Move right", (lambda: self.change_boards(boards.moved_board(every, now["id"], at + 1))) if at < len(every) - 1 else None),
                     None, ("Copy, to share it", self.copy, "Without your own words, links and buttons"),
@@ -1344,7 +1513,7 @@ class Studio:
 
     def _group_menu(self, sender) -> None:
         now, every = self.with_apps, moments.every()
-        self._menu([*self.reset_rows()[:-2], None, ("Undo", self.undo if self.past else None),
+        self._menu([("Rename", self.ask_name), None, *self.reset_rows()[:-2], None, ("Undo", self.undo if self.past else None),
                     ("Delete this group", (lambda: self.delete_group(now["id"])) if len(every) > 1 else None)], sender)
 
     def delete_group(self, ident: str) -> None:
@@ -1406,11 +1575,11 @@ class Studio:
         for old in list(self.side.subviews()):
             old.removeFromSuperview()
         one = self.board.items.get(self.picked)
-        shown = (one is not None or self.homely) and self.versions is None         # (Home has options of its own)
+        shown = (one is not None or self.homely) and self.versions is None and not self.off      # (Home has options of its own)
         self.side.setHidden_(not shown)
-        if shown != getattr(self, "_narrow", None):
-            self._narrow = shown
+        if self._room() != self._wide:
             self._fill()
+        self.kinds.setFrameOrigin_(AppKit.NSMakePoint(self._wide - 16 - self.kinds.frame().size.width if self.part else 16, 2))
         if not shown:
             return
         w = INSPECT_W - 24
@@ -1716,7 +1885,7 @@ def _follow() -> None:
 
     def changed(key, value=None) -> None:
         if key in (boards.PREF, boards.NOW, notch_board.PREF, "notch_mode", "notch_battery", "voice_on", "mic", home.PREF, home.SIDE, home.ROUND,
-                   moments.PREF, moments.FOLLOW, versions.PREF) and studio.window is not None:
+                   moments.PREF, moments.FOLLOW, versions.PREF, versions.ON) and studio.window is not None:
             AppHelper.callAfter(studio.from_outside)
     prefs.on_change(changed)
     _listening.append(changed)
