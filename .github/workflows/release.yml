@@ -77,6 +77,7 @@ jobs:
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
+          name: Hey Mint ${{ github.ref_name }}
           files: |
             dist/*.dmg
             dist/*.dmg.sha256
@@ -88,7 +89,7 @@ jobs:
 
             **Way 1 - one line in Terminal (no trip to System Settings)**
             ```
-            curl -fsSL https://raw.githubusercontent.com/shivatmax/heymint/main/packaging/install.sh | bash
+            curl -fsSL https://raw.githubusercontent.com/shivatmax/hey-mint/main/packaging/install.sh | bash
             ```
             It downloads this release, checks its sha256, puts Hey Mint in Applications, approves it with macOS and opens it.
 

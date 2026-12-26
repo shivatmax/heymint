@@ -1,9 +1,9 @@
-# Mint apps
+# Mint apps: add-ons for Hey Mint
 
 Small apps that people add to Hey Mint in **Settings ▸ Mint apps ▸ Get more**. Each folder here is one app. They are not part
-of Mint's download: an app is fetched when someone clicks Install, and only the ones that are on use any memory.
+of Hey Mint's download: an app is fetched when someone clicks Install, and only the ones that are on use any memory.
 
-You can make one. When your pull request is merged, GitHub builds it, signs it, and it shows up in everyone's Mint.
+You can make one. When your pull request is merged, GitHub builds it, signs it, and it shows up in everyone's Hey Mint.
 
 | Folder | App |
 |---|---|

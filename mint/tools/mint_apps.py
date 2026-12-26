@@ -37,7 +37,7 @@ from mint.core import config, prefs
 log = logging.getLogger("mint.tools.mint_apps")
 
 API = 1                                      # what Mint and an app say to each other (mint-apps/README.md)
-RELEASE = "https://github.com/shivatmax/heymint/releases/download/mint-apps/"
+RELEASE = "https://github.com/shivatmax/hey-mint/releases/download/mint-apps/"
 SIGNED_AS = "io.github.shivatmax.heymint.app."           # + the app's id
 NEEDS = {"accessibility": "Move, close and bring forward your windows", "screen": "Take pictures of your windows",
          "calendar": "Show your events and birthdays",

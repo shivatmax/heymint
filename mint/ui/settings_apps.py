@@ -373,7 +373,7 @@ ADDED_SCENES = {_sw.ADDED + "peek": _peek, _sw.ADDED + "widgets": _widgets, _sw.
 
 CARD_H, ICON, ICONS = 88.0, 24.0, 6                  # (as many small icons as fit beside each other)
 MINT, SEA = (0.08, 0.60, 0.50), (0.18, 0.45, 0.93)
-GUIDE = "https://github.com/shivatmax/heymint/blob/main/mint-apps/README.md"
+GUIDE = "https://github.com/shivatmax/hey-mint/blob/main/mint-apps/README.md"
 NOTHING_MORE = "Nothing more to add right now. New apps show up here."
 LOOKING, NO_LIST = "Looking for new apps…", "Couldn't get the list of apps. Is the Mac online?"
 

@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-OURS = ("https://raw.githubusercontent.com/shivatmax/heymint/main/",
-        "https://github.com/shivatmax/heymint/blob/main/", "https://github.com/shivatmax/heymint/tree/main/")
+OURS = ("https://raw.githubusercontent.com/shivatmax/hey-mint/main/",
+        "https://github.com/shivatmax/hey-mint/blob/main/", "https://github.com/shivatmax/hey-mint/tree/main/")
 
 
 def _links(name: str, text: str) -> list[str]:

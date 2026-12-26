@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **One name: Hey Mint.** The project lives at github.com/shivatmax/hey-mint, and the README, the website's front and comparison pages and the
+  headings of the docs say "Hey Mint" in full. So do the names of the releases. Old github.com/shivatmax/heymint links and the updater in installed copies keep working.
 - **Mint Touch 1.0.2: two taps on the frame of the screen are recognised.** A tap in everyday use differs a little from the ones in the lesson, and the
   lid still swings when the second one comes; both made it miss nearly every double tap. A tap on the frame in the last part of the
   lesson no longer spoils it either. What you taught it stays: no need to teach it again.

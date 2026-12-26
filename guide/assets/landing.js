@@ -433,9 +433,9 @@
   // Straight to the disk image. GitHub is asked for its address only when someone reaches for the button.
   const links = $$('[data-download]'), onMac = /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2;
   let asked;
-  const resolve = () => asked ||= fetch('https://api.github.com/repos/shivatmax/heymint/releases/latest').then(r => r.json()).then(r => {
+  const resolve = () => asked ||= fetch('https://api.github.com/repos/shivatmax/hey-mint/releases/latest').then(r => r.json()).then(r => {
     const dmg = r.assets?.find(a => a.name.endsWith('.dmg'))?.browser_download_url;
-    if (dmg?.startsWith('https://github.com/shivatmax/heymint/')) links.forEach(a => { a.href = dmg; });
+    if (/^https:\/\/github\.com\/shivatmax\/hey-?mint\//.test(dmg)) links.forEach(a => { a.href = dmg; });
   }).catch(() => {});
   if (!onMac) $$('.hero-get .btn,.welcome .btn').forEach(a => { a.textContent = 'Send this to my Mac'; a.dataset.share = ''; });
   links.forEach(a => {

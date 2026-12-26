@@ -126,7 +126,7 @@ def build(ident: str) -> Path:
         plistlib.dump({**asks, "CFBundleIdentifier": mint_apps.SIGNED_AS + app.id, "CFBundleName": app.name, "CFBundleExecutable": app.run,
                        "CFBundlePackageType": "APPL", "CFBundleShortVersionString": app.version, "CFBundleVersion": app.version,
                        "LSMinimumSystemVersion": app.macos, "LSUIElement": True, "NSHighResolutionCapable": True,
-                       "NSHumanReadableCopyright": f"{app.author}. GPL-3.0-or-later, source: github.com/shivatmax/heymint"}, out)
+                       "NSHumanReadableCopyright": f"{app.author}. GPL-3.0-or-later, source: github.com/shivatmax/hey-mint"}, out)
     identity = os.environ.get("SIGN_IDENTITY") or "-"
     sign = ["codesign", "--force", "--sign", identity]
     if identity != "-":
