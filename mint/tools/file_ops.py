@@ -390,10 +390,11 @@ def available_keys(paths: list[Path], cfg: dict | None = None, every_format: boo
     return keys
 
 
-def wheel_ops(paths: list[Path], cfg: dict | None = None) -> list[WheelItem]:
+def wheel_ops(paths: list[Path], cfg: dict | None = None, asks: bool = True) -> list[WheelItem]:
     """The wedges for these files: the user's own wheel for this kind of selection (settings), else the default.
     Actions that don't fit, whose tool is missing or that are AI while AI is off are skipped. At most the number of
-    slots (4-8, default 6). No files: one wedge, "Choose files". A kind that is switched off: nothing (the wheel
+    slots (4-8, default 6). asks=False: without the ones that need something typed ("Under a size" becomes "Smaller"), for a
+    file that is let go on an action. No files: one wedge, "Choose files". A kind that is switched off: nothing (the wheel
     says so: wheel_blocked)."""
     c = {**SETTINGS, **(cfg if cfg is not None else settings())}
     if not paths:
@@ -415,6 +416,8 @@ def wheel_ops(paths: list[Path], cfg: dict | None = None) -> list[WheelItem]:
             if not isinstance(key, str):
                 continue
             item = _item(key, paths, c) or (_item(_STAND_IN[key], paths, c) if key in _STAND_IN else None)
+            if item is not None and item.ask and not asks:
+                item = _item("compress:medium", paths, c) if item.key == "compress:target" else None
             if item is None or any(w.key == item.key for w in out):
                 continue
             out.append(item)
@@ -1039,10 +1042,7 @@ def result_text(result: dict) -> str:
 
 def clean_paths(paths) -> tuple[list[Path], str]:
     """(the files that exist, at most MAX_FILES; a note when some were left out)."""
-    out: list[Path] = []
-    for p in _clean(paths):
-        if p not in out:
-            out.append(p)
+    out = _clean(paths)
     if len(out) > MAX_FILES:
         return out[:MAX_FILES], f"Only the first {MAX_FILES} of {len(out)} files are used."
     return out, ""
@@ -1050,19 +1050,21 @@ def clean_paths(paths) -> tuple[list[Path], str]:
 
 def _clean(paths) -> list[Path]:
     """Existing files and folders by full path (a list only; relative paths and the disk's root are not taken)."""
-    out: list[Path] = []
+    out: dict[Path, None] = {}                       # (in order, each once)
     if isinstance(paths, (str, bytes)) or not isinstance(paths, (list, tuple)):
-        return out
+        return []
     for raw in paths:
-        text = str(raw or "").strip()
+        text = str(raw or "")
+        if not os.path.exists(os.path.expanduser(text)):    # (a file's name may end in a space: that is not the one without)
+            text = text.strip()
         if not text:
             continue
         p = Path(os.path.expanduser(text))
         if not p.is_absolute() or len(p.parts) < 2:
             continue
-        if p.exists() and p not in out:
-            out.append(p)
-    return out                       # capped (with a note) where they are used: clean_paths
+        if p.exists():
+            out[p] = None
+    return list(out)                 # capped (with a note) where they are used: clean_paths
 
 
 def has_requests() -> bool:

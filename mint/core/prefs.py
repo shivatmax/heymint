@@ -84,7 +84,7 @@ DEFAULTS: dict = {
     "notch_playful": True,      # notch mode: bouncy springs, hops, breathing with the voice
     "notch_music": True,        # notch mode: what's playing in the notch (artwork, bars, the player on hover)
     "notch_shelf": True,        # notch mode: a file shelf (drag files to the notch; AirDrop, share)
-    "notch_calendar": True,     # notch mode: the week and today's events in the open notch
+    "notch_home_side": "calendar",  # notch mode: beside Mint on Home - calendar (the battery until it may read them) / battery / widgets / none
     "notch_battery": True,      # notch mode: battery badge, and a peek when plugged in or unplugged
     "notch_search": True,       # notch mode: Spotlight in the notch - files and apps, grids, drag out
     "notch_switches": True,     # notch mode: the Switches tab - dark mode, keep awake, hidden files, the Dock (switches.py)
@@ -177,6 +177,19 @@ DEFAULTS: dict = {
     "window_rectangle_seen": False,
     "window_mac_tiling": [],        # the parts of macOS's own dragging to an edge that were on before window_drag took its place
     "notch_windows": True,          # notch mode: the Windows tab
+    "notch_boards_on": True,        # notch mode: the Board tab - widgets the user arranges (notch_board, mint/widgets)
+    "notch_boards": [],             # the user's boards (mint/widgets/boards.py); []: the first ready one
+    "notch_board": "",              # the id of the board that shows
+    "notch_home": {},               # Home's own widgets (mint/widgets/home.py): {"cols", "items"}; {}: the usual ones
+    "notch_home_buttons": None,     # Home's round buttons, in order; None: all
+    "notch_follow": True,           # Home shows what fits the app in front (mint/widgets/moments.py)
+    "notch_moments": [],            # what shows with which apps; []: as it came
+    "notch_versions": [],           # how the notch was arranged, saved under names (mint/widgets/versions.py)
+    "notch_drag_windows": True,     # notch mode: a window dragged to the notch is offered layouts (needs Mint Windows)
+    "notch_drag_layouts": [],       # which ones, in order (tools/windows.py keys); []: notch_drop.USUAL
+    "notch_drag_files": True,       # notch mode: a file dragged to the notch is offered actions next to the shelf (mint/drops)
+    "notch_drops_off": [],          # the drops (mint/drops) that were switched off
+    "notch_counts": {},             # what the counter widgets counted today
     # The Mint apps that were added (tools/mint_apps.py): {id: {"on", "version", "auto", "set": {option: value}}}.
     "mint_apps_pinned": [],             # page keys ("speech", "app:peek"): rows of their own in the Settings sidebar
     "mint_apps_auto_update": True,      # new versions of them go in by themselves ("auto": False = not this one)
@@ -464,6 +477,9 @@ def _migrate(values: dict) -> bool:
         used = {"windows": windows, "switches": bool(notch)}
         values["mint_parts"] = {} if fresh else {key: True for key, on in used.items() if on}
         changed = not fresh
+    if values.get("notch_calendar") is False and "notch_home_side" not in values:
+        values["notch_home_side"] = "none" if values.get("notch_battery") is False else "battery"       # Dec 2026: "Calendar" was a switch; now it is what shows beside Mint on Home
+        changed = True
     if int(values.get("display_version") or 0) >= DISPLAY_VERSION:
         return changed
     if fresh:                         # a new user: already on today's defaults (saved with the first setting)

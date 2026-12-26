@@ -694,6 +694,11 @@ def after_preference(args: dict, result: str) -> None:
             _changes.pop("mic", None)
             record("setting", f"turning Voice {'on' if prefs.voice() else 'off'}", {"kind": "prefs", "values": values})
         return
+    if key == "notch_home_side":
+        values = own_settings.take_calendar_was()
+        if values:
+            record("setting", "changing what is beside Mint in the notch", {"kind": "prefs", "values": values})
+        return
     if not change or time.time() - change[2] > 30:
         return
     old, new, _ = change

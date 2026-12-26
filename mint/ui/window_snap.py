@@ -92,6 +92,16 @@ class Sheet:
             panel.close()
 
 
+def resized(before, now) -> bool:
+    """Has the window got another size because an edge of it is pulled, or by itself? Then something stays, across and down: a side, or
+    the middle (Option pulls both sides). One that is dragged out of a layout gets another size too, from Mint's other half, while it
+    moves: that is still a drag."""
+    if windows.near(now[2:], before[2:], 1):
+        return False
+    return all(min(abs(now[n] - before[n]), abs(now[n] + now[n + 2] - before[n] - before[n + 2]),
+                   abs(now[n] + now[n + 2] / 2 - before[n] - before[n + 2] / 2)) <= 1.5 for n in (0, 1))
+
+
 class Drag:
     """One drag at a time: moved(point) for each step, let_go(point) at its end. Points are Quartz points."""
 
@@ -101,6 +111,7 @@ class Drag:
         self.mac = mac or windows._mac
         self.clock = clock
         self.monitor = None
+        self.edges = True               # False: nothing at the screen's edges, only the old size back (lite_windows.sync_drag)
         self.reset()
 
     def reset(self) -> None:
@@ -152,7 +163,7 @@ class Drag:
         if not self.moving and not self._moves(point):
             return
         display = next((d for d in self.displays if self._holds(d.whole, point)), None)
-        key = windows.zone(point, display.whole, self.key if display == self.display else "") if display else ""
+        key = self.aim(point, display) if display else ""
         if (key, display) == (self.key, self.display):
             return
         self.key, self.display = key, display
@@ -161,6 +172,10 @@ class Drag:
         else:
             self.sheet.hide()
 
+    def aim(self, point, display) -> str:
+        """The layout for a window let go here ('' = none)."""
+        return "" if not self.edges else windows.zone(point, display.whole, self.key if display == self.display else "")
+
     def let_go(self, point) -> None:
         try:
             if self.start is not None and not self.other:
@@ -168,10 +183,13 @@ class Drag:
                 self.moved(point)
             if not (self.moving and self.key):
                 return
-            key, display, (wid, pid, frame) = self.key, self.display, self.window
-            self.run(lambda: self.report(windows.act(key, pid=pid, wid=wid, display=display, start=frame)))
+            self.lay_out(self.key, self.display, self.window)
         finally:
             self.drop()
+
+    def lay_out(self, key: str, display, window) -> None:
+        wid, pid, frame = window
+        self.run(lambda: self.report(windows.act(key, pid=pid, wid=wid, display=display, start=frame)))
 
     @staticmethod
     def _holds(frame, point) -> bool:
@@ -191,7 +209,7 @@ class Drag:
         self.looked, self.looks = now, self.looks + 1
         wid, pid, frame = self.window
         here = self.mac.frame_of(wid)
-        if here is None or not windows.near(here[2:], frame[2:], 1):       # gone, or being made larger or smaller
+        if here is None or resized(frame, here):       # gone, or being made larger or smaller
             self.other = True
             return False
         if windows.near(here[:2], frame[:2], 1):
@@ -199,7 +217,7 @@ class Drag:
             return False
         self.moving = True
         self.displays = self.mac.displays()
-        if windows.size_before(wid, frame) is not None:
+        if windows.size_before(wid, frame) is not None and (self.edges or windows.was_dropped(wid)):
             began = self.start                       # (not after the button was let go: the window stays where it was put)
             self.run(lambda: windows.unsnap(pid, wid, point) if self.start is began else None)
         return True

@@ -53,6 +53,13 @@ https://github.com/user-attachments/assets/165b3c07-b49e-4b4e-9660-080de831b36c
   <img src="docs/media/readme/search.webp" width="49%" alt="“Finds your files.” Search for files and apps from the notch.">
 </p>
 
+**And you arrange it.** Click the pencil in the open notch to put your own widgets there: music, next events, a focus timer, sliders,
+switches, your apps, buttons of your own. Make the notch bigger or smaller, and keep one board for work and one for home. A widget is
+[one small Python file](mint/widgets/README.md), so you can add yours.
+
+**Drag things to it.** A window: the notch opens with layouts, let go on one. A file: keep it on the shelf, AirDrop it, make it smaller,
+convert it or zip it, right there.
+
 ## It works while you don't
 
 <p align="center">

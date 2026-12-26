@@ -302,6 +302,17 @@ def _a_mac_just_set_up(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _nobody_in_front(monkeypatch):
+    """The notch follows the app in front: in a test there is none, whatever is in front on this Mac. A test that needs one
+    sets notch_follow.follow.app itself."""
+    from mint.ui import notch_follow
+    monkeypatch.setattr(notch_follow, "_front", lambda: ("", 0))
+    monkeypatch.setattr(notch_follow, "follow", notch_follow.Follow())
+    notch_follow.follow.watcher = "none in a test"
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_real_teams_note(tmp_path, monkeypatch):
     """The note of the Teams switches the speaker timeline turned on: a test never reads or writes the real one (a
     leftover file there would make resume_pending run real Accessibility calls)."""

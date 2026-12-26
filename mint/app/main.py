@@ -845,6 +845,14 @@ def main() -> int:
         from mint.ui.settings import SettingsWindow
 
         def show():
+            if not page:
+                prefs.check_file()                      # (Lite may just have written settings_goto)
+            if page == "notch_board" or not page and prefs.get("settings_goto") == "notch_board":
+                from mint.ui import notch_studio        # "Customize your notch" is a window of its own
+                if not page:
+                    prefs.set("settings_goto", "")
+                notch_studio.open_studio()
+                return
             if settings_window[0] is None:
                 settings_window[0] = SettingsWindow({
                     "train_voice": lambda: presence.fire("train_voice"),

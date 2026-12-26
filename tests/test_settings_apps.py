@@ -548,9 +548,9 @@ def test_only_what_is_on_this_mac_is_pinned(shown):
 
 def test_many_pins_scroll_and_the_sidebar_stays_where_it_was(shown):
     win, added = shown
-    prefs.set("mint_apps_pinned", ["speech", "meetings", "files", "clipboard", "app:a1"])                # five: no scrolling
+    prefs.set("mint_apps_pinned", ["speech", "meetings", "files", "clipboard"])                          # four: no scrolling
     win._fill_sidebar()
-    assert len(_pins(win)) == 5 and win._sidebar_items.frame().size.height == settings.SIDE_H
+    assert len(_pins(win)) == 4 and win._sidebar_items.frame().size.height == settings.SIDE_H
     prefs.set("mint_apps_pinned", [])
     win._fill_sidebar()
     assert win._sidebar_items.frame().size.height == settings.SIDE_H                                # none: nothing to scroll

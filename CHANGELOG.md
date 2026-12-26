@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- **Customize your notch.** The open notch has a new tab, **Your boards**: widgets you choose and arrange yourself. Click the pencil on it (or
+  Settings ▸ Customize notch, or say "customize my notch") and a window opens with your notch in it. Drag
+  widgets from the gallery onto it, move them, pull a corner to make one bigger, and pull the notch's own corner to make it wider or
+  taller. ⌘Z takes anything back.
+- **Home is yours too.** Beside Mint on the notch's Home you can have your week, the battery, nothing, or widgets of your own, and Home
+  grows with them. Choose which round buttons are under Mint and drag them into the order you like. It is the first page in the same
+  window (the pencil on Home opens it there).
+- **The notch follows the app you use.** With Spotify in front Home has the sound and a timer beside the player, with the Terminal or Claude your coding
+  agents, with Slack what is next, and so on: calls, films, music, coding, chat, the web and writing, with any other app Home as you made it. Change
+  what each group shows and which apps it is for, or make your own. During a film the closed notch stays plain, and alerts wait; point at
+  it for the sound and the brightness. One switch turns it off (Settings ▸ Customize notch ▸ Follow the app I use).
+- **Save versions of your notch.** Keep how everything is under a name and go back to it with a click, start from a ready one, or reset Home, one
+  board or everything. What you had before you switched is kept too (the last three).
+- **Customize notch is a page in Settings**, second in the list: your boards on top, then everything the notch shows, what you can drag
+  to it, and how it behaves. These were spread over Appearance & Sound.
+- **17 widgets to begin with**: music, next events, reminders, weather, a focus timer, sound and brightness sliders, Mac switches, window
+  layouts, recent copies, your coding agents, battery, processor and memory, a counter, day progress, clocks, your apps, and **My buttons**: buttons
+  of your own that ask Mint something, run a shortcut, or open a link or an app. Each Mint app you installed has a widget too, in the app's own
+  colour, with its buttons and switches.
+- **Up to 8 boards**, for work and for home: swipe sideways in the notch to change. Five ready ones to start from, and you can copy a
+  board to give it to someone.
+- **Drag a window to the notch** and it opens with layouts: halves, thirds, full. Let go on one and the window goes there; a tint shows where
+  before you do. You choose which layouts show (Settings ▸ Mint apps ▸ Windows). Needs Mint Windows.
+- **Drag a file to the notch** and next to the shelf are the things to do with it: AirDrop, make smaller, convert, copy the text, zip.
+- **For developers: a widget is one small Python file.** `python scripts/widget.py new coffee "Coffee"` makes one that works
+  ([how](mint/widgets/README.md)). A Mint app says in its `app.json` what is on its widget ([how](mint-apps/README.md)). So is something new to do with a dragged file ([how](mint/drops/README.md)).
 - **Mint Touch, a new Mint app** (Settings ▸ Mint apps ▸ Get more). Slide a finger up the right edge of the trackpad for the volume, along
   the bottom for the brightness, or tap a corner twice. On a MacBook with an M2 or later you can also tap the frame of the screen, on the
   left, the top or the right, once you have shown it how you tap (about a minute). A tap can open an app, a web page or a file, press

@@ -1,7 +1,7 @@
 {
   "id": "video",
   "name": "Mint Video",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "api": 1,
   "mint": "1.7.0",
   "macos": "14.2",
@@ -29,6 +29,11 @@
     {"key": "now", "title": "Convert them at once, as the last time"},
     {"key": "window", "title": "Open Mint Video"},
     {"key": "engine", "title": "Remove HandBrake's engine"}
+  ],
+  "widget": [
+    {"command": "window", "title": "Open", "symbol": "film.stack"},
+    {"command": "go", "title": "Convert", "symbol": "wand.and.stars"},
+    {"command": "now", "title": "Same again", "symbol": "arrow.triangle.2.circlepath"}
   ],
   "settings": [
     {"title": "Shortcuts", "note": "They work on the videos that are picked in Finder. The first time, macOS asks if Mint may look at Finder.", "rows": [

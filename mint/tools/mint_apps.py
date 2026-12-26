@@ -91,6 +91,15 @@ class Row:
 
 
 @dataclass(frozen=True)
+class Part:
+    """A button or a switch on the app's widget."""
+    key: str                                 # the command, or the switch's row
+    title: str
+    symbol: str
+    switch: bool = False
+
+
+@dataclass(frozen=True)
 class App:
     id: str
     name: str
@@ -106,6 +115,7 @@ class App:
     needs: tuple = ()
     sections: tuple = ()                     # ((title, note, (Row, ...)), ...)
     commands: tuple = ()                     # ((key, title), ...)
+    widget: tuple = ()                       # what is on its widget in the notch: (Part, ...)
     run: str = ""
     mint: str = "0"                          # the oldest Mint it works with
     macos: str = "14.2"
@@ -178,6 +188,16 @@ def _row(data, commands) -> Row:
     raise ValueError(f"{key}: type is switch, choice, shortcut, button or apps")
 
 
+def _part_of_widget(item, commands, switches) -> Part:
+    if not isinstance(item, dict) or ("command" in item) == ("switch" in item):
+        raise ValueError("widget: each names a command or a switch")
+    switch = "switch" in item
+    key = item["switch" if switch else "command"]
+    if key not in (switches if switch else commands):
+        raise ValueError(f"widget: there is no {'switch' if switch else 'command'} {key!r}")
+    return Part(key, _text(item, "title", 14), _text(item, "symbol", 60), switch)
+
+
 def parse(data, folder: Path | None = None) -> App:
     """app.json (or its copy in the list) as an App. ValueError says what is wrong with it."""
     if not isinstance(data, dict):
@@ -216,12 +236,16 @@ def parse(data, folder: Path | None = None) -> App:
     keys = [row.key for _, _, rows in sections for row in rows]
     if len(set(keys)) != len(keys) or len(set(names)) != len(names):
         raise ValueError("two settings or two commands have the same key")
+    switches = [row.key for _, _, rows in sections for row in rows if row.kind == "switch"]
+    widget = tuple(_part_of_widget(item, names, switches) for item in _list(data, "widget", 8))
+    if len({(part.key, part.switch) for part in widget}) != len(widget):
+        raise ValueError("widget: the same thing twice")
     features = tuple(str(line)[:120] for line in _list(data, "features", 12))
     size, sha256, file = data.get("size", 0), data.get("sha256", ""), data.get("file", "")
     return App(ident, _text(data, "name", 24), version, _text(data, "about", 48), _text(data, "symbol", 60),
                tuple(int(tint[n:n + 2], 16) / 255 for n in (1, 3, 5)), _text(data, "author", 60),
                _text(data, "text", 600, need=False), _text(data, "privacy", 240, need=False),
-               _text(data, "credits", 240, need=False), features, needs, tuple(sections), tuple(commands), run, mint, macos,
+               _text(data, "credits", 240, need=False), features, needs, tuple(sections), tuple(commands), widget, run, mint, macos,
                api, folder, file if isinstance(file, str) else "", sha256 if isinstance(sha256, str) else "",
                size if isinstance(size, int) and not isinstance(size, bool) else 0,
                _text(data, "words", 240, need=False))

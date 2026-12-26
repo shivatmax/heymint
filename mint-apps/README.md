@@ -44,6 +44,10 @@ You need a Mac with Apple silicon, Xcode (or its Command Line Tools), Hey Mint i
   "needs": [],
   "run": "MintHello",
   "commands": [{"key": "hello", "title": "Say hello"}],
+  "widget": [
+    {"command": "hello", "title": "Hello", "symbol": "hand.wave.fill"},
+    {"switch": "loud", "title": "Loud", "symbol": "speaker.wave.3.fill"}
+  ],
   "settings": [
     {"title": "Hello", "rows": [
       {"key": "keys", "type": "shortcut", "title": "Say hello", "command": "hello", "default": "ctrl+option+h"},
@@ -117,6 +121,7 @@ were made, and a `LICENSES.txt` (free ones only). They are compiled into the app
 | `needs` | `"accessibility"` (move, close, read windows), `"screen"` (pictures of the screen), `"calendar"` (events; Mint asks for it only once your app says it `needs` it), `"camera"` (see below), or nothing. Ask for as little as you can |
 | `run` | The program's name |
 | `commands` | What it can be asked to do: by a shortcut, or by voice ("Mint, *say hello* with Mint Hello") |
+| `widget` | Your app's [widget in the notch](../mint/widgets/README.md): up to 8 buttons, each a `command` or a `switch` of yours with a `title` of one or two short words (14 characters at most) and a `symbol`. The most useful first: the usual size shows four, the smallest one. Mint draws it in your `tint`. Without it Mint shortens the names of your commands |
 | `settings` | Sections with rows: `switch` (true or false), `choice` (`options`: `[value, words]` pairs), `shortcut` (gives a `command`), `button` (a `label`, gives a `command`), `apps` (a list of apps the user picks: bundle identifiers; from Mint 1.8.0, so say `"mint": "1.8.0"`) |
 
 **The camera** is never Mint's: macOS has to ask for it in your app's name. A program Mint starts counts as part of Mint, so the one that uses

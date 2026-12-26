@@ -1,7 +1,7 @@
 {
   "id": "peek",
   "name": "Mint Peek",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 1,
   "mint": "1.7.0",
   "macos": "14.2",
@@ -25,6 +25,11 @@
   "commands": [
     {"key": "switch", "title": "Show all windows"},
     {"key": "switch_app", "title": "Show this app's windows"}
+  ],
+  "widget": [
+    {"command": "switch", "title": "All windows", "symbol": "rectangle.on.rectangle"},
+    {"command": "switch_app", "title": "This app", "symbol": "macwindow"},
+    {"switch": "dock", "title": "In the Dock", "symbol": "dock.rectangle"}
   ],
   "settings": [
     {"title": "In the Dock", "note": "Click a picture to go to that window. The two small buttons close or minimise it.", "rows": [

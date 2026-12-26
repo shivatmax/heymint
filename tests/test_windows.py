@@ -2,6 +2,7 @@
 # Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
 """Window layouts (Dec 2026): halves to sixths, repeats, several windows, the drag to an edge, the shortcuts and coming
 from Rectangle. A fake Mac holds the windows: no real window is moved and no real shortcut is taken."""
+import json
 import threading
 import types
 
@@ -1101,3 +1102,102 @@ def test_the_drag_switch_says_no_only_after_a_no(pref, monkeypatch):
     assert says
     switch.target().performSelector_withObject_(switch.action(), switch)
     assert not page()[1]                                         # it was tried again
+
+
+# --- let go on the notch (mint.ui.notch_drop, in the full Mint; Lite remembers) ----------------------------------------------
+
+def _drop(world, wid, start):
+    shown = world.displays()[0]
+    pid = next(w.pid for w in world.all if w.wid == wid)
+    return {"pid": pid, "wid": wid, "display": [list(shown.whole), list(shown.free)], "start": list(start)}
+
+
+def test_a_drop_goes_through_lite_which_can_put_it_back(world, monkeypatch):
+    world.add(7)
+    service = lite_windows.Service()
+    asked = []
+    monkeypatch.setattr(lite_client, "owns", lambda job: job == "windows")
+    monkeypatch.setattr(lite_client, "request", lambda cmd, timeout, **a: asked.append(a) or service.handlers()[cmd](json.loads(json.dumps(a))))
+    monkeypatch.setattr(undo, "record", lambda *a, **k: None)
+    world.drag(7, (400, 40, 800, 600))
+    assert windows.do("right_half", drop=_drop(world, 7, (100, 100, 800, 600))) == "Safari: right half."
+    assert world.at(7) == (720, 25, 720, 875) and asked[0]["drop"]["wid"] == 7
+    windows.act("restore")
+    assert world.at(7) == (100, 100, 800, 600)                    # where it was before the drag
+    for bad in ({}, {"pid": 1}, {**_drop(world, 7, (1, 2, 3, 4)), "start": [1]}, 5):
+        assert windows.do("left_half", drop=bad).startswith("FAILED")
+        assert not service.handlers()["window"]({"key": "left_half", "drop": bad})["ok"]
+    assert world.at(7) == (100, 100, 800, 600)                    # never another window instead
+    service.stop()
+
+
+def test_lite_follows_drags_for_the_notch_without_the_edges(world, pref, monkeypatch):
+    from mint.ui import window_snap
+    monkeypatch.setattr(window_snap.Drag, "listen", lambda self: None)
+    service = lite_windows.Service()
+    pref.update(window_drag=False, notch_mode=False, notch_drag_windows=True)
+    service.sync_drag()
+    assert service.drag is None
+    pref["notch_mode"] = True
+    service.prefs_changed("notch_mode")
+    assert service.drag is not None and not service.drag.edges and not service._status({})["drag"]
+    pref["window_drag"] = True
+    service.prefs_changed("window_drag")
+    assert service.drag.edges and service._status({})["drag"]
+    pref.update(window_drag=False, notch_drag_windows=False)
+    service.prefs_changed("notch_drag_windows")
+    assert service.drag is None
+    service.stop()
+
+
+def test_without_the_edges_only_the_old_size_comes_back(drag, world):
+    drag.edges = False
+    world.add(7)
+    windows.act("maximize", wid=7, pid=world.all[0].pid, start=(100, 100, 800, 600))
+    _pull(drag, world, 7, (720, 40), (720, 200))
+    assert world.at(7)[2:] == (800, 600)
+    _pull(drag, world, 7, (720, 200), (1, 450))
+    drag.let_go((1, 450))
+    assert world.at(7)[2:] == (800, 600) and not drag.sheet.log
+
+
+@pytest.mark.parametrize("start, now", [((720, 30), (420, 95, 800, 600)), ((5, 40), (102, 95, 800, 600)), ((1436, 40), (540, 85, 800, 600)),
+                                        ((720, 30), (320, 95, 800, 600))])
+def test_a_window_that_gets_its_old_size_back_is_still_being_dragged(drag, world, start, now):
+    """Mint's other half did that, before this one had seen the window move. Also taken near its edge, or pulled straight down."""
+    world.add(7, frame=(0, 25, 1440, 875))
+    drag.moved(start)
+    world.drag(7, now)
+    drag.moved((820, 100))
+    assert drag.moving and not drag.other
+
+
+@pytest.mark.parametrize("start, before, now", [
+    ((103, 400), (100, 100, 800, 600), (60, 100, 840, 600)),       # the left edge
+    ((897, 698), (100, 100, 800, 600), (100, 100, 900, 700)),      # the corner
+    ((1037, 400), (400, 100, 640, 600), (2, 100, 1436, 600)),      # with Option: both sides at once
+    ((1197, 400), (400, 200, 800, 400), (400, 140, 1040, 520)),    # with Shift: in proportion
+    ((500, 101), (100, 100, 800, 600), (100, 60, 800, 640)),       # the top
+    ((736, 400), (720, 25, 720, 875), (735, 25, 705, 875)),        # pulled in fast: first seen well inside the window
+    ((112, 400), (100, 100, 800, 600), (112, 100, 776, 600)),      # the same with Option
+    ((500, 300), (100, 100, 800, 600), (100, 100, 700, 500))])     # the app did that itself
+def test_a_window_whose_size_is_pulled_is_not_being_dragged(drag, world, start, before, now):
+    world.add(7, frame=before)
+    drag.moved(start)
+    world.drag(7, now)
+    drag.moved((1439, 400))
+    drag.let_go((1439, 400))
+    assert world.at(7) == now and not drag.sheet.log
+
+
+def test_without_the_edges_a_shortcuts_place_is_left_alone(drag, world):
+    drag.edges = False
+    world.add(7)
+    windows.act("maximize")                                       # by a shortcut
+    _pull(drag, world, 7, (720, 40), (720, 200))
+    assert world.at(7)[2:] == (1440, 875)
+    drag.let_go((720, 200))
+    windows.act("right_half", wid=7, pid=world.all[0].pid, start=(100, 100, 800, 600))       # let go on the notch
+    drag._last = (900, 40)
+    _pull(drag, world, 7, (900, 40), (900, 200))
+    assert world.at(7)[2:] == (800, 600)

@@ -94,6 +94,14 @@ arguments dict and returns a short string: that string is what Gemini reads back
 plainly what happened. Bigger families of tools get their own module in `mint/tools/` and
 are registered in `mint/tools/registry.py`. Then try it with `--tool NAME '{...}'`.
 
+**A widget for the notch.** `python scripts/widget.py new coffee "Coffee"` makes `mint/widgets/coffee` with a small one that works;
+[mint/widgets/README.md](../mint/widgets/README.md) explains the blocks and options. A widget says what is on it and Mint draws it, so
+it needs no AppKit. `widget.py show` makes a picture of every size and `widget.py check` tries them, also in `make test`. A ready board
+is a JSON file in `mint/widgets/ready/`.
+
+**Something to do with a dragged file.** A folder in `mint/drops/` with one small class: which tiles it has for these files, and what each
+does ([mint/drops/README.md](../mint/drops/README.md)). `tests/test_notch_drop.py` tries every folder there by itself.
+
 **One of Mint's own apps** (Clipboard, Dictation, Files, Meetings, Windows, Switches) has a version in `mint/core/own_apps.py`. When you
 change what people see of it, raise that version and say what is new in `news`, in plain words: Settings shows both.
 
