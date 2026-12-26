@@ -27,7 +27,8 @@
   board to give it to someone.
 - **Drag a window to the notch** and it opens with layouts: halves, thirds, full. Let go on one and the window goes there; a tint shows where
   before you do. You choose which layouts show (Settings ▸ Mint apps ▸ Windows). Needs Mint Windows.
-- **Drag a file to the notch** and next to the shelf are the things to do with it: AirDrop, make smaller, convert, copy the text, zip.
+- **Drag a file to the notch** and next to the shelf are the things to do with it: AirDrop, make smaller, convert, copy the text, zip. AirDrop always works;
+  the rest needs Mint Files.
 - **For developers: a widget is one small Python file.** `python scripts/widget.py new coffee "Coffee"` makes one that works
   ([how](mint/widgets/README.md)). A Mint app says in its `app.json` what is on its widget ([how](mint-apps/README.md)). So is something new to do with a dragged file ([how](mint/drops/README.md)).
 - **Mint Touch, a new Mint app** (Settings ▸ Mint apps ▸ Get more). Slide a finger up the right edge of the trackpad for the volume, along
