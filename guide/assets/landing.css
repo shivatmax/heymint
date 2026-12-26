@@ -430,6 +430,10 @@ html:not(.js) .ticker{grid-template-columns:minmax(0,1fr)}html:not(.js) .ticker 
 .ad-touch>div i{position:absolute;right:3px;top:34px;width:30px;height:30px;border-radius:50%;background:var(--field-sun);border:4px solid var(--win);box-sizing:border-box}
 .ad-touch>span{width:26px;height:124px;margin-bottom:26px;border-radius:13px;background:var(--win);display:flex;align-items:flex-end;overflow:hidden}
 .ad-touch>span b{width:100%;height:72%;background:var(--field-mint)}
+.ad-sound{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px}
+.ad-sound p{width:min(250px,76%);height:26px;margin:0;border-radius:13px;background:var(--win);overflow:hidden}
+.ad-sound i{display:block;box-sizing:border-box;height:100%;width:44%;border-radius:13px;background:radial-gradient(circle at calc(100% - 13px) 50%,var(--win) 9px,transparent 9.5px) var(--field-mint)}
+.ad-sound p:nth-child(2) i{width:86%;background-color:var(--field-sun)}.ad-sound p:nth-child(3) i{width:62%}
 .ad-face{display:grid;place-items:center;background:var(--black)}
 .ad-face div{--c:var(--field-mint);width:150px;height:150px;display:grid;place-items:center;background:linear-gradient(var(--c) 0 0) 0 0/34px 6px,linear-gradient(var(--c) 0 0) 0 0/6px 34px,linear-gradient(var(--c) 0 0) 100% 0/34px 6px,linear-gradient(var(--c) 0 0) 100% 0/6px 34px,linear-gradient(var(--c) 0 0) 0 100%/34px 6px,linear-gradient(var(--c) 0 0) 0 100%/6px 34px,linear-gradient(var(--c) 0 0) 100% 100%/34px 6px,linear-gradient(var(--c) 0 0) 100% 100%/6px 34px;background-repeat:no-repeat}
 .ad-face span{position:relative;width:88px;height:104px;border-radius:40px 40px 46px 46px;background:var(--field-pale)}

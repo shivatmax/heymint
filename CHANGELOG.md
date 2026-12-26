@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Mint Sound, a new Mint app: a volume of its own for every app.** Click the sliders in the menu bar: every app that plays has one, up to 150 %.
+  Mint remembers each. **Add an app or website** sets Slack or Google Meet before they make a sound (websites in Chrome, Brave, Edge and
+  Safari; the browser has the website's volume while it plays). Send one app to the headphones and the rest to the speakers, let the other
+  apps get quieter during a call, or say "set Spotify to 30". Mint's own voice has a slider there too, from the start. In Settings ▸ Mint apps ▸ Get more, for macOS 14.4 and later.
+- **How loud Mint speaks:** a slider in Settings ▸ Voice ▸ Speaking, for its voice alone. It works while Mint is speaking.
+- **For makers of Mint apps:** a command can take words by voice (`takes` in `app.json`), an app can have logos of its own (`Pictures/`), and it
+  can show and change how loud Mint speaks (`"voice": true`).
 - **A failed install keeps the Hey Mint you had.** The install command used to remove the old app before it copied the new one, so a full disk
   or a damaged copy could leave you with none. It now copies and checks the new one first, then swaps them.
 - **One name: Hey Mint.** The project lives at github.com/shivatmax/hey-mint, and the README, the website's front and comparison pages and the

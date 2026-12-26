@@ -925,6 +925,21 @@ click it to open the chat.
   - **Try it:** the window shows your fingers and what it understood. With **Only show it, do nothing** ticked, nothing happens.
   - **In its settings:** how wide an edge is, the small tick under your finger, the level on the screen, how hard a tap has to be, and apps in which it does nothing.
   - The sensor is only on once you taught it, and off while the Mac is locked or asleep, or its lid is shut. The first web page may make macOS ask if Mint may look at your browser's tabs.
+- **Mint Sound** (from Get more; macOS 14.4 or later): a volume of its own for every app. Click the sliders in the menu bar, or press ⌃⌥M.
+  - **Drag an app's slider.** The mark is 100 %, its own volume; past it the app is louder than it can be by itself, up to 150 %. Double-click goes back to
+    100 % (on the same speakers). The speaker beside it makes only that app silent. On top is the Mac's own volume, and a click on its name changes where the Mac plays.
+  - **The first time**, macOS asks whether Mint may record system audio. That is its name for changing an app's sound: nothing is recorded. While an
+    app with another volume plays, macOS shows its purple dot in the menu bar; at 100 % on the Mac's own output there is none.
+  - **Add an app or website** (at the bottom) puts Slack, Google Meet, YouTube or an address you type in the list before they make a sound. A website counts while it plays in
+    Chrome, Brave, Edge or Safari, and macOS asks once if Mint may see that browser's tabs. A browser makes one sound of all its tabs, so meanwhile the
+    others have that volume too.
+  - **Mint's voice** is the first row. Its slider is the same as **How loud** in Settings ▸ Voice ▸ Speaking, and silent is the same as switching off **Spoken
+    replies** there. Don't want it in the list? **…** ▸ **Remove from the list**; **Add an app or website** brings it back.
+  - **…** beside an app: play it on other speakers or headphones than the rest, keep it in the list, or take it out.
+  - **During a call** (its page in Settings, off until you switch it on): the other apps get quieter, and come back when the call ends.
+  - **Shortcuts** for the app in front (quieter, louder, silent) are on its page, without keys until you choose some. By voice: "set Spotify to 30", "mute Chrome".
+  - **What it can't:** FaceTime calls keep their volume, macOS plays those itself. On a Multi-Output Device macOS can't change one app alone. Screen recorders
+    hear an app twice while its volume isn't 100 %, so set it back before you record the screen with sound (Mint's meeting recorder is fine).
 - **Mint Face ID** (from Get more): unlocks your Mac when it sees you and you blink. Its window opens the first time; later it is under
   **Faces and password** on the app's page.
   - **Set up:** enter your Mac's password once (macOS has no other way in, so Mint Face ID types it for you), then add your face: macOS asks
