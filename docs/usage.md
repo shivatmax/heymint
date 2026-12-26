@@ -791,15 +791,17 @@ click it to open the chat.
   - Up to 8 boards of 24 widgets; swipe sideways in the notch to change. **+** has ready ones, and makes a board from one that was copied
     with **··· ▸ Copy, to share it**. Words, links and own buttons are never in a shared board, and are left out when you add one.
   - **Versions** (in the window, or Settings ▸ Customize notch ▸ **Versions**) keeps how the whole notch is: Home, the boards and what shows with your
-    apps. **Save this version** gives it a name; a click on one arranges the notch like it. Up to 12. Under them are ready ones to start from
-    (Mint's own, Calm, Work day, Builder, A bit of everything). What you had before is kept by itself as *Before you switched* (the last three).
+    apps, and whether those two are on. **Save** asks for a name the first time, and then saves into the version in use (**Saved**: nothing
+    new). A click on a version arranges the notch like it; **Save as a new version** makes another. Up to 12. Under them are ready ones to
+    start from (Mint's own, Just Home, Calm, Work day, Builder, A bit of everything). What you had before is kept by itself as *Before you switched* (the last three).
   - **Reset**, next to it (and in **···** of a board): Home, this board to one of the ready boards, a group of apps, or everything.
   - ⌘Z and ⇧⌘Z undo and redo while the window is open. Arrow keys move the picked widget, ⌫ takes it off.
   - Widgets look at the Mac only while the board shows. The weather one sends the city you typed to Open-Meteo.
-  - Off: Settings ▸ Customize notch ▸ **Your boards**.
+  - Off: the switch **Boards in the notch** in the window, or Settings ▸ Customize notch ▸ **Your boards**. The notch then has no tab for
+    them; what you made is kept.
 - **Home** (the notch's first tab) can be arranged too: the pencil on it, Settings ▸ Customize notch ▸ **Arrange Home**, or **Home** in the
   same window.
-  - **Follow the app I use** (on; Settings ▸ Customize notch): with some apps in front, Home shows what fits them beside Mint, and is as you made
+  - **Follow the app I use** (off until you turn it on; the switch is in the window under **With apps**, and in Settings ▸ Customize notch): with some apps in front, Home shows what fits them beside Mint, and is as you made
     it with all others. The groups are under **With apps** in the same window: **Calls** (sound, next events; also a call in your browser or a
     huddle), **Films** (sound and brightness, clock, battery), **Music**, **Coding** (your agents, processor and memory, a timer), **Chat**, **Web** and
     **Writing**. Change a group's widgets like a board's, add or remove its apps, switch it off, or make your own with **+** (up to 12).

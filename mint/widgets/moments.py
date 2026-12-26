@@ -123,7 +123,8 @@ def now(app: str, call: bool = False, film: bool = False) -> dict | None:
         return None
     on = [m for m in every() if m["on"]]
     also = {"film": film, "call": call}
-    return next((m for kind in ("film", "call") if also[kind] for m in on if m["also"] == kind), None)         or next((m for m in on if app and app in m["apps"]), None)
+    return next((m for kind in ("film", "call") if also[kind] for m in on if m["also"] == kind), None) \
+        or next((m for m in on if app and app in m["apps"]), None)
 
 
 def on_home(moment: dict, made: dict) -> dict | None:

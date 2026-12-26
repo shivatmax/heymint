@@ -1,7 +1,11 @@
 {
  "name": "A bit of everything",
- "about": "Widgets beside Mint, and all the ready boards.",
+ "about": "Widgets beside Mint, all the ready boards, and Home follows your apps.",
  "order": 5,
+ "show": {
+  "boards": true,
+  "apps": true
+ },
  "side": "widgets",
  "boards": [
   "everyday",

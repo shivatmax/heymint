@@ -204,15 +204,16 @@ def _type(field, words):
     field.delegate().fire_(field)
 
 
-def _name_field(studio):
-    return next(f for f in _controls(studio.bar, AppKit.NSTextField) if f.isEditable())
-
-
-def test_typing_a_name_and_then_clicking_a_cross_does_both(studio):
-    first = _ids(studio)[0]
-    _type(_name_field(studio), "Mine")
-    studio.take_off(first)
-    assert studio.now["name"] == "Mine" and first not in _ids(studio)
+def test_a_board_is_renamed_from_its_menu(studio, monkeypatch):
+    rows = []
+    monkeypatch.setattr(studio, "_menu", lambda every, sender: rows.extend(every))
+    studio.dots.target().fire_(studio.dots)
+    next(row for row in rows if row and row[0] == "Rename")[1]()
+    studio.asking.field.currentEditor().setString_("Mine")
+    studio.asking.end(True)
+    assert studio.now["name"] == "Mine" and studio.asking is None
+    studio.undo()
+    assert studio.now["name"] == "Everyday"
 
 
 def test_editing_one_button_and_adding_another_keeps_both(studio):
@@ -229,11 +230,13 @@ def test_editing_one_button_and_adding_another_keeps_both(studio):
 
 
 def test_what_is_being_typed_is_kept_when_the_window_closes(studio):
-    field = _name_field(studio)
+    studio.change_board({**studio.now, "items": [{"id": "w1", "w": "counter", "size": "1x1", "set": {}}]})
+    studio.select("w1")
+    field = _fields(studio)[0]
     studio.window.makeFirstResponder_(field)
     field.currentEditor().setString_("Half done")
     studio.window.close()
-    assert studio.window is None and boards.current()["name"] == "Half done"
+    assert studio.window is None and boards.current()["items"][0]["set"] == {"what": "Half done"}
 
 
 def test_the_stage_follows_the_notch_and_never_changes_the_wrong_board(studio, monkeypatch):
@@ -270,7 +273,7 @@ def test_eight_boards_with_long_names_fit(studio):
     for n in range(7):
         studio.new_board({"name": f"A rather long name {n}", "items": []})
     frames = sorted((v.frame().origin.x, v.frame().origin.x + v.frame().size.width) for v in studio.bar.subviews())
-    assert len(frames) == 1 + 1 + 8 + 4 and frames[-1][1] <= notch_studio.W     # the kind, Home, eight boards; +, the name, ..., Versions
+    assert len(frames) == 1 + 8 + 4 and frames[-1][1] <= notch_studio.W         # the kind, eight boards; +, ..., Versions, Save
     assert all(end <= start + 0.5 for (_, end), (start, _) in zip(frames, frames[1:]))
 
 
@@ -419,34 +422,26 @@ def test_looking_at_a_field_is_not_a_change(studio):
     assert studio.now["items"][0]["set"] == {"what": before}
 
 
-def test_a_new_name_leaves_the_cursor_where_it_went(studio):
-    studio.change_board({**studio.now, "items": [{"id": "w1", "w": "counter", "size": "1x1", "set": {}}]})
-    studio.select("w1")
-    field = _fields(studio)[0]
-    _typing(studio, _name_field(studio), "Mine")
-    studio.window.makeFirstResponder_(field)
-    assert studio.now["name"] == "Mine" and field.window() is not None and field.currentEditor() is not None
-
-
 def test_the_hint_follows_the_switch_for_boards(studio, monkeypatch):
     monkeypatch.setattr(notch_studio, "studio", studio)
     notch_studio._listening.clear()
     notch_studio._follow()
     prefs.set("notch_boards_on", False)
-    assert str(studio.hint.stringValue()).startswith("Boards are off")
+    assert str(studio.hint.stringValue()).startswith("This is off")
     prefs.set("notch_boards_on", True)
-    assert not str(studio.hint.stringValue()).startswith("Boards are off")
+    assert not str(studio.hint.stringValue()).startswith("This is off")
     prefs.set("notch_mode", False)
     assert "in the notch yet" in str(studio.hint.stringValue())
     notch_studio._listening.clear()
 
 
-@pytest.mark.parametrize("words", ["Mine", ""])
 @pytest.mark.parametrize("which", ["more", "dots"])
-def test_the_bar_menus_open_right_after_a_name_was_typed(studio, monkeypatch, which, words):
+def test_the_bar_menus_open_right_after_something_was_typed(studio, monkeypatch, which):
     seen = []
     monkeypatch.setattr(studio, "_menu", lambda rows, sender: seen.append(sender.window()))
-    _typing(studio, _name_field(studio), words)
+    studio.change_board({**studio.now, "items": [{"id": "w1", "w": "counter", "size": "1x1", "set": {}}]})
+    studio.select("w1")
+    _typing(studio, _fields(studio)[0], "Tea")
     button = getattr(studio, which)
     button.target().fire_(button)
     assert seen == [studio.window]
