@@ -49,19 +49,21 @@ APPS = {
         stays="Your past dictations and the voice model stay on this Mac.",
         data="Also delete my past dictations and the voice model"),
     "files": OwnApp(
-        "Mint Files", "1.0.0",
+        "Mint Files", "1.1.0",
         ("A wheel of quick actions for the files you picked", "Convert, shrink, merge, zip and more, on this Mac",
          "In Finder's right-click menu too"),
-        ("An app of its own: you can remove it and add it again",), stays="Your files aren't touched."),
+        ("Drag a file to the notch: AirDrop, make smaller, convert, copy the text or zip, next to the shelf",),
+        stays="Your files aren't touched."),
     "meetings": OwnApp(
         "Mint Meetings", "1.0.0",
         ("Notices your calls and offers to take notes", "Notes and action items after the call"),
         ("An app of its own: you can remove it and add it again",), stays="Your meeting notes stay in the Mint folder."),
     "windows": OwnApp(
-        "Mint Windows", "1.0.0",
+        "Mint Windows", "1.1.0",
         ("Halves, corners and thirds, with shortcuts or by dragging", "All windows of an app at once: a grid, side by side, or a stack",
          "A Windows tab in the open notch, and a Windows menu in the menu bar"),
-        (), "It can take the place of Rectangle: your choices there come along."),
+        ("Drag a window to the notch: layouts open there, let go on one", "You choose which layouts show"),
+        "It can take the place of Rectangle: your choices there come along."),
     "switches": OwnApp(
         "Mint Switches", "1.0.0",
         ("Dark mode, keep awake, hidden files, the Dock, mute and more, one click away in the open notch",

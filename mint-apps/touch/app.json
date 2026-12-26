@@ -1,7 +1,7 @@
 {
   "id": "touch",
   "name": "Mint Touch",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 1,
   "mint": "1.9.0",
   "macos": "14.2",
@@ -25,6 +25,12 @@
   "commands": [
     {"key": "open", "title": "Choose what each place does"},
     {"key": "teach", "title": "Teach it my taps on the screen's frame"}
+  ],
+  "widget": [
+    {"command": "open", "title": "Places", "symbol": "hand.tap.fill"},
+    {"switch": "pad", "title": "Trackpad", "symbol": "rectangle.and.hand.point.up.left.fill"},
+    {"switch": "knocks", "title": "Frame taps", "symbol": "laptopcomputer"},
+    {"switch": "tick", "title": "Tick", "symbol": "waveform"}
   ],
   "settings": [
     {"title": "What it does", "rows": [
