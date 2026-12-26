@@ -23,6 +23,8 @@ curl -fsSL https://raw.githubusercontent.com/shivatmax/heymint/main/packaging/in
 [![Latest release](https://img.shields.io/github/v/release/shivatmax/heymint?color=0B4B46&label=release)](https://github.com/shivatmax/heymint/releases/latest)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0-0B4B46)](LICENSE)
 
+<a href="https://www.producthunt.com/products/hey-mint?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-heymint"><picture><source media="(prefers-color-scheme: dark)" srcset="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1381362&amp;theme=dark"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1381362&amp;theme=light" width="250" height="54" alt="Hey Mint, featured on Product Hunt"></picture></a>
+
 If Mint is useful to you, a star helps other people find it.
 
 </div>

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **“Featured on Product Hunt”** at the top of the website and in the README, with a link to Mint's page there.
+
 ## 1.11.0 (2026-12-26)
 
 - **Mint Clipboard 2: keep more, your way.** Choose how long copies are kept (1, 7, 14 or 30 days, 3 months, a year, or until you delete
