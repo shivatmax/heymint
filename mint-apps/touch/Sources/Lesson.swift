@@ -14,6 +14,9 @@ struct Lesson {
     private let old: [Ear.Sample]
     private var last = -10.0
     private var bumping = false, over = false
+    private var ear: Ear?
+    /// The last thing it heard in the everyday part was a tap on the frame. That is no bump.
+    private(set) var tapped = false
 
     /// `old`: what it knows already, when more is added to it (taps on the lap, say, to those on a desk).
     init(adding old: [Ear.Sample] = []) { self.old = old }
@@ -37,14 +40,15 @@ struct Lesson {
             return true
         case .bumps:
             guard bumping, got.filter({ $0.place == nil }).count < 60 else { return false }
-            got.append(Ear.Sample(place: nil, shape: knock.shape, strength: knock.strength))
+            tapped = !busy && ear?.place(knock) != nil
+            got.append(Ear.Sample(place: nil, shape: knock.shape, strength: knock.strength))        // (`Ear` leaves out the ones that were taps)
             return false
         case .done: return false
         }
     }
-    mutating func bumps() { bumping = true }
+    mutating func bumps() { (bumping, tapped, ear) = (true, false, Ear(got)) }
     /// It could not feel anything meanwhile: this part from the start.
-    mutating func again() { bumping = false; got.removeAll { $0.place == nil } }
+    mutating func again() { (bumping, tapped) = (false, false); got.removeAll { $0.place == nil } }
     mutating func finish() { over = true }
     var canUndo: Bool { !got.isEmpty && !bumping && !over }
     /// The last tap was not meant.

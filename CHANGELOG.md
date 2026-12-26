@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Mint Touch 1.0.2: two taps on the frame of the screen are recognised.** A tap in everyday use differs a little from the ones in the lesson, and the
+  lid still swings when the second one comes; both made it miss nearly every double tap. A tap on the frame in the last part of the
+  lesson no longer spoils it either. What you taught it stays: no need to teach it again.
+
 ## 1.12.0 (2026-12-26)
 
 - **Customize your notch.** The open notch has a new tab, **Your boards**: widgets you choose and arrange yourself. Click the pencil on it (or

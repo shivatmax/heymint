@@ -919,7 +919,7 @@ click it to open the chat.
   - **Tap a corner twice**, lightly, without pressing down. The top right one turns the sound off or on. A single tap there still clicks, a moment later than usual.
   - **Tap the frame of the screen**, beside the picture, on the left, the top or the right: twice, or once if you choose something for it.
     The Mac feels it with its motion sensor (M2 or later), so it has to learn your taps first: **Teach it my taps**, eight on each side and then 15 seconds
-    of using the Mac as you always do. It says how many it can tell apart; **Add taps** makes it better. Tap with a fingertip, and never on the screen itself.
+    of using the Mac as you always do, without tapping the frame. It says how many it can tell apart; **Add taps** makes it better. Tap with a fingertip, and never on the screen itself.
   - **What a tap can do:** open an app, a web page (in Safari, Chrome, Edge, Brave and Vivaldi, a tab that has it open comes to the front), a file or folder, press keys, run a shortcut from
     Shortcuts, play or pause, next or last track, sound off or on, Mission Control, the desktop, lock the Mac, or take a screenshot.
   - **Try it:** the window shows your fingers and what it understood. With **Only show it, do nothing** ticked, nothing happens.

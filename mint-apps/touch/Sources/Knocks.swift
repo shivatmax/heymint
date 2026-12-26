@@ -22,7 +22,7 @@ struct Knocks {
     }
     // At rest this sensor stays below 0.35 degrees a second and 0.002 g (measured on an M5 MacBook Pro)
     static let least = 1.3, leastPush = 0.008
-    static let before = 0.004, after = 0.076, bins = 16, pause = 0.09
+    static let before = 0.004, after = 0.076, bins = 16, pause = 0.09, swing = 0.125       // (the lid swings back in that time)
 
     private struct Track {
         var at: [Double] = [], v: [Move] = []
@@ -62,7 +62,8 @@ struct Knocks {
             return make(begun)
         }
         // right after a knock the lid still swings: only something about as strong is another one
-        let echo = reading.at - last.at < 0.7 ? last.strength * 0.3 : 0
+        let since = reading.at - last.at
+        let echo = since < Self.swing ? last.strength * 0.75 : since < 0.7 ? last.strength * 0.3 : 0
         if reading.turn {
             let over = size > max(Self.least * hard, 5 * floor, echo)
             if over, reading.at > quiet, turns.at.count > 40 { begun = reading.at }
@@ -118,7 +119,7 @@ struct Ear {
     struct Guess: Equatable { var place: Place; var far: Double }
 
     let samples: [Sample]
-    private var seen: [(place: Place?, z: [Double])] = []
+    private var seen: [(place: Place?, z: [Double])] = []           // (without the "bumps" that were taps on the frame)
     private var turn: [[Double]] = []           // makes the ways that differ by chance small, and the ones that tell places apart large
     private(set) var limit = 0.0
     private(set) var least = 0.0                // softer than any it was taught: not one of theirs
@@ -135,10 +136,28 @@ struct Ear {
         seen = samples.map { ($0.place, Self.times(turn, $0.shape)) }
         // how far a good tap is from its own kind, each looked at as if it were new
         let own = seen.indices.filter { seen[$0].place != nil }.map { far(seen[$0].z, seen[$0].place, but: $0) }.sorted()
-        limit = own[min(own.count - 1, Int(0.9 * Double(own.count)))] * 1.35
+        // The places lie far apart, and a tap in use is never quite like the ones in the lesson: up to two thirds of the way is near enough.
+        let others = seen.filter { $0.place != nil }.flatMap { one in Place.frame.filter { $0 != one.place }.map { far(one.z, $0) } }.sorted()
+        limit = max(own[min(own.count - 1, Int(0.9 * Double(own.count)))] * 1.35, others[others.count / 10] * 0.68)
+        seen = sorted()
         let strengths = samples.filter { $0.place != nil }.map(\.strength).sorted()
         least = strengths[strengths.count / 10] * 0.45
     }
+
+    /// Who taps the frame while everyday things are learned doesn't mean "this is no tap": those are left out, or they would hide every real one.
+    /// Not when they are much more like each other than like the taps: then they are a habit of their own.
+    private func sorted() -> [(place: Place?, z: [Double])] {
+        seen.enumerated().filter { n, one in
+            guard one.place == nil, let place = nearest(one.z) else { return true }
+            return far(one.z, nil, but: n) < 0.5 * far(one.z, place)
+        }.map(\.element)
+    }
+    /// The place it is clearly nearest to, and near enough.
+    private func nearest(_ z: [Double]) -> Place? {
+        let all = Place.frame.map { Guess(place: $0, far: far(z, $0)) }.sorted { $0.far < $1.far }
+        return all[0].far <= limit && all[0].far * Self.clear <= all[1].far ? all[0].place : nil
+    }
+    static let clear = 1.2, rhythm = 0.3
 
     /// How far it is from the two nearest of that kind.
     private func far(_ z: [Double], _ place: Place?, but skip: Int? = nil) -> Double {
@@ -161,19 +180,27 @@ struct Ear {
     func place(_ knock: Knocks.Knock, but skip: Int? = nil) -> Place? {
         guard knock.strength >= least else { return nil }
         let (all, bump) = guesses(knock, but: skip)
-        return all[0].far <= limit && all[0].far * 1.12 <= all[1].far && all[0].far < bump ? all[0].place : nil
+        return all[0].far <= limit && all[0].far * Self.clear <= all[1].far && all[0].far < bump ? all[0].place : nil
     }
 
-    /// Two taps say more than one: together they may be a little less clear each.
+    /// Two taps: the lid still swings from the first when the second one comes, so one that is clear is enough.
     func place(_ one: Knocks.Knock, _ two: Knocks.Knock) -> Place? {
-        guard max(one.strength, two.strength) >= least, min(one.strength, two.strength) >= least * 0.6 else { return nil }
-        let a = guesses(one), b = guesses(two)
-        var sums: [Guess] = []
-        for guess in a.all { sums.append(Guess(place: guess.place, far: (guess.far + b.all.first { $0.place == guess.place }!.far) / 2)) }
-        sums.sort { $0.far < $1.far }
-        let each = max(a.all.first { $0.place == sums[0].place }!.far, b.all.first { $0.place == sums[0].place }!.far)
-        guard sums[0].far <= limit, each <= limit * 1.3, sums[0].far * 1.08 <= sums[1].far, sums[0].far < (a.bump + b.bump) / 2 else { return nil }
-        return sums[0].place
+        let a = place(one), b = place(two)
+        if let a, let b { return a == b ? a : nil }
+        guard let place = a ?? b, two.at - one.at <= Self.rhythm else { return nil }
+        guard min(one.strength, two.strength) >= max(least * 0.6, 0.45 * max(one.strength, two.strength)) else { return nil }
+        // nothing else looks like a tap: what goes with it in the rhythm of two taps, as hard and the same way, is the other one (the lid swings back the other way)
+        let (all, bump) = guesses(a == nil ? one : two)
+        let same = Self.alike(one.shape, two.shape)
+        if same >= 0.5 { return all.contains { $0.place == place && $0.far < bump * 1.2 } ? place : nil }
+        guard a != nil, same > 0 else { return nil }            // (before the first the lid was still)
+        return all[0].place == place && all[0].far <= limit * 1.7 && all[0].far < bump * 1.2 ? place : nil
+    }
+    /// 1: the same movement, 0: nothing to do with each other, -1: the same the other way round.
+    static func alike(_ a: [Double], _ b: [Double]) -> Double {
+        var both = 0.0, one = 0.0, two = 0.0
+        for (x, y) in zip(a, b) { both += x * y; one += x * x; two += y * y }
+        return both / max((one * two).squareRoot(), 1e-9)
     }
 
     /// What it was taught, each looked at as if it were new. -> right, of how many
@@ -194,6 +221,7 @@ struct Ear {
         (self.samples, self.limit, self.least) = (samples, limit, least)
         turn = Self.whiten(samples)
         seen = samples.map { ($0.place, Self.times(turn, $0.shape)) }
+        seen = sorted()
     }
 
     // --- numbers
@@ -226,7 +254,7 @@ struct Ear {
         }
         var trace = 0.0
         for n in 0..<size { trace += cov[n][n] / max(1, many) }
-        let plain = max(trace / Double(size), 1e-6), draw = 0.35
+        let plain = max(trace / Double(size), 1e-6), draw = 0.6
         for r in 0..<size { for c in 0...r { cov[r][c] = (1 - draw) * cov[r][c] / max(1, many) + (r == c ? draw * plain : 0) } }
         var low = cov
         for r in 0..<size {
@@ -252,28 +280,38 @@ struct Ear {
 struct Pairs {
     static let shortest = 0.09, longest = 0.55
     private var first: Knocks.Knock?
+    private var single = true                   // false: `first` may still be the first of two, but it is not one tap
 
     /// `twice`, `once`: the places that do something then. -> what to do now: at most a tap that nothing followed, and this one
     mutating func hear(_ knock: Knocks.Knock, _ ear: Ear, once: Set<Place>, twice: Set<Place>) -> [(Place, Way)] {
         var out: [(Place, Way)] = []
         if let one = first, knock.at - one.at <= Self.longest {
             guard knock.at - one.at >= Self.shortest else { return [] }
-            first = nil
-            if let place = ear.place(one, knock) { return twice.contains(place) ? [(place, .twice)] : [] }
-            if ear.place(one) != nil { return [] }                                  // (else it was a bump, and this begins anew)
-        } else if let one = first, let place = ear.place(one), once.contains(place) { out.append((place, .once)) }          // it came too late to be its second
+            if let place = ear.place(one, knock), twice.contains(place) { first = nil; return [(place, .twice)] }
+            if let a = ear.place(one) {                                             // (else it was a bump, and this begins anew)
+                guard let b = ear.place(knock) else {
+                    if Ear.alike(one.shape, knock.shape) >= 0.5 { first = nil }      // a second tap that is not sure: then it was not one tap either
+                    return []                                                       // (something else: still waiting for its second)
+                }
+                if a == b { first = nil; return [] }
+                if knock.at - one.at <= Ear.rhythm { (first, single) = (knock, false); return [] }       // as fast as two taps, but in two places: not sure
+            }
+        } else if let place = late(ear, once) { out.append((place, .once)) }        // it came too late to be its second
         first = nil
         if let place = ear.place(knock), once.contains(place), !twice.contains(place) { return out + [(place, .once)] }      // nothing to wait for
-        first = knock
+        (first, single) = (knock, true)
         return out
     }
 
     /// Time went by. -> a single tap that nothing followed
     mutating func wait(_ now: Double, _ ear: Ear, once: Set<Place>) -> (Place, Way)? {
         guard let one = first, now - one.at > Self.longest + 0.09 else { return nil }
-        first = nil
-        guard let place = ear.place(one), once.contains(place) else { return nil }
-        return (place, .once)
+        defer { first = nil }
+        return late(ear, once).map { ($0, .once) }
+    }
+    private func late(_ ear: Ear, _ once: Set<Place>) -> Place? {
+        guard single, let one = first, let place = ear.place(one), once.contains(place) else { return nil }
+        return place
     }
     mutating func clear() { first = nil }
 }
