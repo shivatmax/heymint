@@ -70,6 +70,7 @@ AGENT_H = 196                      # the Agents tab ("Claude mode"): a coding ag
 AGENT_MINI_H = 60                  # ... minimized: one line
 BIG_W, BIG_H = 760, 430            # the notch grown for search results ("show more", 3x3 / 3x2 / 3x1)
 SIDE_W = HOME_W - 32 - PLAYER_W - 12   # the right-hand pane: the week calendar or the battery
+ALONE_W = 468                          # Home with nothing beside Mint, or as wide as the header's tabs need
 WIN_W, WIN_H = 900, 860    # room for the notch to wrap cards (two side by side) or the chat under it
 # Over the menu bar, as notch apps do (main menu + 3).
 LEVEL = Quartz.CGWindowLevelForKey(Quartz.kCGMainMenuWindowLevelKey) + 3
@@ -100,6 +101,17 @@ def tabs_that_fit(here: dict, tab: str, room: float) -> dict:
     order = [tab, "home", "board", "search", "compose", "shelf", "agents", "switches", "windows"]
     keep = [name for name in dict.fromkeys(order) if here.get(name)][:most]
     return {name: bool(ok) and name in keep for name, ok in here.items()}
+
+
+def beside(side: str) -> str:
+    """What really shows beside Mint on Home when the user chose this: the week needs macOS's permission, and until then it is
+    the battery, if this Mac has one."""
+    from mint.ui import notch_battery, notch_calendar
+    if side == "calendar" and notch_calendar.available():
+        return side
+    if side in ("calendar", "battery"):
+        return "battery" if prefs.get("notch_battery") is not False and notch_battery.available() else "none"
+    return side
 
 
 # --- where the notch is -------------------------------------------------------------------------
@@ -371,6 +383,8 @@ class Notch:
         self.music_peek_until = 0.0          # the player shows in the notch until then (music just started)
         self.tab = "home"                    # the open notch's tab: home / shelf
         self.home = None                     # the open notch's pieces, built the first time it opens
+        self._tabs_shown = None              # how many tabs the header has when there is room (_home keeps the count)
+        self._side_was = None, 0.0, ""       # what is beside Mint on Home: (for which Home, looked at again when, what)
         self.battery_peek_until = 0.0        # plugged in / unplugged: the wings show it for a moment
         self.battery_event = ""
         self._window_here = False            # a window is being dragged over the notch: it offers layouts (notch_drop)
@@ -1226,7 +1240,7 @@ class Notch:
                 and not chat_open:
             mode = "home"                       # boring.notch's open notch: tabs, player or Mint, calendar, shelf
             width, height = self._home_w(), self.nh + 8 + self._body_h() + 10
-        elif peeking and controls and not chat_open and now >= self.battery_peek_until:
+        elif peeking and controls and self._row() and not chat_open and now >= self.battery_peek_until:
             mode = "hover"                      # a short rest on the notch: just the few controls
             width = max(compact_w, len(self._row()) * STEP + 20)
             height = self.nh + 4 + BTN + 14
@@ -1594,22 +1608,11 @@ class Notch:
         # The Mint pane (no music): what Mint is doing and how to reach it; the controls go under it.
         h["title"] = self._label(15, _white(0.95), AppKit.NSFontWeightSemibold)
         h["hint"] = self._label(11.5, _white(0.55), AppKit.NSFontWeightMedium, lines=2)
-        # The right pane: the week calendar if Mint may read calendars, else the battery.
-        h["side"] = h["side_kind"] = None
+        h["pencil"] = button("pencil", "Customize Home", lambda: self.customize("", "home"), 0, top_y)
+        h["pencil"].setContentTintColor_(_white(0.5))
+        # The right pane: what the user chose (_side), each built the first time it shows.
+        h["side"], h["sides"] = None, {}
         h["tips"] = None                    # "Set up" chips under the hint, built when there is one (notch_tips)
-        calendar = self._mod("notch_calendar") if prefs.get("notch_calendar") is not False else None
-        try:
-            if calendar is not None and calendar.available():
-                h["side"], h["side_update"] = calendar.view(SIDE_W, BODY_H - 16)
-                h["side_kind"] = "calendar"
-            elif battery is not None and battery.available():
-                h["side"], h["side_update"] = battery.view(SIDE_W, BODY_H - 16)
-                h["side_kind"] = "battery"
-        except Exception:
-            log.debug("side pane failed", exc_info=True)
-        if h["side"] is not None:
-            h["side"].setHidden_(True)
-            self.box.addSubview_(h["side"])
         # The shelf.
         h["shelf"] = None
         shelf = self._mod("notch_shelf") if prefs.get("notch_shelf") is not False else None
@@ -1812,21 +1815,24 @@ class Notch:
 
     def _home_w(self) -> float:
         """The open notch's width for the tab that shows."""
-        if self.tab != "board" or self._scene_shown:
+        if self._scene_shown or self.tab not in ("board", "home"):
             return HOME_W
+        if self.tab == "home":
+            kind = self._side_kind()
+            return self._mod("notch_board").home_width() + 32 if kind == "widgets" else self.alone_w() if kind == "none" else HOME_W
         try:
             mod = self._board_mod()
             return mod.width() if mod is not None else HOME_W
         except Exception:
             return HOME_W
 
-    def customize(self, item: str = "") -> None:
-        """The pencil on a board: "Customize your notch", on this widget."""
+    def customize(self, item: str = "", board: str = "") -> None:
+        """A pencil in the notch: "Customize your notch", on this widget of this board (or of Home)."""
         self._put_away_scene()
         self.st.close(time.monotonic())
         studio = self._mod("notch_studio")
         if studio is not None:
-            AppHelper.callLater(0.05, lambda: studio.open_studio(item))
+            AppHelper.callLater(0.05, lambda: studio.open_studio(item, board))
 
     def _go(self, where: str) -> None:
         """A widget's button that leads somewhere: "tab:agents", "settings:clipboard"."""
@@ -1877,6 +1883,8 @@ class Notch:
                 return mod.height() if mod is not None else BODY_H
             except Exception:
                 return BODY_H
+        if self.tab == "home" and self._side_kind() == "widgets":
+            return max(BODY_H, self._mod("notch_board").home_height() + 6)
         if self.tab != "agents":
             return BODY_H
         return AGENT_MINI_H if self._agents_mini() else AGENT_H
@@ -2053,7 +2061,7 @@ class Notch:
             mod = self._agents_mod() if agents_ok else None
             claude = mod is not None and (mod.mode() == "on" or mod.live() and mod.busy())
             self.tab = "agents" if claude else "home"
-            first = prefs.get("notch_open_to")          # Settings ▸ Appearance & Sound: the tab it opens to
+            first = prefs.get("notch_open_to")          # Settings ▸ Customize notch: the tab it opens to
             if {"home": True, "search": self._search_ok(), "shelf": shelf_ok, "agents": agents_ok,
                     "switches": switches_ok, "windows": windows_ok, "board": board_ok}.get(first):
                 self.tab = first
@@ -2068,10 +2076,11 @@ class Notch:
         search_ok = self._search_ok()
         composer = prefs.get("notch_composer") is not False
         slot = 0
-        here = {"home": shelf_ok or search_ok or agents_ok or composer or switches_ok or windows_ok or board_ok, "shelf": shelf_ok,
-                "search": search_ok, "agents": agents_ok, "compose": composer, "switches": switches_ok,
+        here = {"shelf": shelf_ok, "search": search_ok, "agents": agents_ok, "compose": composer, "switches": switches_ok,
                 "windows": windows_ok, "board": board_ok}
+        here["home"] = any(here.values())
         face_left = self.face_center[0] - FACE / 2
+        self._tabs_shown = sum(map(bool, here.values()))
         here = tabs_that_fit(here, self.tab, face_left - 4 - left)
         step = tab_step(sum(map(bool, here.values())), face_left - 4 - left)
         if on:
@@ -2126,6 +2135,7 @@ class Notch:
                 self._conceal(view)                 # (kept: an alert or the chat has the notch for now)
         # body: home tab
         home = body and self.tab == "home"
+        pane = self._home_left()
         words = getattr(self, "_mint_words", "")
         now_t = time.monotonic()
         busy = getattr(self.hud, "_activity", None) is not None or \
@@ -2138,7 +2148,7 @@ class Notch:
         self._mint_pane_on = mint_pane
         chips = mint_pane and not busy and bool(tip_keys)       # (the hint keeps to two lines above them)
         self._setup_pill(on and home and music and not mint_pane and bool(tip_keys) and not waiting, tip_keys,
-                         left, top_y)
+                         pane, top_y)
         if mint_pane:
             from mint.ui.hud import title as state_title
             state = getattr(self.hud, "_state", "")
@@ -2165,23 +2175,19 @@ class Notch:
             h["hint"].setTextColor_(_white(0.85 if words or note is not None else 0.55))
             h["hint"].setStringValue_(hint)
             # The little Mint flies in on the left (_place_face); the words sit beside it and wipe in.
-            tx = left + FACE * PANE_FACE + 14
-            self._reveal(h["title"], AppKit.NSMakeRect(tx, body_top - 34, left + PLAYER_W - tx, 22),
+            tx = pane + FACE * PANE_FACE + 14
+            self._reveal(h["title"], AppKit.NSMakeRect(tx, body_top - 34, pane + PLAYER_W - tx, 22),
                          delay=0.16, style="wipe")
-            self._reveal(h["hint"], AppKit.NSMakeRect(tx, body_top - 84, left + PLAYER_W - tx, 46) if words and not chips
-                         else AppKit.NSMakeRect(tx, body_top - 70, left + PLAYER_W - tx, 32), delay=0.2, style="wipe")
+            self._reveal(h["hint"], AppKit.NSMakeRect(tx, body_top - 84, pane + PLAYER_W - tx, 46) if words and not chips
+                         else AppKit.NSMakeRect(tx, body_top - 70, pane + PLAYER_W - tx, 32), delay=0.2, style="wipe")
         else:
             for key in ("title", "hint"):
                 self._fade(h[key], False)
-        self._tips(mint_pane and not busy, left, body_top, tip_keys)
-        side = h["side"]
-        if side is not None:
-            if home:
-                if side.isHidden():
-                    self._repaint_soon(h.get("side_update"))
-                self._reveal(side, AppKit.NSMakeRect(right - SIDE_W, body_bottom + 8, SIDE_W, BODY_H - 16), delay=0.08)
-            elif not side.isHidden():
-                self._conceal(side)
+        self._tips(mint_pane and not busy, pane, body_top, tip_keys)
+        self._side(home, body_top)
+        if mint_pane:
+            h["pencil"].setFrame_(AppKit.NSMakeRect(pane + PLAYER_W - 32, body_bottom + 23, 32, 24))
+        self._top(h["pencil"], mint_pane)
         self._search_pane(body and self.tab == "search", body_top)
         self._agents_pane(body and self.tab == "agents", body_top)
         self._own_pane("switches", body and self.tab == "switches", body_top)
@@ -2516,24 +2522,75 @@ class Notch:
         if self._tip_hover == key:
             self._tip_hover = None
 
-    def _side_to_calendar(self) -> None:
-        """Calendars were just allowed: the right-hand pane becomes the week calendar (it was the battery)."""
-        h = self.home
-        if h is None or h.get("side_kind") == "calendar" or prefs.get("notch_calendar") is False:
-            return
-        calendar = self._mod("notch_calendar")
+    # --- Home as the user made it (mint/widgets/home.py) -------------------------------------------
+
+    def _home_as(self) -> dict | None:
+        mod = self._mod("notch_board")
         try:
-            if calendar is None or not calendar.available():
-                return
-            view, update = calendar.view(SIDE_W, BODY_H - 16)
+            return mod.home_now() if mod is not None else None
         except Exception:
-            log.debug("calendar pane failed", exc_info=True)
+            log.debug("home", exc_info=True)
+            return None
+
+    def _side_kind(self) -> str:
+        """What is beside Mint on Home: calendar, battery, widgets or none. The week needs macOS's permission; until then it
+        is the battery."""
+        home, now = self._home_as(), time.monotonic()
+        of, until, kind = self._side_was
+        if of is home and now < until:              # (asked for several times a tick, and macOS is asked about calendars)
+            return kind
+        kind = beside(home["side"] if home is not None else "calendar")
+        self._side_was = home, now + 2.0, kind
+        return kind
+
+    def _side_to_calendar(self) -> None:
+        """Calendars were just allowed: the week shows at once."""
+        self._side_was = None, 0.0, ""
+
+    def _side(self, on: bool, body_top: float) -> None:
+        """The pane beside Mint."""
+        h = self.home
+        kind = self._side_kind() if on else ""
+        if kind not in ("", "none") and kind not in h["sides"]:
+            try:
+                if kind == "widgets":
+                    board = self._mod("notch_board")
+                    board.on_customize, board.on_go, board.on_ask = self.customize, self._go, self._ask_from_board
+                    view, update = board.home_view()
+                else:
+                    view, update = self._mod("notch_" + kind).view(SIDE_W, BODY_H - 16)
+                view.setHidden_(True)
+                self.box.addSubview_(view)
+                h["sides"][kind] = view, update
+            except Exception:
+                log.debug("side pane failed", exc_info=True)
+                h["sides"][kind] = None, None
+        h["side"], update = h["sides"].get(kind) or (None, None)
+        for other, _ in h["sides"].values():
+            if other is not None and other is not h["side"] and not other.isHidden():
+                self._conceal(other)
+        side = h["side"]
+        if side is None:
             return
-        if h["side"] is not None:
-            h["side"].removeFromSuperview()
-        view.setHidden_(True)
-        self.box.addSubview_(view)
-        h["side"], h["side_update"], h["side_kind"] = view, update, "calendar"
+        if side.isHidden():
+            self._repaint_soon(update)
+        size, right = side.frame().size, WIN_W / 2 + self._home_w() / 2 - 16
+        top = body_top - (4 if kind == "widgets" else 8)
+        self._reveal(side, AppKit.NSMakeRect(right - size.width, top - size.height, size.width, size.height), delay=0.08)
+
+    def _home_left(self) -> float:
+        """Where Mint's pane begins on Home."""
+        return WIN_W / 2 - (PLAYER_W if self._side_kind() == "none" and not self._scene_shown else self._home_w() - 32) / 2
+
+    def alone_w(self) -> float:
+        """How wide Home is with nothing beside Mint: no tab of the header is lost for it."""
+        shown = self._tabs_shown
+        if shown is None:                           # (before the first opening: counted, not kept, as tabs may still be switched on)
+            others = [self._shelf_ok(), self._search_ok(), self._agents_ok(), prefs.get("notch_composer") is not False,
+                      self._switches_mod() is not None, self._windows_mod() is not None, self._board_mod() is not None]
+            shown = sum(map(bool, others)) + any(others)
+        half = getattr(self, "nw", 185.0) / 2 + WING / 2 - 3 + FACE / 2         # from the middle to the little Mint's far side
+        return min(HOME_W, max(ALONE_W, math.ceil(2 * (half + 4 + 24 * shown + 16))))
 
     # --- files dragged to the notch go on the shelf ---------------------------------------------
 
@@ -2803,7 +2860,7 @@ class Notch:
                 except Exception:
                     pass
             if home:                            # the home tab: on the left, beside the calendar
-                x = WIN_W / 2 - HOME_W / 2 + 16
+                x = self._home_left()
                 y = WIN_H - self.nh - 8 - BODY_H + (BODY_H - PLAYER_H) / 2
             else:
                 x, y = WIN_W / 2 - PLAYER_W / 2, WIN_H - self.nh - 4 - PLAYER_H
@@ -2885,7 +2942,7 @@ class Notch:
         start = WIN_W / 2 - (len(row) - 1) * STEP / 2
         row_y = WIN_H - height + 9
         if mode == "home":                      # in the Mint pane, under its status
-            start = WIN_W / 2 - HOME_W / 2 + 16 + BTN / 2
+            start = self._home_left() + BTN / 2
             row_y = WIN_H - self.nh - 8 - BODY_H + 20
         for (symbol, button) in self.buttons:
             if (symbol, button) not in row and not button.isHidden():
@@ -2909,8 +2966,16 @@ class Notch:
         busy = getattr(self.hud, "_state", "") in ("thinking", "working", "speaking") or \
             getattr(self.hud, "_activity", None) is not None
         voice = prefs.voice()
-        return [(sym, b) for sym, b in self.buttons
-                if (sym != "stop.fill" or busy) and (voice or sym not in VOICE_BUTTONS)]
+        row = [(sym, b) for sym, b in self.buttons
+               if (sym != "stop.fill" or busy) and (voice or sym not in VOICE_BUTTONS)]
+        if prefs.get("notch_home_buttons") is None:
+            return row
+        home = self._home_as()                  # which of them, and their order: Customize your notch ▸ Home
+        if home is None:
+            return row
+        from mint.widgets.home import BUTTONS
+        places = {symbol: home["buttons"].index(key) if key in home["buttons"] else None for key, symbol, _ in BUTTONS}
+        return sorted([one for one in row if places.get(one[0], -1) is not None], key=lambda one: places.get(one[0], -1))
 
     def _fresh(self) -> bool:
         """The shape just started to open: content arrives staggered behind it (else at once, e.g. a tab change)."""
@@ -3276,7 +3341,7 @@ class Notch:
     def _face_target(self, where: str):
         """(x, y, scale) of the little Mint: in the wing, or grown at the left of the home tab's Mint pane."""
         if where == "pane":
-            left = WIN_W / 2 - HOME_W / 2 + 16
+            left = self._home_left()
             return left + FACE * PANE_FACE / 2 + 2, WIN_H - self.nh - 8 - 42, PANE_FACE
         return self.face_center[0], self.face_center[1], 1.0
 
@@ -3347,10 +3412,10 @@ class Notch:
     def _place_face(self, where: str) -> None:
         """The face travels between its wing spot and the Mint pane on one spring (kinetics.fly), from wherever
         it is now - it never jumps or fades. Under Reduce motion it fades across instead."""
-        if where == self._face_where:
-            return
-        self._face_where = where
         x, y, scale = self._face_target(where)
+        if where == self._face_where and (where == "wing" or (x, y, scale) == self._face_spot):
+            return                              # (in the pane: Home may have been made wider under it)
+        self._face_where = where
         self._face_spot = (x, y, scale)
         host = self.face_host
         shown = host.presentationLayer() or host

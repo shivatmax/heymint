@@ -36,7 +36,7 @@ log = logging.getLogger("mint.tools.setup_guide")
 TTL = 5.0                     # seconds a status is reused
 
 # Settings pages (settings_window.PAGES) by key, used when that module can't be read.
-PAGE_TITLES = {"general": "General", "voice": "Voice", "speaking": "Voice ▸ Speaking",
+PAGE_TITLES = {"general": "General", "notch": "Customize notch", "voice": "Voice", "speaking": "Voice ▸ Speaking",
                "looks": "Appearance & Sound", "shortcuts": "Shortcuts", "accounts": "Accounts",
                "connectors": "Connectors", "models": "AI models & agents", "brain": "Skills & Memory", "storage": "Permissions & Privacy",
                "usage": "Usage", "help": "Updates & Help"}
@@ -663,6 +663,12 @@ def _notch_board(words: str) -> bool:
                                             "boards", "arrange", "studio", "playground", "layout", "bigger", "smaller", "size"})
 
 
+def _notch_page(words: str) -> bool:
+    """Only the notch, or its settings: "the notch settings", "notch parts" (not "Claude in the notch")."""
+    said = set(_norm(words).split())
+    return "notch" in said and said <= {"notch", "parts", "mint", "s", *_norm(_name()).split()} | _FILLER
+
+
 def open_setup(args: dict) -> str:
     args = args or {}
     words = str(args.get("feature") or "").strip()
@@ -680,8 +686,8 @@ def open_setup(args: dict) -> str:
         return f"OPENED {own_settings.where(mine)}. {own_settings.describe(mine)} Say it in one short sentence."
     if _notch_board(words):
         return "OPENED Customize your notch. Say so in a few words." if _open("notch_board", "") else \
-            "NOT OPENED (it can't be opened from here). It is in Settings ▸ Appearance & Sound ▸ Customize your notch."
-    page = _app_page(words, reason)
+            "NOT OPENED (it can't be opened from here). It is in Settings ▸ Customize notch."
+    page = "notch" if _notch_page(words) else _app_page(words, reason)
     if page:
         if not _open(page, ""):
             return f"NOT OPENED (Settings can't be opened from here). It is in {_name()} Settings ▸ {page_title(page)}."

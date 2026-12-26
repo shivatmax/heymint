@@ -1,7 +1,7 @@
 {
   "id": "quit",
   "name": "Mint Quit",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 1,
   "mint": "1.8.0",
   "macos": "14.2",
@@ -22,6 +22,11 @@
   "needs": ["accessibility"],
   "run": "MintQuit",
   "commands": [],
+  "widget": [
+    {"switch": "red", "title": "Red button", "symbol": "xmark.circle"},
+    {"switch": "keys", "title": "With ⌘W", "symbol": "command"},
+    {"switch": "sound", "title": "Keep music", "symbol": "music.note"}
+  ],
   "settings": [
     {"title": "When you close the last window", "note": "Only when you close it yourself. The app quits the normal way, so it still asks you to save.", "rows": [
       {"key": "red", "type": "switch", "title": "With the red button", "default": true},

@@ -16,6 +16,7 @@ Pages
     Speaking              which of the 30 Gemini voices, speaking style, language, captions
   Mint apps               (the card on top of the sidebar) a tile per small app inside Mint (settings_apps.py): Mint
                           Windows, Switches, Files, Dictation, Clipboard, Meetings - each opens its own page
+  Customize notch         arrange it (boards of widgets), what it shows, what can be dragged to it
   Appearance & Sound      where Mint lives, theme, animation level, effects, sounds and volume
   Shortcuts               keys for the chat, talking, dictation, the clipboard; Apple Shortcuts below
   Accounts                Google, Telegram and Email control (the API keys are on AI models & agents)
@@ -139,6 +140,8 @@ OPEN_TO = [("auto", "Auto", ("sparkles", _PURPLE), "Home, or your agents while t
            ("shelf", "Shelf", ("tray.full.fill", _ORANGE)), ("switches", "Mac switches", ("switch.2", _TEAL)),
            ("windows", "Windows", ("rectangle.split.2x1.fill", _BLUE)),
            ("agents", "Coding agents", ("chevron.left.forwardslash.chevron.right", (0.85, 0.47, 0.34)))]
+HOME_SIDES = [("calendar", "Your week", ("calendar", _RED)), ("battery", "Battery", ("battery.75percent", _GREEN)),
+              ("widgets", "Widgets you pick", ("square.grid.2x2.fill", _BLUE)), ("none", "Nothing", ("minus", (0.55, 0.55, 0.6)))]
 MOTION = [("full", "Full (playful)", ("sparkles", _PINK), "Bounces, squishes and little hops"),
           ("calm", "Calm", ("leaf.fill", _GREEN), "Gentle, no bounce"),
           ("minimal", "Minimal (fades only)", ("circle.dotted", _GREY), "Like macOS Reduce motion")]
@@ -207,7 +210,8 @@ KEYS = [("GEMINI_API_KEY", "Gemini", "Required - free at aistudio.google.com/api
                                      "Ollama…) are in Models & agents.", True)]
 # Every page. Keys never change (setup_guide, connectors' settings_page and main.open_settings use them). Where the sidebar
 # has them: SIDE_ROWS, SIDE_BLOCKS and SIDE_FOOT; "mint_apps" is the card on top (settings_apps.front_card).
-PAGES = [("general", "General", "gearshape"), ("models", "AI models & agents", "cpu"),
+PAGES = [("general", "General", "gearshape"), ("notch", "Customize notch", "rectangle.topthird.inset.filled"),
+         ("models", "AI models & agents", "cpu"),
          ("voice", "Voice", "mic"), ("speaking", "Speaking", "person.wave.2"),
          ("mint_apps", "Mint apps", "square.grid.2x2"),
          ("windows", "Mint Windows", "rectangle.split.2x1"), ("switches", "Mint Switches", "switch.2"),
@@ -223,7 +227,7 @@ PAGES = [("general", "General", "gearshape"), ("models", "AI models & agents", "
          ("help", "Updates & Help", "questionmark.circle")]
 # The sidebar (the user, 25 Dec: twelve rows are too much): a few rows and the pinned apps under them, which scroll when there
 # are many; at the bottom, always in sight, blocks two by two and a line of three. A block has room for one short word; its page and what a screen reader says have the whole name.
-SIDE_ROWS = ("general", "models", "voice", "looks")
+SIDE_ROWS = ("general", "notch", "models", "voice", "looks")
 SIDE_BLOCKS = ("accounts", "connectors", "shortcuts", "brain")
 SIDE_FOOT = ("storage", "usage", "help")
 SIDE_NAMES = {"brain": "Memory", "storage": "Privacy", "help": "Help"}
@@ -232,7 +236,7 @@ TABS = {"voice": (("voice", "Listening"), ("speaking", "Speaking"))}
 # The small apps inside Mint: not in the sidebar but tiles on its "Mint apps" page (settings_apps, which has their order).
 MINT_APPS = {"windows", "switches", "files", "speech", "clipboard", "meetings"}
 # Pages that were merged into another: show("audio") opens Voice, and so on.
-ALIASES = {"mint apps": "mint_apps", "clipboard history": "clipboard", "window": "windows", "window layouts": "windows", "rectangle": "windows", "mac switches": "switches", "mac": "switches", "quick switches": "switches",
+ALIASES = {"your notch": "notch", "customize notch": "notch", "notch parts": "notch", "boards": "notch", "mint apps": "mint_apps", "clipboard history": "clipboard", "window": "windows", "window layouts": "windows", "rectangle": "windows", "mac switches": "switches", "mac": "switches", "quick switches": "switches",
            "dictation": "speech", "transcription": "speech", "audio": "voice", "apple_shortcuts": "shortcuts", "apps": "connectors", "integrations": "connectors",
            "plugins": "connectors", "mcp": "connectors", "permissions": "storage",
            "privacy": "storage", "file actions": "files", "file_actions": "files", "wheel": "files",
@@ -247,7 +251,7 @@ ANCHOR_PAGES = {"keys": "models", "model_keys": "models", "plans": "models", "br
                 "voice": "voice", "shortcuts": "shortcuts", "add": "connectors"}
 # Settings search: (page, anchor, what the result says, the words it is found by). In page order: on a tie the
 # earlier one wins.
-NOTCH_LABEL = "Appearance & Sound ▸ Customize your notch"        # (only with a notch: the page has its row then)
+NOTCH_LABEL = "Customize notch ▸ Boards and widgets"        # (only with a notch: the page has its card then)
 SEARCH = [
     ("general", "", "General ▸ Name and personality", "name assistant personality your name about you"),
     ("general", "", "General ▸ Voice on or off", "voice talk speak hey mint wake word mic microphone off disable turn off memory ram battery"),
@@ -274,9 +278,14 @@ SEARCH = [
     ("speaking", "", "Voice ▸ Speaking ▸ Language", "language translate hindi english"),
     ("speaking", "", "Voice ▸ Speaking ▸ Replies", "replies captions subtitles"),
     ("speech", "", "Mint Dictation", "dictation dictate transcription fn key words spell history"),
-    ("looks", "", "Appearance & Sound ▸ View", "theme orb notch look appearance motion animation colour"),
-    ("looks", "", NOTCH_LABEL,
+    ("notch", "", NOTCH_LABEL,
      "customize customise notch board boards widget widgets arrange bigger smaller size width height buttons layout"),
+    ("notch", "", "Customize notch ▸ Home", "home calendar week beside round buttons arrange customize controls"),
+    ("notch", "", "Customize notch ▸ What it shows", "notch parts show music battery search switches windows type write box plus"),
+    ("notch", "", "Customize notch ▸ Drag to the notch", "drag drop window file files airdrop layout layouts actions shelf"),
+    ("notch", "", "Customize notch ▸ How it behaves",
+     "notch fold folds close closes after seconds timing hover controls words little mint idle face playful bouncy motion"),
+    ("looks", "", "Appearance & Sound ▸ View", "theme orb notch look appearance motion animation colour"),
     ("looks", "", "Appearance & Sound ▸ Sounds", "sound sounds volume"),
     ("switches", "", "Mint Switches ▸ Switches in the notch",
      "mac switch switches toggle toggles dark light mode keep awake caffeine hidden files dock menu bar desktop icons "
@@ -311,11 +320,12 @@ SEARCH = [
     ("mint_apps", "apps_auto", "Mint apps ▸ Update apps automatically", "update updates apps automatic automatically version"),
 ]
 # Pages with rows that only "All settings" shows: they get the Essentials | All settings switch at the top.
-ADVANCED_PAGES = {"general", "voice", "speaking", "looks", "shortcuts", "files", "accounts", "connectors", "models",
+ADVANCED_PAGES = {"general", "notch", "voice", "speaking", "looks", "shortcuts", "files", "accounts", "connectors", "models",
                   "meetings", "help", "storage", "speech"}
 # "Notch and chat" off (General): what a page of the voice says instead, and the line on top of a page that is partly about it.
 RESTING_PAGES = {"voice": "how {name} hears you", "speaking": "how {name} speaks", "switches": "the switches in the notch"}
 RESTING_NOTES = {
+    "notch": "The notch and chat are off, so the notch doesn't show.",
     "looks": "The notch and chat are off, so the orb, the notch and the sounds don't show.",
     "shortcuts": "The notch and chat are off, so {name}'s own keys do nothing. The keys of your Mint apps work.",
     "brain": "The notch and chat are off. What you keep here is for when you turn them on.",
@@ -346,7 +356,7 @@ PERM_PAGES = {"general": "important", "storage": "all"}
 PERM_EVERY = 3.0
 USAGE_EVERY = 5.0                 # Settings ▸ Usage redraws at most this often while counts come in
 # Each page's colour: its sidebar icon, and the symbol before a section title that has none of its own.
-PAGE_TINTS = {"general": (0.45, 0.5, 0.62), "models": (0.55, 0.42, 0.95), "voice": (1.0, 0.36, 0.55),
+PAGE_TINTS = {"general": (0.45, 0.5, 0.62), "notch": (0.2, 0.72, 0.6), "models": (0.55, 0.42, 0.95), "voice": (1.0, 0.36, 0.55),
               "speaking": (0.2, 0.68, 0.85), "speech": (1.0, 0.42, 0.62), "clipboard": (0.58, 0.45, 0.95), "mint_apps": (0.16, 0.72, 0.55), "looks": (1.0, 0.55, 0.15),
               "switches": (0.18, 0.72, 0.78), "windows": (0.25, 0.56, 1.0), "shortcuts": (0.4, 0.45, 0.95), "files": (0.96, 0.6, 0.18), "accounts": (0.35, 0.45, 0.98),
               "connectors": (0.15, 0.72, 0.5), "meetings": (0.2, 0.75, 0.4), "brain": (0.95, 0.4, 0.65),
@@ -362,6 +372,8 @@ SECTION_ICONS = {
     "Wake word": ("ear.fill", (1.0, 0.6, 0.1)), "Microphone and speaker": ("speaker.wave.2.fill", (0.45, 0.5, 0.62)),
     "Calls and meetings": ("phone.fill", (0.2, 0.75, 0.4)), "Voice": ("person.wave.2.fill", (0.2, 0.6, 1.0)),
     "Language": ("globe", (0.2, 0.6, 1.0)), "Replies": ("text.bubble.fill", (0.55, 0.45, 0.95)),
+    "What it shows": ("eye.fill", (0.2, 0.6, 1.0)), "Drag to the notch": ("arrow.up.doc.fill", (1.0, 0.6, 0.1)),
+    "How it behaves": ("slider.horizontal.3", (0.55, 0.45, 0.95)),
     "View": ("macwindow", (0.2, 0.6, 1.0)), "Sounds": ("speaker.wave.2.fill", (1.0, 0.45, 0.3)),
     "Keyboard shortcuts": ("command", (0.45, 0.5, 0.62)), "Dictation": ("mic.fill", (1.0, 0.42, 0.62)),
     "How it hears you": ("waveform", (1.0, 0.42, 0.62)), "Models on this Mac": ("laptopcomputer", (0.2, 0.75, 0.55)),
@@ -2432,22 +2444,20 @@ class SettingsWindow:
                 "limits": {}, "mcp": mcp, "mcp_meetings": meetings, "mcp_use": use}
 
     def _page_looks(self, page, facts: dict) -> None:
-        """Appearance & Sound: View and Sounds - the few things most people change. Face and animation, the notch's
-        parts and which sounds play are one row each, opening a sheet (or inline with All settings)."""
+        """Appearance & Sound: View and Sounds - the few things most people change. Face and animation, and which sounds
+        play, are one row each, opening a sheet (or inline with All settings). The notch has a page of its own."""
         name = prefs.name()
         page.section("View")
+        if prefs.get("notch_mode"):
+            self._row_buttons(page, "Customize your notch", [("Open", 90, self._customize_notch, True)],
+                              hint="Your own boards of widgets. More about the notch is in Customize notch, in the list on the left.")
         self._row_popup(page, "notch_mode", f"Where {name} lives", WHERE,
                         "Switching plays live: the orb flies into the notch, or drops out of it.", w=200)
         self._row_popup(page, "theme", "Theme", THEMES, w=200)
         self._rare(page, "More view options", SettingsWindow._view_more_rows,
-                   hint="Orb position, how much it moves, the notch's timing.")
+                   hint="Orb position, how much it moves.")
         self._rare(page, "Face and animation", SettingsWindow._looks_more_rows, facts,
                    hint="Its face, expressions, little animations, on-screen effects, the music player.")
-        if prefs.get("notch_mode"):
-            self._row_buttons(page, "Customize your notch", [("Open", 90, self._customize_notch, True)],
-                              hint="Your own boards: pick widgets, move them, make the notch bigger or smaller.")
-        self._rare(page, "Notch parts", SettingsWindow._notch_rows,
-                   hint="What the notch shows: words, controls, music, files, calendar, battery, search.")
         key = (prefs.get("shortcuts") or {}).get("hide") or ""
         from mint.core import hotkeys
         page.end(f"To hide {name}, use the menu bar or {hotkeys.display(key) if key else 'Shortcuts'}" + (
@@ -2471,11 +2481,6 @@ class SettingsWindow:
                         "When it isn't in the notch." if prefs.get("notch_mode") else "", w=200)
         self._row_popup(page, "motion", "How much it moves", MOTION,
                         "Calm: gentle, no bounce. Minimal: fades only (as with macOS Reduce motion).", w=200)
-        if prefs.get("notch_mode"):
-            self._row_popup(page, "notch_open_after", "Open the full notch after", NOTCH_OPEN_AFTER,
-                            "Resting on the small row of controls (a click opens it at once).", w=200)
-            self._row_popup(page, "notch_close_after", "Fold it after you move away", NOTCH_CLOSE_AFTER,
-                            "A thin line along its bottom shows the time left.", w=200)
 
     def _coding_section(self, page, facts: dict) -> None:
         """AI models & agents ▸ Your coding apps: the user's OWN Claude Code and Codex on this Mac (in Terminal or
@@ -2725,20 +2730,31 @@ class SettingsWindow:
         self._row_switch(page, "music_player_auto", "Music player",
                          "A mini player with the song, art and controls when Spotify or Music plays.")
 
-    def _notch_rows(self, page) -> None:
-        """Appearance & Sound ▸ Notch parts (rows in the open card)."""
+    def _page_notch(self, page, facts: dict) -> None:
+        """Customize notch: the window where it is arranged first, then what it shows and what can be dragged to it. The rows are
+        there in orb mode too: the voice names this page for them, and one ("Playful motion") is about the orb as well."""
+        self._drawn["notch_mode"] = prefs.get("notch_mode")
+        if not prefs.get("notch_mode"):
+            self._hero(page, f"{prefs.name()} isn't in the notch", "Move it there to have your own boards of widgets, music, files and more.",
+                       page_tint("notch"), "rectangle.topthird.inset.filled",
+                       buttons=[("Move it there", 120, lambda: prefs.set("notch_mode", True), True)])
+        else:
+            self._hero(page, "Boards and widgets", "Your own boards: pick widgets, move them, make the notch bigger or smaller.",
+                       page_tint("notch"), "square.grid.2x2.fill", buttons=[("Customize", 110, lambda: self._customize_notch(), True)])
+        self._row_switch(page, "notch_boards_on", "Your boards", "A tab of the open notch with the widgets you arranged.")
         self._row_popup(page, "notch_open_to", "The open notch shows", [one for one in OPEN_TO if parts.has(one[0])],
                         "Auto: Home, or your coding agents while they work.", w=200)
-        self._row_switch(page, "notch_boards_on", "Your boards", "Widgets you arrange yourself: Customize your notch.")
-        self._row_switch(page, "notch_words", "Words in the notch", "What Mint says, word by word, as it drops down.")
-        self._row_switch(page, "notch_controls", "Controls on hover", "Mic, voice, chat, sleep and more when you point at it.")
-        self._row_switch(page, "notch_idle_face", "Little Mint when idle", "Off: a plain notch until something happens.")
-        self._row_switch(page, "notch_playful", "Playful motion", "Bouncy springs, a hop as it opens, breathing with the voice.")
+        page.end()
+
+        page.section("Home")
+        self._row_popup(page, "notch_home_side", "Beside Mint on Home", HOME_SIDES,
+                        "Your week and today's events, the battery, or your own widgets.", w=200)
+        self._row_buttons(page, "Arrange Home", [("Arrange", 100, lambda: self._customize_notch("home"), False)],
+                          hint="Its widgets, and which round buttons are under Mint.")
+        page.end()
+
+        page.section("What it shows")
         self._row_switch(page, "notch_music", "Music in the notch", "Artwork and dancing bars while something plays; the player when you point at it.")
-        self._row_switch(page, "notch_shelf", "File shelf", "Drag files to the notch to keep them handy; AirDrop, share or open them.")
-        self._row_switch(page, "notch_drag_files", "Actions for a dragged file", "Next to the file shelf: AirDrop, make smaller, convert, zip...")
-        self._drop_rows(page)
-        self._row_switch(page, "notch_calendar", "Calendar", "The week and today's events in the open notch.")
         self._row_switch(page, "notch_battery", "Battery", "The charge in the open notch, and a peek when you plug in or unplug.")
         self._row_switch(page, "notch_search", "Search in the notch", "Find files and apps from the notch; what Mint finds shows there too.")
         if parts.has("switches"):
@@ -2746,6 +2762,32 @@ class SettingsWindow:
         if parts.has("windows"):
             self._row_switch(page, "notch_windows", "Windows", "Halves, corners, or all windows of an app at once.")
         self._row_switch(page, "notch_composer", "Type in the notch", "The + in the open notch turns it into a box to type a request.")
+        page.end()
+
+        page.section("Drag to the notch")
+        self._row_switch(page, "notch_shelf", "File shelf", "Drag files to the notch to keep them handy; AirDrop, share or open them.")
+        self._row_switch(page, "notch_drag_files", "Actions for a dragged file", "Next to the file shelf: AirDrop, make smaller, convert, zip...")
+        self._drop_rows(page)
+        if parts.has("windows") and prefs.assistant():             # (their row in Mint Windows needs the notch as well)
+            self._row_buttons(page, "Layouts for a dragged window", [("Choose", 90, lambda: self.select("windows"), False)],
+                              hint="Drag a window to the notch to place it. Which layouts you see is in Mint Windows.")
+        page.end()
+
+        page.section("How it behaves")
+        self._row_popup(page, "notch_open_after", "Open the full notch after", NOTCH_OPEN_AFTER,
+                        "Resting on the small row of controls (a click opens it at once).", w=200)
+        self._row_popup(page, "notch_close_after", "Fold it after you move away", NOTCH_CLOSE_AFTER,
+                        "A thin line along its bottom shows the time left.", w=200)
+        self._rare(page, "Words, face and motion", SettingsWindow._notch_rows,
+                   hint="What it says as it drops down, its controls, the little face, the bounce.")
+        page.end()
+
+    def _notch_rows(self, page) -> None:
+        """Customize notch ▸ Words, face and motion (rows in the open card)."""
+        self._row_switch(page, "notch_words", "Words in the notch", "What Mint says, word by word, as it drops down.")
+        self._row_switch(page, "notch_controls", "Controls on hover", "Mic, voice, chat, sleep and more when you point at it.")
+        self._row_switch(page, "notch_idle_face", "Little Mint when idle", "Off: a plain notch until something happens.")
+        self._row_switch(page, "notch_playful", "Playful motion", "Bouncy springs, a hop as it opens, breathing with the voice.")
 
     def _drop_rows(self, page) -> None:
         """Which of the things that can be done with a dragged file are offered (mint/drops)."""
@@ -3504,9 +3546,9 @@ class SettingsWindow:
         host.addSubview_(shown)
         return host
 
-    def _customize_notch(self) -> None:
+    def _customize_notch(self, board: str = "") -> None:
         from mint.ui import notch_studio
-        notch_studio.open_studio()
+        notch_studio.open_studio(board=board)
 
     def _customize_wheel(self) -> None:
         from mint.ui import file_wheel_editor

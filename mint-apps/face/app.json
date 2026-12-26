@@ -1,7 +1,7 @@
 {
   "id": "face",
   "name": "Mint Face ID",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "api": 1,
   "mint": "1.9.0",
   "macos": "14.2",
@@ -25,6 +25,11 @@
   "commands": [
     {"key": "window", "title": "Add or change faces"},
     {"key": "lock", "title": "Lock the Mac and want the password next time"}
+  ],
+  "widget": [
+    {"command": "lock", "title": "Lock", "symbol": "lock.fill"},
+    {"command": "window", "title": "Faces", "symbol": "person.crop.square"},
+    {"switch": "unlock", "title": "Unlock", "symbol": "faceid"}
   ],
   "settings": [
     {"title": "Your face", "note": "Your password is typed for you on the lock screen, so Mint Face ID has to know it. It stays on this Mac.", "rows": [

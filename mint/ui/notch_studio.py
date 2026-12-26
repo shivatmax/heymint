@@ -6,11 +6,12 @@
     │  music …      next events …                     │      × or out of the notch to take it off;
     │  clock  timer  sound                            │◢     the notch's own corner makes it wider and taller
     └─────────────────────────────────────────────────┘
-     Everyday  Work  +                                      the boards
+     Home  Everyday  Work  +                                Home, and the boards
      [gallery: every widget, drawn as it looks]  [options of the one that is picked]
 
 What is changed is saved at once and the real notch follows (notch_board listens to the setting); ⌘Z takes it back.
-The preview is notch_board.Board, so it can't look different from the notch. Nothing runs while the window is closed.
+The preview is notch_board.Board, so it can't look different from the notch. Home is on the stage like a board, with Mint and its
+round buttons drawn where they are (home_stage.py). Nothing runs while the window is closed.
 """
 
 from __future__ import annotations
@@ -26,10 +27,10 @@ from PyObjCTools import AppHelper
 
 from mint import widgets
 from mint.core import prefs
-from mint.ui import gfx, kinetics, look, notch_board
+from mint.ui import gfx, home_stage, kinetics, look, notch_board
 from mint.ui.card_view import MintCardView
-from mint.ui.notch_board import CELL_H, CELL_W, GAP, SIDE, TOP, Board, Item, board_height, board_width
-from mint.widgets import boards, kit
+from mint.ui.notch_board import CELL_H, GAP, SIDE, TOP, Board, Item, board_height, board_width, cell_of
+from mint.widgets import boards, home, kit
 
 log = logging.getLogger("mint.ui.notch_studio")
 
@@ -45,6 +46,7 @@ SYMBOLS = (("sparkles", "Sparkles"), ("sun.max.fill", "Sun"), ("bolt.fill", "Bol
            ("cart.fill", "Shopping"), ("music.note", "Music"), ("gamecontroller.fill", "Games"), ("heart.fill", "Heart"),
            ("lightbulb.fill", "Light"), ("camera.fill", "Camera"), ("rectangle.3.group", "Windows"), ("star.fill", "Star"))
 UNDO = 60
+FULL_HOME = "Home is full. Take something off, or make it wider."
 
 
 class MintStudioFlat(AppKit.NSView):
@@ -245,21 +247,24 @@ def _label(words: str, x: float, y: float, w: float, h: float = 16, size: float 
 class Studio:
     def __init__(self) -> None:
         self.window = None
-        self.on = ""                             # the id of the board on the stage
+        self.on = ""                             # the id of the board on the stage (home.ID: Home)
         self.shown = None                        # what the stage shows: _outside() at that moment
         self.past, self.future = [], []
         self.picked = self.over = ""             # item ids
         self.held = None                         # what is being dragged: {"what": "item"/"size"/"notch"/"new", …}
+        self.ring = ""                           # the round button that was clicked last
         self.group = ""
         self.sky = self.hint = None
         self.tiles: list = []
 
     # --- the window ---------------------------------------------------------------------------------------------------------------
 
-    def show(self, item: str = "") -> None:
+    def show(self, item: str = "", board: str = "") -> None:
         _follow()
         if self.window is None:
             self._build()
+        self.put_in()
+        self.on = home.ID if board == home.ID else ""
         self.refresh()
         self.select(item if item in self.board.items else "")
         AppKit.NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
@@ -341,16 +346,17 @@ class Studio:
         AppKit.NSNotificationCenter.defaultCenter().removeObserver_(self.keeper)
         self.keeper.studio = self.keeper = None
         self.board.drop()
+        self.mint.drop()
         self._empty_gallery()
         self.catcher.studio = window.owner = None
         for area in list(self.catcher.trackingAreas()):
             self.catcher.removeTrackingArea_(area)
         window.setContentView_(None)
-        self.board = self.root = self.stage = self.catcher = self.bar = self.low = self.side = self.shape = None
+        self.mint = self.board = self.root = self.stage = self.catcher = self.bar = self.low = self.side = self.shape = None
         self.gallery = self.sheet = self.every = self.front = self.sizes = self.hint = self.sky = self._list = None
         self.more = self.dots = None
         self.icons, self._narrow, self._scrolled, self._names, self.shown = [], None, ("", 0), None, None
-        self.past, self.future, self.picked, self.over, self.held = [], [], "", "", None
+        self.past, self.future, self.picked, self.over, self.ring, self.held = [], [], "", "", "", None
 
     # --- the stage: a calm desktop with the notch on it ----------------------------------------------------------------------------------
 
@@ -380,6 +386,8 @@ class Studio:
             art.setContentTintColor_(AppKit.NSColor.colorWithWhite_alpha_(1.0, 0.9 if "grid" in name else 0.35))
             self.front.addSubview_(art)
             self.icons.append(art)
+        self.mint = home_stage.HomeStage()
+        self.front.addSubview_(self.mint.view)
         self.front.addSubview_(self.board.view)
         self.catcher = MintStageCatcher.alloc().initWithFrame_(stage.bounds())
         self.catcher.studio = self
@@ -405,7 +413,10 @@ class Studio:
         for old in list(self.sizes.subviews()):
             old.removeFromSuperview()
         now = self.now
-        for left, name, key, all_of in ((0, "Width", "cols", boards.COLS), (170, "Height", "rows", boards.ROWS)):
+        ways = ((0, "Width", "cols", boards.COLS), (170, "Height", "rows", boards.ROWS))
+        if self.at_home:                                    # (as tall as what is on it)
+            ways = ((170, "Width", "cols", home.COLS),) if now["side"] == "widgets" else ()
+        for left, name, key, all_of in ways:
             pill = MintStudioFlat.alloc().initWithFrame_(AppKit.NSMakeRect(left, 0, 162, 27))
             pill.setWantsLayer_(True)
             pill.layer().setCornerRadius_(13.5)
@@ -425,72 +436,126 @@ class Studio:
             self.sizes.addSubview_(pill)
 
     def notch_size(self) -> tuple[float, float]:
-        return board_width(self.now["cols"]) + 2 * SIDE, HEAD + TOP + board_height(self.now["rows"]) + SIDE
+        now = self.now
+        if self.at_home and now["side"] != "widgets":
+            return home_stage.wide(now["side"]) + 2 * self.margin, HEAD + TOP + board_height(2) + SIDE
+        return board_width(now["cols"], cell_of(now)) + 2 * self.margin, HEAD + TOP + board_height(now["rows"]) + SIDE
+
+    @property
+    def margin(self) -> float:
+        return home_stage.MARGIN if self.at_home else SIDE
+
+    @property
+    def at_home(self) -> bool:
+        return self.on == home.ID
 
     @property
     def now(self) -> dict:
-        """The board on the stage. (The notch may have gone on to another one this moment: from_outside.)"""
+        """What is on the stage: Home, or a board. (The notch may have gone on to another one this moment: from_outside.)"""
+        if self.at_home:
+            return home.now()
         every = boards.all_boards()
         return next((b for b in every if b["id"] == self.on), None) or boards.current(every)
+
+    @staticmethod
+    def _all() -> list[dict]:
+        """Home, then the boards: what can be changed here, and taken back."""
+        return [home.now(), *boards.all_boards()]
+
+    @staticmethod
+    def _save(every: list[dict]) -> None:
+        home.save(every[0])
+        if every[1:] != boards.all_boards():
+            boards.save(every[1:])
 
     # --- changing, and taking it back -------------------------------------------------------------------------------------------------------
 
     @staticmethod
     def _outside() -> tuple:
-        return boards.all_boards(), boards.current()["id"], notch_board.available(), bool(prefs.get("notch_mode"))
+        from mint.ui.notch import beside
+        every = [home.now(), *boards.all_boards()]
+        return every, boards.current()["id"], notch_board.available(), bool(prefs.get("notch_mode")), beside(every[0]["side"]), prefs.voice(), prefs.hears()
 
     def from_outside(self) -> None:
         """Main thread: a board was changed or picked somewhere else, such as a swipe in the notch. The stage follows."""
         if self.window is None or self.shown == self._outside():
             return
-        other = boards.current()["id"] != self.on
+        other = not self.at_home and boards.current()["id"] != self.on
         self.put_in()
+        self._let_go()
+        if other:
+            self.picked = self.over = ""
+        self.refresh(moving=True)
+
+    def _let_go(self) -> None:
+        """Whatever is being dragged is dropped where it is: the next change is a step of its own."""
         if self.held is not None:
             self.held = None
             self._no_ghost()
             for one in self.board.items.values():
                 one.view.setAlphaValue_(1.0)
-        if other:
-            self.picked = self.over = ""
-        self.refresh(moving=True)
 
-    def change(self, every: list[dict], keep: bool = True, side: bool = True) -> None:
-        """These are the boards from now on. side: the options are drawn again too."""
-        before = (boards.all_boards(), self.now["id"])
-        if every == before[0]:
-            return
-        if keep:
-            self.past.append(before)
+    def change(self, every: list[dict], keep: bool = True, side: bool = True) -> bool:
+        """These are Home and the boards from now on (as _all gives them). side: the options are drawn again too. -> did anything
+        change?"""
+        before = self._all()
+        if every == before:
+            return False
+        ident = self.now["id"]
+        self._save(every)
+        if keep or not self.past:
+            self.past.append((before, ident, self._all()))
             del self.past[:-UNDO]
             self.future.clear()
-        boards.save(every)
+        else:                                               # (one drag: one step, that ends here)
+            self.past[-1] = (*self.past[-1][:2], self._all())
         self.refresh(moving=True, side=side)
+        return True
 
-    def change_board(self, board: dict) -> None:
-        self.change(boards.with_board(boards.all_boards(), board))
+    def change_boards(self, every: list[dict]) -> None:
+        self.change([home.now(), *every])
+
+    def change_board(self, board: dict, keep: bool = True, side: bool = True) -> bool:
+        """One of them is like this now. More than Home can hold isn't put on it. -> did anything change?"""
+        every = self._all()
+        if board["id"] != home.ID:
+            return self.change([every[0], *boards.with_board(every[1:], board)], keep, side)
+        if home.fits(board):
+            return self.change([home.clean(board), *every[1:]], keep, side)
+        self.hint.setStringValue_(FULL_HOME)
+        return False
 
     def undo(self, again: bool = False) -> None:
         self.put_in()
+        self._let_go()
         here, there = (self.future, self.past) if again else (self.past, self.future)
         if not here:
             AppKit.NSBeep()
             return
-        there.append((boards.all_boards(), self.now["id"]))
-        every, ident = here.pop()
-        boards.save(every)
-        boards.pick(ident)
+        before, ident, after = here.pop()
+        now, was = self._all(), self.now["id"]
+        # Only what that step changed goes back: Settings may have changed something else since.
+        every = [{**now[0], **{k: before[0][k] for k in before[0] if before[0][k] != after[0][k]}},
+                 *(before[1:] if before[1:] != after[1:] else now[1:])]
+        self._save(every)
+        there.append((now, was, self._all()))
+        self._go_to(ident)
         self.refresh(moving=True)
 
     def refresh(self, moving: bool = False, side: bool = True) -> None:
         """Draw everything as the setting is now."""
         if self.window is None:
             return
-        self.on = boards.current()["id"]
+        if not self.at_home:
+            self.on = boards.current()["id"]
         self.shown = self._outside()
         now = self.now
-        self.board.show(now, moving=moving)
+        own = not self.at_home or now["side"] == "widgets"
+        self.board.show(now if own else {**now, "items": []}, moving=moving)
+        self.board.view.setHidden_(not own)
         w, h = self.notch_size()
-        self.board.view.setFrameOrigin_(AppKit.NSMakePoint((W - w) / 2 + SIDE, HEAD + TOP))
+        self.mint.show(now if self.at_home else None, (W - w) / 2 + self.margin, HEAD + TOP, w - 2 * self.margin)
+        self.board.view.setFrameOrigin_(AppKit.NSMakePoint((W - w) / 2 + self.margin, HEAD + TOP))
         from mint.ui.notch import island_path
         path, old = island_path(W, STAGE_H, w, h, ear=16, r=24), self.shape.path()
         if old is not None and moving:
@@ -502,6 +567,8 @@ class Studio:
             Quartz.CATransaction.commit()
         for art, x in zip(self.icons, ((W - w) / 2 + 14, (W - w) / 2 + 46, (W - w) / 2 + 78, (W + w) / 2 - 38)):
             art.setFrameOrigin_(AppKit.NSMakePoint(x, 9))
+        for art, on in zip(self.icons, (self.at_home, not self.at_home, False, False)):
+            art.setContentTintColor_(AppKit.NSColor.colorWithWhite_alpha_(1.0, 0.9 if on else 0.35))
         if self.picked not in self.board.items:
             self.picked = ""
         self._size_buttons()
@@ -516,8 +583,10 @@ class Studio:
     def _hint(self) -> None:
         if not prefs.get("notch_mode"):
             words = f"{prefs.name()} isn’t in the notch yet: boards show there."
+        elif self.at_home:
+            words = "Drag the round buttons to put them in order. Drag a widget here to have it beside " + prefs.name() + "."
         elif not notch_board.available():
-            words = "Boards are off in the notch. Settings ▸ Appearance & Sound ▸ Notch parts ▸ Your boards turns them on."
+            words = "Boards are off in the notch. Settings ▸ Customize notch ▸ Your boards turns them on."
         elif self.board.view.tall:
             words = "Not all of it shows at once: scroll, or pull the notch’s corner down."
         elif self.now["items"]:
@@ -535,7 +604,8 @@ class Studio:
             return None
         c, r, w, h = self.board.cells[ident]
         at, start = self.board.view.frame().origin, self.board.view.contentView().bounds().origin.y
-        return at.x + c * (CELL_W + GAP), at.y + r * (CELL_H + GAP) - start, board_width(w), board_height(h)
+        cell = cell_of(self.now)
+        return at.x + c * (cell + GAP), at.y + r * (CELL_H + GAP) - start, board_width(w, cell), board_height(h)
 
     def under(self, x: float, y: float) -> str:
         frame = self.board.view.frame()
@@ -551,15 +621,22 @@ class Studio:
         w, h = self.notch_size()
         return (W + w) / 2 - 7, h - 7
 
+    def _can_pull(self) -> bool:
+        """Has the notch a corner to pull at? (Home only when it holds widgets: else it is as big as what it shows.)"""
+        return not self.at_home or self.now["side"] == "widgets"
+
+    def _pulls(self, x: float, y: float) -> bool:
+        return self._can_pull() and self._near(x, y, *self.corner(), 14)
+
     def _near(self, x, y, px, py, by: float = 12.0) -> bool:
         return math.hypot(x - px, y - py) <= by
 
     def pointed(self, x: float, y: float) -> None:
         over = self.under(x, y)
         cursor = AppKit.NSCursor.arrowCursor()
-        if self._near(x, y, *self.corner(), 14) or self._on_handle(x, y):
+        if self._pulls(x, y) or self._on_handle(x, y):
             cursor = AppKit.NSCursor.crosshairCursor()
-        elif over:
+        elif over or self.at_home and self.mint.under(x, y):
             cursor = AppKit.NSCursor.openHandCursor()
         cursor.set()
         if over != self.over:
@@ -619,7 +696,8 @@ class Studio:
             one = self.board.items[ident]
             if one.widget is not None and len(one.widget.sizes) > 1:
                 self._bracket(x + w - 5, y + h - 5, 9, mint if ident == self.picked else white.colorWithAlphaComponent_(0.7))
-        self._bracket(*self.corner(), 16, white.colorWithAlphaComponent_(0.55))
+        if self._can_pull():
+            self._bracket(*self.corner(), 16, white.colorWithAlphaComponent_(0.55))
 
     @staticmethod
     def _bracket(x: float, y: float, side: float, color) -> None:
@@ -636,15 +714,21 @@ class Studio:
     def down(self, x: float, y: float) -> None:
         self.held = None
         gone, pulled = self._on_cross(x, y), self._on_handle(x, y)
+        ring = self.mint.under(x, y) if self.at_home else ""
         if gone:
             self.take_off(gone)
-        elif self._near(x, y, *self.corner(), 14):
+        elif ring:
+            self.select("")
+            self.ring = ring                                # (the arrow keys move it)
+            self.held = {"what": "round", "key": ring}
+        elif self._pulls(x, y):
             self.held = {"what": "notch"}
         elif pulled:
             self.select(pulled)
             self.held = {"what": "size", "id": pulled}
         else:
             ident = self.under(x, y)
+            self.ring = ""
             self.select(ident)
             if ident:
                 box = self.box(ident)
@@ -654,14 +738,16 @@ class Studio:
         held = self.held
         if held is None:
             return
-        if held["what"] == "notch":
-            w, h = 2 * (x + 7 - W / 2) - 2 * SIDE, y + 7 - HEAD - TOP - SIDE
-            self.resize_notch(round((w + GAP) / (CELL_W + GAP)), round((h + GAP) / (CELL_H + GAP)), held)
+        if held["what"] == "round":
+            self._reorder_round(held, x)
+        elif held["what"] == "notch":
+            w, h = 2 * (x + 7 - W / 2) - 2 * self.margin, y + 7 - HEAD - TOP - SIDE
+            self.resize_notch(round((w + GAP) / (cell_of(self.now) + GAP)), round((h + GAP) / (CELL_H + GAP)), held)
         elif held["what"] == "size":
             box = self.box(held["id"])
             if box is None:
                 return
-            want = ((x - box[0] + GAP) / (CELL_W + GAP), (y - box[1] + GAP) / (CELL_H + GAP))
+            want = ((x - box[0] + GAP) / (cell_of(self.now) + GAP), (y - box[1] + GAP) / (CELL_H + GAP))
             sizes = self.board.items[held["id"]].widget.sizes
             best = min(sizes, key=lambda s: math.hypot(kit.Size.of(s).w - want[0], kit.Size.of(s).h - want[1]))
             self.resize_item(held["id"], best, held)
@@ -685,23 +771,34 @@ class Studio:
 
     def _cell(self, x: float, y: float) -> tuple[float, float]:
         at, start = self.board.view.frame().origin, self.board.view.contentView().bounds().origin.y
-        return (x - at.x) / (CELL_W + GAP), (y - at.y + start) / (CELL_H + GAP)
+        return (x - at.x) / (cell_of(self.now) + GAP), (y - at.y + start) / (CELL_H + GAP)
+
+    def _place(self, x: float, y: float, skip: str = "") -> int:
+        now = self.now
+        return boards.place_at(now["items"], now["cols"], *self._cell(x, y), skip=skip, taken=home.MINT if self.at_home else ())
 
     def _reorder(self, ident: str, x: float, y: float, held: dict) -> None:
         now = self.now
-        to = boards.place_at(now["items"], now["cols"], *self._cell(x, y), skip=ident)
+        to = self._place(x, y, ident)
         if [i["id"] for i in now["items"] if i["id"] != ident][to:to + 1] == held.get("before", [""]) \
                 or now["items"][to:to + 1] and now["items"][to]["id"] == ident:
             return
         self._once(held, boards.move(now, ident, to))
         self.board.items[ident].view.setAlphaValue_(0.25)
 
+    def _reorder_round(self, held: dict, x: float) -> None:
+        self._once(held, home.moved(self.now, held["key"], self.mint.place(x)))
+
+    def move_round(self, key: str, by: int) -> None:
+        order = home.seen(self.now)
+        if key in order:
+            self.change_board(home.moved(self.now, key, max(0, order.index(key) + by)))
+
     def _once(self, held: dict | None, board: dict) -> None:
         """Several steps of one drag are one step back."""
         first = held is None or not held.get("kept")
-        if held is not None and board != self.now:
+        if self.change_board(board, keep=first) and held is not None:
             held["kept"] = True
-        self.change(boards.with_board(boards.all_boards(), board), keep=first)
 
     def up(self, x: float, y: float) -> None:
         held, self.held = self.held, None
@@ -742,12 +839,14 @@ class Studio:
     def take_off(self, ident: str, keep: bool = True) -> None:
         if ident not in self.board.items:
             return
-        self.picked = self.over = ""
-        self.change(boards.with_board(boards.all_boards(), boards.remove(self.now, ident)), keep=keep)
+        self.picked = self.over = self.ring = ""
+        self.change_board(boards.remove(self.now, ident), keep=keep)
 
     def nudge(self, by: int) -> None:
         ids = [i["id"] for i in self.now["items"]]
-        if self.picked in ids:
+        if self.at_home and self.ring and not self.picked:
+            self.move_round(self.ring, by)
+        elif self.picked in ids:
             self.change_board(boards.move(self.now, self.picked, max(0, ids.index(self.picked) + by)))
 
     def resize_item(self, ident: str, size: str, held: dict | None = None) -> None:
@@ -755,6 +854,10 @@ class Studio:
 
     def resize_notch(self, cols: int | None = None, rows: int | None = None, held: dict | None = None) -> None:
         now = self.now
+        if self.at_home:
+            if now["side"] == "widgets" and cols is not None:
+                self._once(held, {**now, "cols": max(home.COLS[0], min(home.COLS[-1], cols))})
+            return
         self._once(held, boards.resize(now, now["cols"] if cols is None else cols, now["rows"] if rows is None else rows))
 
     def select(self, ident: str) -> None:
@@ -766,7 +869,7 @@ class Studio:
     def spoken(self) -> list:
         """For VoiceOver: the widgets, each to pick."""
         from mint.ui.card_view import MintCardElement
-        out = []
+        out = self.mint.spoken(self.move_round, self.catcher) if self.at_home else []
         for ident, one in self.board.items.items():
             x, y, w, h = self.box(ident)
             element = MintCardElement.alloc().init()
@@ -814,7 +917,7 @@ class Studio:
     def _fill(self, group: str | None = None) -> None:
         self.group = self.group if group is None else group
         self._empty_gallery()
-        wide = W - (INSPECT_W if self.picked else 0)
+        wide = W - (INSPECT_W if self.picked or self.at_home else 0)
         self.gallery.setFrameSize_(AppKit.NSMakeSize(wide, LOW_H - 32))
         cols = 3 if wide > 900 else 2
         w, h = board_width(2), CELL_H
@@ -855,7 +958,14 @@ class Studio:
         self.sheet.setFrameSize_(AppKit.NSMakeSize(wide, max(LOW_H - 32, rows * (h + 38) + 12)))
 
     def put_on(self, widget, at: int | None = None) -> None:
-        board, ident = boards.add(self.now, widget, at)
+        now, self.ring = self.now, ""
+        if self.at_home and now["side"] != "widgets":       # the first one of the user's: only this, not the usual ones
+            now, at = {**now, "side": "widgets", "items": home.own_items()}, None
+        board, ident = boards.add(now, widget, at)
+        if self.at_home and ident and not home.fits(board):
+            self.change_board(now)                          # (what fills it shows, if it didn't)
+            self.hint.setStringValue_(FULL_HOME)
+            return
         if not ident:
             self.hint.setStringValue_(f"A board holds {boards.MOST_ITEMS} widgets. Make another board for more.")
             return
@@ -880,16 +990,16 @@ class Studio:
     def put(self, at) -> None:
         held, self.held = self.held, None
         self._no_ghost()
-        x, y, now = at.x, H - at.y, self.now
+        x, y = at.x, H - at.y
         if held is not None and self._over_notch(x, y):
-            self.put_on(held["widget"], boards.place_at(now["items"], now["cols"], *self._cell(x, y)))
+            self.put_on(held["widget"], self._place(x, y))
 
     # --- the row of boards ------------------------------------------------------------------------------------------------------------------------------
 
     _names = None
 
     def _bar(self) -> None:
-        now, every = self.now, boards.all_boards()
+        now, every = self.now, self._all()
         names = (now["id"], [(b["id"], b["name"]) for b in every])
         if names == self._names:
             return                                          # (somebody may be about to type in it)
@@ -900,6 +1010,10 @@ class Studio:
         for board in every:
             on = board["id"] == now["id"]
             chip = AppKit.NSButton.buttonWithTitle_target_action_(board["name"], None, None)
+            if board["id"] == home.ID:
+                chip.setImage_(gfx.symbol("house.fill", 10))
+                chip.setImagePosition_(AppKit.NSImageLeading)
+                chip.setImageHugsTitle_(True)
             chip.setBezelStyle_(AppKit.NSBezelStyleRounded)
             chip.setButtonType_(AppKit.NSButtonTypePushOnPushOff)
             chip.setState_(1 if on else 0)
@@ -920,10 +1034,13 @@ class Studio:
         more.setFrame_(AppKit.NSMakeRect(x, 9, 38, more.frame().size.height or 26))
         more.setToolTip_("New board")
         more.setAccessibilityLabel_("New board")
-        more.setEnabled_(len(every) < boards.MOST_BOARDS)
+        more.setEnabled_(len(every) - 1 < boards.MOST_BOARDS)
         self._on(more, lambda _: self._new_menu(self.more))         # (a name just typed drew the bar anew: the "+" there is now)
         self.bar.addSubview_(more)
         self.more = more
+        if self.at_home:
+            self.dots = None                                # (it has one name, and nothing to delete or share)
+            return
         name = AppKit.NSTextField.textFieldWithString_(now["name"])
         name.setFrame_(AppKit.NSMakeRect(W - 262, 11, 180, 24))
         name.setBezelStyle_(AppKit.NSTextFieldRoundedBezel)
@@ -943,14 +1060,19 @@ class Studio:
 
     def pick(self, ident: str) -> None:
         self.put_in()
-        self.picked = ""
-        boards.pick(ident)
+        self.picked = self.ring = ""
+        self._go_to(ident)
         self.refresh(moving=True)
         self.board.live.fresh()
 
+    def _go_to(self, ident: str) -> None:
+        self.on = ident
+        if ident != home.ID:
+            boards.pick(ident)
+
     def turn(self, way: int) -> None:
         """A swipe on the stage: the next board, as in the notch."""
-        every = [b["id"] for b in boards.all_boards()]
+        every = [b["id"] for b in self._all()]
         at = every.index(self.now["id"]) + way
         if 0 <= at < len(every):
             self.pick(every[at])
@@ -959,7 +1081,7 @@ class Studio:
         board = next((b for b in boards.all_boards() if b["id"] == ident), None)
         name = " ".join(name.split())[:boards.MOST_NAME]
         if board is not None and name and name != board["name"]:
-            self.change(boards.with_board(boards.all_boards(), {**board, "name": name}), side=False)     # (an option may have the cursor)
+            self.change_board({**board, "name": name}, side=False)     # (an option may have the cursor)
         elif self.window is not None and board is not None and not name:
             self._names = None
             self._bar()                                     # (an empty name: the old one shows again)
@@ -986,7 +1108,7 @@ class Studio:
     def new_board(self, board: dict | None = None) -> None:
         every, ident = boards.add_board(boards.all_boards(), board)
         if ident:
-            self.change(every)
+            self.change_boards(every)
             self.pick(ident)
 
     def _new_menu(self, sender) -> None:
@@ -1001,8 +1123,8 @@ class Studio:
         now, every = self.now, boards.all_boards()
         at = [b["id"] for b in every].index(now["id"])
         self._menu([("Duplicate", lambda: self.new_board(now) if len(every) < boards.MOST_BOARDS else None),
-                    ("Move left", (lambda: self.change(boards.moved_board(every, now["id"], at - 1))) if at else None),
-                    ("Move right", (lambda: self.change(boards.moved_board(every, now["id"], at + 1))) if at < len(every) - 1 else None),
+                    ("Move left", (lambda: self.change_boards(boards.moved_board(every, now["id"], at - 1))) if at else None),
+                    ("Move right", (lambda: self.change_boards(boards.moved_board(every, now["id"], at + 1))) if at < len(every) - 1 else None),
                     None, ("Copy, to share it", self.copy, "Without your own words, links and buttons"),
                     None, ("Undo", self.undo if self.past else None),
                     ("Delete this board", (lambda: self.delete(now["id"])) if len(every) > 1 else None)], sender)
@@ -1014,7 +1136,7 @@ class Studio:
         self.hint.setStringValue_("Copied. Paste it to someone: “+” makes a board of it.")
 
     def delete(self, ident: str) -> None:
-        self.change(boards.without_board(boards.all_boards(), ident))
+        self.change_boards(boards.without_board(boards.all_boards(), ident))
         self.pick(self.now["id"])
         self.hint.setStringValue_("Deleted. ⌘Z brings it back.")
 
@@ -1024,11 +1146,12 @@ class Studio:
         for old in list(self.side.subviews()):
             old.removeFromSuperview()
         one = self.board.items.get(self.picked)
-        self.side.setHidden_(one is None)
-        if (one is not None) != getattr(self, "_narrow", None):
-            self._narrow = one is not None
+        shown = one is not None or self.at_home             # (Home has options of its own)
+        self.side.setHidden_(not shown)
+        if shown != getattr(self, "_narrow", None):
+            self._narrow = shown
             self._fill()
-        if one is None:
+        if not shown:
             return
         w = INSPECT_W - 24
         scroll = AppKit.NSScrollView.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, INSPECT_W - 6, LOW_H - 4))
@@ -1036,13 +1159,16 @@ class Studio:
         scroll.setHasVerticalScroller_(True)
         scroll.setAutohidesScrollers_(True)
         sheet = MintStudioFlat.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, INSPECT_W - 6, 10))
+        if one is None:
+            self._home_options(sheet, scroll, w)
+            return
         widget = one.widget
         sheet.addSubview_(_label(widget.title if widget else "Not installed any more", 8, 2, w - 30, 20, 14, bold=True))
         y = 24.0
         about = _label(widget.about if widget else "The Mint app this widget belongs to was removed.", 8, y, w - 10, dim=True, size=11.5, lines=3)
         sheet.addSubview_(about)
         y += about.frame().size.height + 10
-        ident, home = self.picked, self.on
+        ident, on = self.picked, self.on
         saved = next((i for i in self.now["items"] if i["id"] == ident), None)
         if widget is not None and saved is not None:
             if len(widget.sizes) > 1:
@@ -1060,7 +1186,7 @@ class Studio:
                 y += 34
             chosen = widget.chosen(saved["set"])
             for option in widget.options:
-                y = self._option(sheet, y, w, (home, ident), option, chosen)
+                y = self._option(sheet, y, w, (on, ident), option, chosen)
         off = self._on(AppKit.NSButton.buttonWithTitle_target_action_("Take it off", None, None), lambda _: self.take_off(ident))
         off.setBezelStyle_(AppKit.NSBezelStyleRounded)
         off.sizeToFit()
@@ -1073,12 +1199,43 @@ class Studio:
             sheet.scrollPoint_(AppKit.NSMakePoint(0, self._scrolled[1]))
         self._list = (ident, scroll)
 
+    def _home_options(self, sheet, scroll, w: float) -> None:
+        """What is beside Mint, and which round buttons are under it."""
+        now = self.now
+        sheet.addSubview_(_label("Home", 8, 2, w - 30, 20, 14, bold=True))
+        beside = kit.choice("side", "Beside " + prefs.name(), home.SIDES, "calendar", self._home_note(now["side"]))
+        rounds = kit.several("buttons", "Round buttons", tuple((key, title) for key, _, title in home.BUTTONS if prefs.voice() or key not in home.VOICE), (),
+                             "Stop shows by itself while there is something to stop.")
+        y = 32.0
+        for option in (beside, rounds):
+            y = self._option(sheet, y, w, (home.ID, ""), option, now)
+        sheet.setFrameSize_(AppKit.NSMakeSize(INSPECT_W - 6, max(y + 8, LOW_H - 4)))
+        scroll.setDocumentView_(sheet)
+        self.side.addSubview_(scroll)
+        self._list = None
+
+    @staticmethod
+    def _home_note(side: str) -> str:
+        from mint.ui.notch import beside
+        shown = beside(side)
+        if side == "calendar" and shown != side:
+            return f"{prefs.name()} can’t see your calendar yet" + (": until then the battery shows." if shown == "battery" else ".")
+        if side == "battery" and prefs.get("notch_battery") is False:
+            return "Battery is off in Settings ▸ Customize notch: nothing shows."
+        if side == "battery" and shown != side:
+            return "This Mac has no battery: nothing shows."
+        return "Click a widget on the left to add it." if side == "widgets" else ""
+
+    def set_home(self, key: str, change) -> None:
+        self.change_board({**home.now(), key: change(home.now()[key])}, side=False)
+        AppHelper.callAfter(self._inspector)
+
     def set_option(self, where: tuple[str, str], key: str, change, side: bool = True) -> None:
         """where: (the board, the widget on it): another board may have come on the stage since, with the same widget on it.
         change(the value as it is now) -> the new one. It is put in at once, so it can't undo what the next click does.
         side: draw the options again (not for typed words: the next field may already have the cursor)."""
-        home, ident = where
-        board = next((b for b in boards.all_boards() if b["id"] == home), None)
+        ident = where[1]
+        board = next((b for b in self._all() if b["id"] == where[0]), None)
         item = next((i for i in board["items"] if i["id"] == ident), None) if board is not None else None
         widget = widgets.get(item["w"]) if item is not None else None
         if widget is None:
@@ -1087,7 +1244,7 @@ class Studio:
         if listed is not None and listed[0] == ident:
             self._scrolled = (ident, listed[1].contentView().bounds().origin.y)
         board = boards.change(board, ident, set={**item["set"], key: change(widget.chosen(item["set"])[key])})
-        self.change(boards.with_board(boards.all_boards(), board), side=False)
+        self.change_board(board, side=False)
         if side:
             AppHelper.callAfter(self._inspector)            # (not in the middle of the control's own click)
 
@@ -1095,7 +1252,11 @@ class Studio:
         value = chosen[option.key]
 
         def put(new, side=True):
-            self.set_option(where, option.key, new if callable(new) else lambda now: new, side)
+            change = new if callable(new) else lambda now: new
+            if where == (home.ID, ""):
+                self.set_home(option.key, change)
+            else:
+                self.set_option(where, option.key, change, side)
         if option.kind == "switch":
             sheet.addSubview_(_label(option.title, 8, y + 3, w - 60, 17))
             switch = self._on(AppKit.NSSwitch.alloc().initWithFrame_(AppKit.NSMakeRect(w - 44, y, 40, 22)), lambda c: put(bool(c.state())))
@@ -1288,12 +1449,12 @@ def _follow() -> None:
         return
 
     def changed(key, value=None) -> None:
-        if key in (boards.PREF, boards.NOW, notch_board.PREF, "notch_mode") and studio.window is not None:
+        if key in (boards.PREF, boards.NOW, notch_board.PREF, "notch_mode", "notch_battery", "voice_on", "mic", home.PREF, home.SIDE, home.ROUND) and studio.window is not None:
             AppHelper.callAfter(studio.from_outside)
     prefs.on_change(changed)
     _listening.append(changed)
 
 
-def open_studio(item: str = "") -> None:
-    """Main thread. item: the widget to begin with (its id on the board that shows)."""
-    studio.show(item)
+def open_studio(item: str = "", board: str = "") -> None:
+    """Main thread. item: the widget to begin with (its id on the board that shows, or on Home). board: "home" for Home."""
+    studio.show(item, board)

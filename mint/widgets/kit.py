@@ -73,11 +73,21 @@ def picture(path: str, symbol: str = "photo", do: str = "", tip: str = "") -> di
 
 
 def button(do: str, title: str = "", symbol: str = "", value=None, on: bool = False, tint: str = "", tip: str = "",
-           app: str = "", plain: bool = False) -> dict:
+           app: str = "", plain: bool = False, soft: bool = False) -> dict:
     """Something to press: `do` and `value` reach the widget's do(). on: lit. tip: what it says when pointed at (needed when
-    it has no title). plain: no background."""
-    return _block("button", do=do, title=title, symbol=symbol, on=on, tint=tint, tip=tip, app=app, plain=plain) | (
+    it has no title). plain: no background. soft: its background is a breath of the tint."""
+    return _block("button", do=do, title=title, symbol=symbol, on=on, tint=tint, tip=tip, app=app, plain=plain, soft=soft) | (
         {} if value is None else {"value": value})
+
+
+def tile(symbol: str, tint: str, size: str = "m", do: str = "", value=None, tip: str = "") -> dict:
+    """A symbol in white on a rounded square of the tint, as an app's icon: size m or l. It can be pressed."""
+    return _block("tile", symbol=symbol, tint=tint, size=size, do=do, tip=tip) | ({} if value is None else {"value": value})
+
+
+def wash(card: dict, tint: str) -> dict:
+    """The whole card with a breath of a colour behind it: `return kit.wash(kit.column(...), "teal")`."""
+    return {**card, "wash": tint}
 
 
 def slider(do: str, value: float, symbol: str = "", tint: str = "", tip: str = "") -> dict:
@@ -296,7 +306,7 @@ def _fits(option: Option, value) -> bool:
 # --- is it a card? ------------------------------------------------------------------------------------------------------------
 
 _WORDS = {"text": ("words",), "icon": ("symbol", "app"), "picture": ("path", "symbol", "do", "tip"),
-          "button": ("do", "title", "symbol", "tip", "app"), "slider": ("do", "symbol", "tip"), "bar": (), "ring": ("words", "symbol"),
+          "button": ("do", "title", "symbol", "tip", "app"), "tile": ("do", "symbol", "tip"), "slider": ("do", "symbol", "tip"), "bar": (), "ring": ("words", "symbol"),
           "line": ("title", "sub", "do", "symbol", "side", "app"), "listing": ("empty",), "row": (), "column": (), "grid": (),
           "space": ()}
 _NESTED = ("row", "column", "grid", "listing")
@@ -322,14 +332,17 @@ def check(card, _left: list | None = None, _deep: int = 0) -> dict:
     tint = card.get("tint", "")
     if tint and not (isinstance(tint, str) and (tint in TINTS or _HEX.fullmatch(tint))):
         raise ValueError(f"{kind}: there is no colour “{tint}”")
+    wash = card.get("wash", "")
+    if wash and not (isinstance(wash, str) and (wash in TINTS or _HEX.fullmatch(wash))):
+        raise ValueError(f"{kind}: there is no colour “{wash}”")
     if card.get("size", "m") not in SIZES:
         raise ValueError(f"{kind}: size is one of {', '.join(SIZES)}")
     if kind in ("slider", "bar", "ring") and not _number(card.get("value"), 0, 1):
         raise ValueError(f"{kind}: its value goes from 0 to 1")
     if kind in ("button", "slider") and not card.get("do"):
         raise ValueError(f"{kind}: say what it does with “do”")
-    if kind == "button" and not (card.get("title") or card.get("tip")):
-        raise ValueError("button: without a title it needs a “tip”, or nobody can tell what it does")
+    if (kind == "button" or kind == "tile" and card.get("do")) and not (card.get("title") or card.get("tip")):
+        raise ValueError(f"{kind}: without a title it needs a “tip”, or nobody can tell what it does")
     if kind in ("text", "line") and ("words" if kind == "text" else "title") not in card:
         raise ValueError(f"{kind}: it has no words")
     if not _number(card.get("lines", 1), 1, 6) or not _number(card.get("gap", 0), 0, 40) or not _number(card.get("cols", 0), 0, 12):

@@ -207,10 +207,10 @@ def resize(board: dict, cols: int, rows: int) -> dict:
 
 # --- where each widget goes ---------------------------------------------------------------------------------------------------------
 
-def pack(items: list[dict], cols: int) -> list[tuple[dict, int, int, int, int]]:
+def pack(items: list[dict], cols: int, taken=()) -> list[tuple[dict, int, int, int, int]]:
     """[(item, column, row, w, h)]: each in the first free place that is big enough, in their order. One wider than the board
-    is made as wide as the board."""
-    taken: set = set()
+    is made as wide as the board. taken: cells that are somebody else's (Mint's, on Home)."""
+    taken = set(taken)
     out = []
     for item in items:
         size = Size.of(item["size"])
@@ -227,15 +227,15 @@ def pack(items: list[dict], cols: int) -> list[tuple[dict, int, int, int, int]]:
     return out
 
 
-def rows_used(items: list[dict], cols: int) -> int:
-    return max([r + h for _, _, r, _, h in pack(items, cols)] or [0])
+def rows_used(items: list[dict], cols: int, taken=()) -> int:
+    return max([r + h for _, _, r, _, h in pack(items, cols, taken)] or [0])
 
 
-def place_at(items: list[dict], cols: int, column: float, row: float, skip: str = "") -> int:
+def place_at(items: list[dict], cols: int, column: float, row: float, skip: str = "", taken=()) -> int:
     """The place in the order for something let go at (column, row), in cells: before the first widget whose middle comes
     after that point in reading order."""
     others = [i for i in items if i["id"] != skip]
-    for n, (_, c, r, w, h) in enumerate(pack(others, cols)):
+    for n, (_, c, r, w, h) in enumerate(pack(others, cols, taken)):
         if row < r or (row < r + h and column < c + w / 2):
             return n
     return len(others)

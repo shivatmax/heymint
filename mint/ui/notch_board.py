@@ -28,17 +28,18 @@ from mint import widgets
 from mint.core import prefs
 from mint.ui import gfx, kinetics
 from mint.ui.card_view import MintCardView
-from mint.widgets import boards, kit
+from mint.widgets import boards, home, kit
 
 log = logging.getLogger("mint.ui.notch_board")
 
 PREF = "notch_boards_on"
 CELL_W, CELL_H, GAP = 148.0, 66.0, 8.0
+HOME_CELL = 176.0                  # on Home: two of them are as wide as Mint's pane there
 TOP, FOOT, SIDE = 4.0, 30.0, 12.0
 SWIPE = 45.0                       # points sideways that change the board
 SLOW = 20.0                        # s a reading may take before the widget says that it doesn't answer
 
-on_customize = None                # set by the notch: opens the studio; on_customize(item id or "")
+on_customize = None                # set by the notch: opens the studio; on_customize(item id or "", board id)
 on_go = None                       # on_go("tab:agents"): another tab of the notch, or "settings:clipboard"
 on_ask = None                      # on_ask(words): said to Mint, as if typed
 _pane = None
@@ -48,8 +49,16 @@ def available() -> bool:
     return prefs.get(PREF) is not False
 
 
-def board_width(cols: int) -> float:
-    return cols * CELL_W + (cols - 1) * GAP
+def board_width(cols: int, cell: float = CELL_W) -> float:
+    return cols * cell + (cols - 1) * GAP
+
+
+def cell_of(board: dict) -> float:
+    return HOME_CELL if board["id"] == home.ID else CELL_W
+
+
+def pack(board: dict) -> list:
+    return boards.pack(board["items"], board["cols"], home.MINT if board["id"] == home.ID else ())
 
 
 def board_height(rows: int) -> float:
@@ -171,7 +180,7 @@ class Item:
             if value:
                 on_go and on_go(str(value))
             else:
-                on_customize and on_customize(self.id)
+                on_customize and on_customize(self.id, self.board)
             return
         if do == "ask":
             on_ask and on_ask(str(value))
@@ -262,6 +271,12 @@ class MintBoardFlat(AppKit.NSView):
 class MintBoardScroll(AppKit.NSScrollView):
     """Up and down it scrolls; sideways it asks for the next board, once per swipe."""
 
+    through = False                     # on Home: what isn't a widget lets the clicks through to Mint's buttons under it
+
+    def hitTest_(self, point):
+        hit = objc.super(MintBoardScroll, self).hitTest_(point)
+        return None if self.through and (hit is self or hit is self.documentView() or hit is self.contentView()) else hit
+
     def scrollWheel_(self, event):
         if event.phase() == AppKit.NSEventPhaseBegan or event.phase() == AppKit.NSEventPhaseMayBegin:
             self.gone, self.sideways, self.told = 0.0, None, False
@@ -311,15 +326,16 @@ class Board:
         """Lay it out. moving: the views glide to their new places."""
         same = self.board is not None and self.board["id"] == board["id"]
         self.board = board
-        w, h = board_width(board["cols"]), board_height(board["rows"])
+        cell = cell_of(board)
+        w, h = board_width(board["cols"], cell), board_height(board["rows"])
         self.view.setFrameSize_(AppKit.NSMakeSize(w, h))
-        packed = boards.pack(board["items"], board["cols"])
+        packed = pack(board)
         used = max([r + ih for _, _, r, _, ih in packed] or [0])
         self.view.tall = used > board["rows"]
         self.sheet.setFrameSize_(AppKit.NSMakeSize(w, max(h, board_height(used) if used else h)))
         keep, now = {}, {}
         for item, c, r, iw, ih in packed:
-            fw, fh = board_width(iw), board_height(ih)
+            fw, fh = board_width(iw, cell), board_height(ih)
             old = self.items.get(item["id"]) if same else None
             size = kit.Size(iw, ih)
             if old is not None and (old.widget.id if old.widget else None) == item["w"] and old.widget is not None:
@@ -335,7 +351,7 @@ class Board:
                 one.draw()
                 self.sheet.addSubview_(one.view)
                 old = None
-            spot = AppKit.NSMakePoint(c * (CELL_W + GAP), r * (CELL_H + GAP))
+            spot = AppKit.NSMakePoint(c * (cell + GAP), r * (CELL_H + GAP))
             if old is not None and moving and not kinetics.reduce_motion():
                 one.view.animator().setFrameOrigin_(spot)
             else:
@@ -347,22 +363,24 @@ class Board:
                 one.drop()
         self.items, self.cells = keep, now
         self.live.items = list(keep.values())
-        self._empty(not board["items"], w, h)
+        self._empty(not board["items"], board_width(2, cell) + GAP if board["id"] == home.ID else 0.0, w, h)
         if not same:
             self.sheet.scrollPoint_(AppKit.NSMakePoint(0, 0))
 
-    def _empty(self, on: bool, w: float, h: float) -> None:
+    def _empty(self, on: bool, x: float, w: float, h: float) -> None:
+        """Words where the widgets go. x: they begin there (on Home, beside Mint)."""
         if not on:
             if self.empty is not None:
                 self.empty.removeFromSuperview()
                 self.empty = None
             return
         if self.empty is None:
-            self.empty = MintCardView.make(w, h, "Empty board")
-            self.empty.act = lambda do, value, final: on_customize and on_customize("")
-            self.empty.show(kit.message("This board is empty. Put on it what you use.", "Add widgets", "go", "square.grid.2x2"))
+            self.empty = MintCardView.make(w - x, h, "No widgets yet")
+            self.empty.act = lambda do, value, final: on_customize and on_customize("", self.board["id"])
+            self.empty.show(kit.message("Put here what you use." if x else "This board is empty. Put on it what you use.", "Add widgets", "go",
+                                        "square.grid.2x2"))
             self.sheet.addSubview_(self.empty)
-        self.empty.setFrame_(AppKit.NSMakeRect(0, 0, w, h))
+        self.empty.setFrame_(AppKit.NSMakeRect(x, 0, w - x, h))
 
     def drop(self) -> None:
         """For good: the studio was closed."""
@@ -515,7 +533,7 @@ class Pane:
                 one.setFrameOrigin_(AppKit.NSMakePoint(x, y))
                 x += one.frame().size.width + 3
                 self.foot.append(one)
-        pen = chip("" if len(every) > 1 else "Customize", False, lambda: on_customize and on_customize(""), "pencil",
+        pen = chip("" if len(every) > 1 else "Customize", False, lambda: on_customize and on_customize("", board["id"]), "pencil",
                    "Customize your notch")
         pen.setFrameOrigin_(AppKit.NSMakePoint(w - pen.frame().size.width, y))
         self.foot.append(pen)
@@ -561,6 +579,62 @@ class Pane:
         self.board.live.fresh()
 
 
+# --- the widgets on Home ---------------------------------------------------------------------------------------------------------------
+
+_home_kept: dict = {"of": None, "home": None}
+_home_pane = None
+
+
+def home_now() -> dict:
+    """Home as the user made it (asked for at every tick, as _now())."""
+    _follow()
+    of = (prefs.get(home.PREF), prefs.get(home.SIDE), prefs.get(home.ROUND), _changes[0])
+    if _home_kept["of"] != of:
+        _home_kept.update(of=of, home=home.now())
+    return _home_kept["home"]
+
+
+def home_width() -> float:
+    return board_width(home_now()["cols"], HOME_CELL)
+
+
+def home_height() -> float:
+    return TOP + board_height(home_now()["rows"])
+
+
+class HomePane:
+    """Home's widgets: a sheet over the whole of Home, with nothing where Mint is."""
+
+    def __init__(self) -> None:
+        self.board = Board(self.visible)
+        self.view = self.board.view
+        self.view.through = True
+        self.showing = None
+        self.build()
+
+    def visible(self) -> bool:
+        window = self.view.window()
+        return window is not None and window.isVisible() and not self.view.isHiddenOrHasHiddenAncestor()
+
+    def build(self) -> None:
+        now = home_now()
+        if now != self.showing:
+            self.showing = now
+            self.board.keep_states()
+            self.board.show(now, moving=self.visible())
+
+    def update(self, *_) -> None:
+        self.build()
+        self.board.live.fresh()
+
+
+def home_view():
+    """For the notch: (NSView, update). Main thread; built once and kept."""
+    global _home_pane
+    _home_pane = HomePane()
+    return _home_pane.view, _home_pane.update
+
+
 _listening: list = []
 
 
@@ -570,7 +644,7 @@ def _follow() -> None:
         return
 
     def changed(key, value=None) -> None:
-        if key in (boards.PREF, boards.NOW):
+        if key in (boards.PREF, boards.NOW, home.PREF, home.SIDE, home.ROUND):
             _changes[0] += 1
             AppHelper.callAfter(rebuild)
     prefs.on_change(changed)
@@ -582,6 +656,10 @@ def rebuild() -> None:
         _pane.build()
         if _pane.visible():
             _pane.board.live.update()
+    if _home_pane is not None:
+        _home_pane.build()
+        if _home_pane.visible():
+            _home_pane.board.live.update()
     gfx.kick()
 
 

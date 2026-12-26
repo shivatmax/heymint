@@ -257,9 +257,9 @@ def test_every_page_builds_in_light_and_dark(fresh_prefs, monkeypatch, agy, them
     assert not broken
 
 
-def test_page_order_puts_ai_second_and_meetings_has_its_own_page():
+def test_page_order_puts_the_notch_and_ai_first_and_meetings_has_its_own_page():
     keys = [k for k, _, _ in settings_window.PAGES]
-    assert keys[:2] == ["general", "models"]
+    assert keys[:3] == ["general", "notch", "models"]
     assert dict((k, t) for k, t, _ in settings_window.PAGES)["models"] == "AI models & agents"
     assert "meetings" in keys and keys.index("meetings") > keys.index("connectors")
     assert len(keys) == len(set(keys))

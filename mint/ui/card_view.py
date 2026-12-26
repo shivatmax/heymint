@@ -140,6 +140,27 @@ def fill(x: float, y: float, w: float, h: float, radius: float, color) -> None:
     AppKit.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(AppKit.NSMakeRect(x, y, w, h), radius, radius).fill()
 
 
+def shade(x: float, y: float, w: float, h: float, radius: float, rgb, top: float, end: float) -> None:
+    """A rounded box from more of a colour (at the top left) to less of it."""
+    path = AppKit.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(AppKit.NSMakeRect(x, y, w, h), radius, radius)
+    AppKit.NSGradient.alloc().initWithStartingColor_endingColor_(_color(rgb, top), _color(rgb, end)).drawInBezierPath_angle_(path, 35.0)
+
+
+def lighter(rgb, by: float) -> tuple:
+    return tuple(c + (1.0 - c) * by for c in rgb)
+
+
+def fits(words: str, w: float) -> int:
+    """How many lines of a button these words need: 1, 2, or 0 when they don't fit on two either."""
+    if measure(words, "s", True) <= w:
+        return 1
+    said = words.split()
+    for n in range(1, len(said)):
+        if measure(" ".join(said[:n]), "s", True) <= w and measure(" ".join(said[n:]), "s", True) <= w:
+            return 2
+    return 0
+
+
 class MintCardElement(AppKit.NSAccessibilityElement):
     """A button, slider or line of a card, for VoiceOver."""
 
@@ -247,6 +268,8 @@ class MintCardView(AppKit.NSView):
     def drawRect_(self, rect):
         size = self.bounds().size
         fill(0, 0, size.width, size.height, RADIUS, _white(0.075))
+        if self.card is not None and self.card.get("wash"):
+            shade(0, 0, size.width, size.height, RADIUS, kit.rgb(self.card["wash"]), 0.24, 0.07)
         for n, one in enumerate(self.placed):
             try:
                 getattr(self, "draw_" + one.block["t"])(one.block, one.x, one.y, one.w, one.h, n == self.over, n == self.down)
@@ -299,27 +322,32 @@ class MintCardView(AppKit.NSView):
         radius = min(w, h) / 2 if round_one else min(11.0, h / 2)
         if on:
             fill(x, y, w, h, radius, _color(rgb, 0.92 if not over else 1.0))
+        elif b.get("soft"):
+            fill(x, y, w, h, radius, _color(rgb, 0.52 if down else 0.40 if over else 0.27))
         elif not b.get("plain") or over or down:
             fill(x, y, w, h, radius, _white(0.22 if down else 0.15 if over else 0.09))
         light = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
         ink = (0.06, 0.07, 0.09) if on and light > 0.62 else (1.0, 1.0, 1.0)
-        mark = ink if on else rgb
+        mark = ink if on else lighter(rgb, 0.45) if b.get("soft") else rgb
         if b.get("app"):
             side = min(w, h, 44.0) * (1.0 if over and not down else 0.92)
             draw_image(app_image(b["app"]) or symbol("app.dashed", 18, (1, 1, 1), 0.5), x + (w - side) / 2, y + (h - side) / 2,
                        side, side)
             return
-        if not words or name and w < 56:
+        if not words or name and w < (44 if h >= 46 else 56):
             art = symbol(name, min(17.0, h * 0.46 if round_one else h * 0.38), mark, 0.95) if name else None
             draw_image(art, x, y, w, h)
             return
         color = _color(ink, 0.94)
         if name and h >= 46:
-            lines = 2 if h >= 58 and measure(words, "s", True) > w - 10 else 1
-            tall = 14.0 * lines
-            top = y + (h - 18 - 4 - tall) / 2
-            draw_image(symbol(name, 14, mark), x, top, w, 18)
-            draw_words(words, x + 5, top + 22, w - 10, tall + 1, "s", True, color, "center", lines)
+            lines = fits(words, w - 6)
+            if not lines and b.get("tip") and w < 84:
+                draw_image(symbol(name, 17, mark), x, y, w, h)                     # (better than "Compre…": its tip has the name)
+                return
+            tall, gap = 13.0 * max(1, lines), 1.0 if lines == 2 and h < 58 else 4.0
+            top = y + (h - 17 - gap - tall) / 2
+            draw_image(symbol(name, 13.5, mark), x, top, w, 17)
+            draw_words(words, x + 3, top + 17 + gap, w - 6, tall + 2, "s", True, color, "center", max(1, lines))
             return
         if name and b.get("tip") and measure(words, "s", True) > w - 28:
             draw_image(symbol(name, min(14.0, h * 0.6), mark), x, y, w, h)         # (better than "Dar…": its tip has the name)
@@ -330,6 +358,15 @@ class MintCardView(AppKit.NSView):
             draw_image(symbol(name, 10.5, mark), left, y, 14, h)
             left += 18
         draw_words(words, left, y + (h - 14) / 2, wide + 2, 15, "s", True, color)
+
+    @objc.python_method
+    def draw_tile(self, b, x, y, w, h, over, down):
+        side = min(w, h)
+        x, y = x + (w - side) / 2, y + (h - side) / 2
+        rgb = kit.rgb(b.get("tint", ""), "grey")
+        fill(x, y, side, side, side * 0.27, _color(rgb))
+        shade(x, y, side, side, side * 0.27, (1, 1, 1), 0.22 if over and b.get("do") and not down else 0.12, 0.0)
+        draw_image(symbol(b.get("symbol") or "square", side * 0.46), x, y, side, side)
 
     @objc.python_method
     def level(self, b) -> float:

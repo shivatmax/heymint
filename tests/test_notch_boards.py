@@ -94,20 +94,102 @@ def test_ready_boards_only_have_widgets_and_options_that_exist():
             assert {**widget.defaults(), **item.get("set", {})} == widget.chosen(item.get("set", {}))
 
 
-def test_a_mint_app_has_a_widget_with_its_commands(monkeypatch):
+def _app(**more):
+    """A Mint app as its app.json says it is."""
     from mint.tools import mint_apps
-    app = types.SimpleNamespace(id="hello", name="Mint Hello", about="Says hello", symbol="hand.wave", tint=(1.0, 0.5, 0.2),
-                                commands=(("hello", "Say hello"), ("bye", "Say bye")))
-    monkeypatch.setattr(mint_apps, "installed", lambda *a, **k: {"hello": app})
-    monkeypatch.setattr(mint_apps, "get", {"hello": app}.get)
+    return mint_apps.parse({"id": "hello", "name": "Mint Hello", "version": "1.0.0", "about": "Says hello", "symbol": "hand.wave",
+                            "tint": "#ff8033", "author": "Alex", "run": "MintHello", "api": 1,
+                            "commands": [{"key": "hello", "title": "Say hello to everybody"}, {"key": "bye", "title": "Say bye"}],
+                            "settings": [{"title": "How", "rows": [{"key": "loud", "type": "switch", "title": "Say it loudly", "default": True}]}],
+                            **more})
+
+
+@pytest.fixture
+def hello(monkeypatch):
+    from mint.tools import mint_apps
+    here = {}
+
+    def put(**more):
+        here["hello"] = _app(**more)
+        return widgets.get("app:hello")
+    monkeypatch.setattr(mint_apps, "installed", lambda *a, **k: here)
+    monkeypatch.setattr(mint_apps, "get", here.get)
+    monkeypatch.setattr(mint_apps, "is_on", lambda ident: True)
     monkeypatch.setattr(mint_apps, "control", lambda command, name: f"FAILED: {name} doesn't answer to {command}")
-    widget = widgets.get("app:hello")
+    return put
+
+
+def _all(card, kind):
+    found = [card] if card["t"] == kind else []
+    return found + [one for item in card.get("items", ()) for one in _all(item, kind)]
+
+
+ON = {"on": True, "set": {"loud": True}}
+
+
+def test_a_mint_app_has_a_widget_with_its_commands(hello):
+    widget = hello()                                     # its app.json says nothing about a widget: Mint shortens the names
     assert widgets.get("app:gone") is None and "app:hello" in [w.id for w in widgets.every()]
-    card = kit.check(widget.card({"on": True}, kit.Size(2, 1), widget.defaults()))
-    assert [b["value"] for b in card["items"]] == ["hello", "bye"]
+    card = kit.check(widget.card(ON, kit.Size(2, 1), widget.defaults()))
+    assert [(b["value"], b["title"]) for b in _all(card, "button")] == [("hello", "Say hello"), ("bye", "Say bye")]
+    assert _all(card, "tile")[0]["value"] == "settings:app:hello"
     assert widget.do("command", "bye", {}) == "Mint Hello doesn't answer to bye"
-    off = kit.check(widget.card({"on": False}, kit.Size(2, 1), widget.defaults()))
-    assert "off" in json.dumps(off)
+    off = kit.check(widget.card({"on": False, "set": {}}, kit.Size(2, 1), widget.defaults()))
+    assert [b["do"] for b in _all(off, "button")] == ["turn_on"]
+
+
+def test_an_app_says_itself_what_is_on_its_widget(hello, monkeypatch):
+    from mint.tools import mint_apps
+    widget = hello(widget=[{"switch": "loud", "title": "Loud", "symbol": "speaker.wave.3.fill"}, {"command": "bye", "title": "Bye", "symbol": "hand.wave"}])
+    lit = _all(kit.check(widget.card(ON, kit.Size(2, 1), widget.defaults())), "button")
+    assert [(b["title"], bool(b.get("on")), bool(b.get("soft"))) for b in lit] == [("Loud", True, False), ("Bye", False, True)]
+    dark = _all(widget.card({"on": True, "set": {"loud": False}}, kit.Size(2, 1), widget.defaults()), "button")
+    assert not dark[0].get("on") and dark[0]["tip"] == "Say it loudly: off"
+    put = []
+    monkeypatch.setattr(mint_apps, "value", lambda app, key: True)
+    monkeypatch.setattr(mint_apps, "set_value", lambda app, key, new: put.append((app.id, key, new)))
+    assert widget.do("switch", "loud", widget.defaults()) is None and put == [("hello", "loud", False)]
+    assert {key for key, _ in widget.options[0].choices()} == {"set:loud", "bye", "hello"}        # the other commands can be picked too
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_a_mint_apps_widget_is_whole_in_every_size(hello, on):
+    widget = hello(widget=[{"switch": "loud", "title": "Loud", "symbol": "speaker.wave.3.fill"}, {"command": "bye", "title": "Bye", "symbol": "hand.wave"}])
+    for size in map(kit.Size.of, widget.sizes):
+        w, h = notch_board.board_width(size.w), notch_board.board_height(size.h)
+        placed = _boxes(widget.card({"on": on, "set": {"loud": True}}, size, widget.defaults()), w, h)
+        assert any(one.block["t"] == "button" for one in placed), size
+
+
+@pytest.mark.parametrize("part, words", [
+    ({"command": "gone", "title": "x", "symbol": "x"}, "no command"), ({"switch": "hello", "title": "x", "symbol": "x"}, "no switch"),
+    ({"title": "x", "symbol": "x"}, "command or a switch"), ({"command": "bye", "switch": "loud", "title": "x", "symbol": "x"}, "command or a switch"),
+    ({"command": "bye", "symbol": "x"}, "title"), ({"command": "bye", "title": "Much too long a name", "symbol": "x"}, "title"),
+    ({"command": ["bye"], "title": "x", "symbol": "x"}, "no command"), ("bye", "command or a switch")])
+def test_a_wrong_widget_in_app_json_is_told(part, words):
+    with pytest.raises(ValueError, match=words):
+        _app(widget=[part])
+    twice = {"command": "bye", "title": "Bye", "symbol": "x"}
+    with pytest.raises(ValueError, match="twice"):
+        _app(widget=[twice, twice])
+
+
+def test_the_widgets_of_mints_own_apps_are_named_and_drawn():
+    """Every app in mint-apps/ says what is on its widget, with names that fit their button and symbols that exist."""
+    from mint.tools import mint_apps
+    from mint.ui import gfx
+    from mint.widgets import _apps
+    folders = sorted((ROOT / "mint-apps").glob("*/app.json"))
+    assert len(folders) >= 7
+    for path in folders:
+        app = mint_apps.parse(json.loads(path.read_text(encoding="utf-8")))
+        assert app.widget, app.id
+        assert all(gfx.symbol(part.symbol, 12) is not None for part in app.widget), app.id
+        widget = _apps.AppWidget(app)
+        card = widget.card(widget.sample(), kit.Size(2, 1), widget.defaults())
+        shown = [one for one in _boxes(card, notch_board.board_width(2), notch_board.board_height(1)) if one.block["t"] == "button"]
+        assert len(shown) == min(4, len(app.widget)) and len({one.block["title"] for one in shown}) == len(shown), app.id
+        assert all(card_view.fits(one.block["title"], one.w - 10) for one in shown), app.id
 
 
 # --- the blocks --------------------------------------------------------------------------------------------------------------------------
@@ -529,7 +611,7 @@ def test_nothing_is_read_while_the_board_is_not_visible(tab, monkeypatch):
 
 def test_a_button_that_leads_somewhere_reaches_the_notch(tab):
     said = []
-    tab.on_go, tab.on_ask, tab.on_customize = said.append, said.append, said.append
+    tab.on_go, tab.on_ask, tab.on_customize = said.append, said.append, lambda item, board: said.append(item)
     item = _item("clock")
     item.act("go", "tab:agents", True)
     item.act("ask", "What does my day look like?", True)

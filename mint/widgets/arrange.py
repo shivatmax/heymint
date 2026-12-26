@@ -15,6 +15,7 @@ FONT = {"s": 10.5, "m": 12.0, "l": 17.0, "xl": 27.0}
 ICON = {"s": 14.0, "m": 18.0, "l": 26.0, "xl": 34.0}
 BUTTON_H, BUTTON_PAD, SMALL_BUTTON = 24.0, 10.0, 26.0
 LINE_H, LINE_SUB_H = 22.0, 32.0
+TILE = {"s": 22.0, "m": 32.0, "l": 38.0, "xl": 46.0}
 SLIDER_H, BAR_H, RING, PICTURE = 22.0, 6.0, 46.0, 64.0
 
 
@@ -56,6 +57,8 @@ def width(block: dict, measure) -> float:
         if not words:
             return SMALL_BUTTON
         return measure(words, "s", True) + 2 * BUTTON_PAD + (16 if block.get("symbol") or block.get("app") else 0)
+    if kind == "tile":
+        return TILE[size]
     if kind == "ring":
         return RING
     if kind == "picture":
@@ -79,7 +82,7 @@ def height(block: dict, w: float, measure) -> float:
         return max([height(b, share, measure) for b, share in zip(block["items"], shares)] or [0.0])
     if kind == "column":
         return sum(height(b, w, measure) for b in block["items"]) + block.get("gap", 0) * max(0, len(block["items"]) - 1)
-    return {"icon": ICON[size], "button": BUTTON_H if block.get("title") else SMALL_BUTTON, "slider": SLIDER_H, "bar": BAR_H,
+    return {"icon": ICON[size], "tile": TILE[size], "button": BUTTON_H if block.get("title") else SMALL_BUTTON, "slider": SLIDER_H, "bar": BAR_H,
             "ring": RING, "picture": PICTURE, "listing": LINE_H, "grid": BUTTON_H, "space": 0.0}.get(kind, 0.0)
 
 

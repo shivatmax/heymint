@@ -1,0 +1,479 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 shivatmax and the Hey Mint contributors. See LICENSE, NOTICE and TRADEMARKS.md.
+"""Home in the notch as the user made it: what is stored, what the notch shows, and arranging it in "Customize your notch"."""
+import json
+import threading
+import types
+
+import AppKit
+import pytest
+
+from mint import widgets
+from mint.core import own_settings, prefs
+from mint.ui import home_stage, notch, notch_battery, notch_board, notch_calendar, notch_studio, settings
+from mint.widgets import boards, home
+
+
+@pytest.fixture(autouse=True)
+def quiet(monkeypatch):
+    """Nothing is read from this Mac, and changes are heard at once."""
+    monkeypatch.setattr(prefs, "_listeners", [])
+    monkeypatch.setattr(prefs, "_notify", prefs._tell)
+    monkeypatch.setattr(notch_board, "_listening", [])
+    monkeypatch.setattr(notch_board, "_home_pane", None)
+    monkeypatch.setattr(notch_board, "_home_kept", {"of": None, "home": None})
+    monkeypatch.setattr(notch_board, "threading", types.SimpleNamespace(
+        Lock=threading.Lock, Thread=lambda target, **k: types.SimpleNamespace(start=lambda: None)))
+    for module in (notch_board, notch_studio):
+        monkeypatch.setattr(module.AppHelper, "callAfter", lambda fn, *a: fn(*a))
+        monkeypatch.setattr(module.AppHelper, "callLater", lambda *a: None)
+    may = {"calendar": False, "battery": True}
+    monkeypatch.setattr(notch_calendar, "available", lambda: may["calendar"])
+    monkeypatch.setattr(notch_battery, "available", lambda: may["battery"])
+    for module in (notch_calendar, notch_battery):
+        monkeypatch.setattr(module, "view", lambda w, h: (AppKit.NSView.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, w, h)), lambda *a: None))
+    prefs.set("notch_mode", True)
+    return may
+
+
+@pytest.fixture
+def studio():
+    one = notch_studio.Studio()
+    one._build()
+    one.on = home.ID
+    one.refresh()
+    yield one
+    one.closed()
+
+
+def _item(w, size, n):
+    return {"id": f"w{n}", "w": w, "size": size, "set": {}}
+
+
+# --- what is stored ----------------------------------------------------------------------------------------------------------------
+
+def test_home_is_as_it_always_was_until_it_is_changed():
+    now = home.now()
+    assert now["side"] == "calendar" and now["buttons"] == [key for key, _, _ in home.BUTTONS]
+    home.save(now)
+    assert prefs.get(home.PREF) == {} and prefs.get(home.ROUND) is None       # nothing is written for nothing
+
+
+@pytest.mark.parametrize("stored", [
+    None, [], "x", {"cols": 9}, {"cols": [3]}, {"cols": True, "items": "x"}, {"items": [1, {"w": "clock"}], "side": ["none"], "buttons": "mic"},
+    {"items": [], "buttons": ["mic", "mic", 5, "gone", ["x"]], "side": "moon"}])
+def test_whatever_was_stored_is_a_home(stored):
+    now = home.clean(stored)
+    assert now["cols"] in home.COLS and 2 <= now["rows"] <= home.MOST_ROWS and home.fits(now)
+    assert now["side"] in dict(home.SIDES) and set(now["buttons"]) <= {key for key, _, _ in home.BUTTONS}
+    assert len(now["buttons"]) == len(set(now["buttons"])) and json.dumps(now)
+
+
+def test_no_widget_is_ever_on_mints_place_and_too_many_are_left_out():
+    now = home.clean({"cols": 3, "items": [_item("clock", size, n) for n, size in enumerate(["2x1", "1x1", "1x2", "3x1", "2x2", "1x1", "4x1"])]})
+    cells = [(c + i, r + j) for _, c, r, w, h in notch_board.pack(now) for i in range(w) for j in range(h)]
+    assert not set(cells) & home.MINT and len(cells) == len(set(cells)) and max(r for _, r in cells) < home.MOST_ROWS
+    assert len(now["items"]) < 7
+
+
+def test_the_calendar_switch_that_was_off_becomes_the_battery():
+    old = {"notch_calendar": False, "display_version": prefs.DISPLAY_VERSION, prefs.UNLOAD_NEVER_KEY: True, "mint_parts": {}}
+    assert prefs._migrate(old) and old["notch_home_side"] == "battery"
+    old["notch_home_side"] = "calendar"                                        # chosen since: it stays
+    assert not prefs._migrate(old) and old["notch_home_side"] == "calendar"
+    new = {}
+    prefs._migrate(new)
+    assert "notch_home_side" not in new
+
+
+def test_settings_and_voice_know_what_can_be_beside_mint():
+    assert [row[0] for row in settings.HOME_SIDES] == [key for key, _ in home.SIDES]
+    assert [row[1] for row in settings.HOME_SIDES] == [title for _, title in home.SIDES]
+    assert own_settings.find("calendar in the notch").key == home.SIDE
+
+
+# --- the notch ---------------------------------------------------------------------------------------------------------------------------
+
+def _notch(monkeypatch):
+    one = notch.Notch()
+    one.hud = types.SimpleNamespace(_state="sleeping", _activity=None)
+    one.nh, one.nw, one.tab = 32.0, 185.0, "home"
+    one.face_center = (330.0, 844.0)
+    monkeypatch.setattr(one, "_scene_shown", False, raising=False)
+    one.buttons = [("stop.fill", "stop"), *((symbol, key) for key, symbol, _ in home.BUTTONS)]
+    return one
+
+
+def test_the_notch_is_as_big_as_home_needs(monkeypatch, quiet):
+    one = _notch(monkeypatch)
+    assert one._side_kind() == "battery" and one._home_w() == notch.HOME_W and one._body_h() == notch.BODY_H
+    quiet["calendar"] = True
+    one._side_to_calendar()                                                    # just allowed: at once
+    assert one._side_kind() == "calendar" and one._home_w() == notch.HOME_W
+    prefs.set(home.SIDE, "none")
+    assert one._side_kind() == "none" and one._home_w() == one.alone_w() > notch.PLAYER_W + 32
+    prefs.set(home.SIDE, "widgets")
+    prefs.set(home.PREF, {"cols": 3, "items": [_item("clock", "1x1", 1)]})
+    assert one._home_w() == 3 * notch_board.HOME_CELL + 2 * notch_board.GAP + 32 and one._body_h() == notch.BODY_H
+    narrow = one._home_w()
+    prefs.set(home.PREF, {"cols": 4, "items": [_item("clock", "4x1", 1), _item("clock", "2x2", 2)]})
+    assert narrow < one._home_w() < notch.WIN_W and one._body_h() == notch.BODY_H + notch_board.CELL_H + notch_board.GAP
+    one.tab = "search"
+    assert one._home_w() == notch.HOME_W and one._body_h() == notch.BODY_H
+
+
+@pytest.mark.parametrize("side", ["battery", "widgets", "none"])
+def test_mints_pane_and_the_widgets_beside_it_do_not_touch(monkeypatch, side):
+    one = _notch(monkeypatch)
+    prefs.set(home.SIDE, side)
+    left, edge = one._home_left(), (notch.WIN_W - one._home_w()) / 2
+    assert edge + 15 <= left and left + notch.PLAYER_W <= notch.WIN_W - edge - 15
+    assert one._face_target("pane")[0] > left
+    if side == "widgets":
+        first = min(c for _, c, r, _, _ in notch_board.pack(home.now()) if r < 2)
+        assert left + notch.PLAYER_W < edge + 16 + first * (notch_board.HOME_CELL + notch_board.GAP)
+
+
+def test_the_round_buttons_are_the_chosen_ones_in_their_order(monkeypatch):
+    one = _notch(monkeypatch)
+    assert [key for _, key in one._row()] == [key for key, _, _ in home.BUTTONS]
+    prefs.set(home.ROUND, ["settings", "chat", "mic"])
+    assert [key for _, key in one._row()] == ["settings", "chat", "mic"]
+    one.hud._state = "speaking"
+    assert [key for _, key in one._row()] == ["stop", "settings", "chat", "mic"]          # stop can't be taken away
+    prefs.set(home.ROUND, [])
+    assert [key for _, key in one._row()] == ["stop"]
+    one.hud._state = "sleeping"
+    assert one._row() == []
+
+
+def test_the_buttons_symbols_are_the_ones_the_notch_has():
+    import inspect
+    built = inspect.getsource(notch.Notch)
+    assert all(f'("{symbol}", ' in built for _, symbol, _ in home.BUTTONS)
+
+
+def test_a_click_beside_the_widgets_goes_through_to_mints_buttons():
+    prefs.set(home.SIDE, "widgets")
+    pane = notch_board.HomePane()
+    box = AppKit.NSView.alloc().initWithFrame_(AppKit.NSMakeRect(0, 0, 900, 300))
+    box.addSubview_(pane.view)
+    h = pane.view.frame().size.height
+    assert pane.view.hitTest_(AppKit.NSMakePoint(40, h - 100)) is None                        # over Mint
+    assert pane.view.hitTest_(AppKit.NSMakePoint(2 * (notch_board.HOME_CELL + notch_board.GAP) + 30, h - 30)) is not None
+    pane.board.drop()
+
+
+def test_homes_widgets_follow_the_setting():
+    prefs.set(home.SIDE, "widgets")
+    view, update = notch_board.home_view()
+    pane = notch_board._home_pane
+    assert [one.widget.id for one in pane.board.items.values()] == [i["w"] for i in home.USUAL]
+    prefs.set(home.PREF, {"cols": 3, "items": [_item("clock", "1x1", 9)]})
+    assert [one.widget.id for one in pane.board.items.values()] == ["clock"]
+    assert view.frame().size.width == notch_board.home_width()
+    prefs.set(home.PREF, {"cols": 3, "items": []})
+    assert pane.board.empty.frame().origin.x >= notch.PLAYER_W                                 # the words are not over Mint
+    pane.board.drop()
+
+
+# --- arranging it --------------------------------------------------------------------------------------------------------------------------
+
+def _middle(studio, ident):
+    x, y, w, h = studio.box(ident)
+    return x + w / 2, y + h / 2
+
+
+def test_home_is_the_first_in_the_bar_and_has_no_name_to_change(studio):
+    names = [str(v.title()) for v in studio.bar.subviews() if isinstance(v, AppKit.NSButton) and v.title()]
+    assert names[0] == "Home" and studio.dots is None
+    assert not any(isinstance(v, AppKit.NSTextField) and v.isEditable() for v in studio.bar.subviews())
+    assert not studio.side.isHidden() and not studio.mint.view.isHidden() and studio.board.view.isHidden()
+    studio.pick(boards.all_boards()[0]["id"])
+    assert studio.mint.view.isHidden() and not studio.board.view.isHidden() and studio.side.isHidden() and studio.dots is not None
+
+
+@pytest.mark.parametrize("side", [key for key, _ in home.SIDES])
+@pytest.mark.parametrize("battery", [True, False])
+def test_the_stage_is_as_wide_as_the_notch(studio, monkeypatch, quiet, side, battery):
+    quiet["battery"] = battery
+    studio.set_home("side", lambda _: side)
+    assert prefs.get(home.SIDE) == side or side == "calendar"
+    assert studio.notch_size()[0] == _notch(monkeypatch)._home_w()
+    assert studio.notch_size()[0] < notch_studio.W - 100
+    assert studio._can_pull() == (side == "widgets")
+
+
+def test_the_first_widget_takes_the_place_of_the_week_and_undo_brings_it_back(studio):
+    studio.put_on(widgets.get("clock"))
+    assert studio.now["side"] == "widgets" and [i["w"] for i in studio.now["items"]] == ["clock"]
+    assert boards.all_boards()[0]["items"] and prefs.get(boards.PREF) == []                    # the boards were not touched
+    studio.undo()
+    assert studio.now["side"] == "calendar" and studio.on == home.ID
+    studio.undo(True)
+    assert studio.now["side"] == "widgets" and [i["w"] for i in studio.now["items"]] == ["clock"]
+
+
+def test_widgets_on_home_are_moved_resized_and_taken_off_like_on_a_board(studio):
+    studio.set_home("side", lambda _: "widgets")
+    ids = [i["id"] for i in studio.now["items"]]
+    x, y, w, h = studio.box(ids[2])
+    studio.down(*_middle(studio, ids[1]))
+    studio.dragged(x + 5, y + 5)
+    studio.dragged(x + w - 5, y + h / 2)
+    studio.up(x + w - 5, y + h / 2)
+    assert [i["id"] for i in studio.now["items"]] == [ids[0], ids[2], ids[1]]
+    studio.select(ids[0])
+    studio.resize_item(ids[0], "2x2")
+    assert studio.now["rows"] == 3 and home_stage.TALL > 0
+    studio.take_off(ids[0])
+    assert len(studio.now["items"]) == 2 and studio.now["rows"] == 2
+    studio.resize_notch(cols=3, rows=4)
+    assert studio.now["cols"] == 3
+    studio.resize_notch(cols=9)
+    assert studio.now["cols"] == 4
+
+
+def test_a_full_home_says_so_and_stays_as_it_is(studio):
+    studio.set_home("side", lambda _: "widgets")
+    for _ in range(20):
+        studio.put_on(widgets.get("clock"))
+    now = studio.now
+    assert home.fits(now) and studio.hint.stringValue() == notch_studio.FULL_HOME
+    studio.resize_notch(cols=3)                                                               # it doesn't fit there: nothing is lost
+    assert studio.now == now and studio.hint.stringValue() == notch_studio.FULL_HOME
+    big = next(i["id"] for i in now["items"] if i["size"] == "1x1")
+    studio.resize_item(big, "2x2")
+    assert studio.now == now
+
+
+def test_dragging_a_round_button_puts_them_in_order_in_one_step(studio):
+    def spot(n):
+        a, b = studio.mint.view.frame().origin, studio.mint.pane.frame().origin
+        return a.x + b.x + n * notch.STEP + notch.BTN / 2, a.y + b.y + home_stage.ROUND_Y
+    before = studio.now["buttons"]
+    assert studio.mint.under(*spot(0)) == before[0] and studio.mint.under(spot(0)[0], 5) == ""
+    studio.down(*spot(0))
+    studio.dragged(*spot(1))
+    studio.dragged(*spot(3))
+    studio.up(*spot(3))
+    assert studio.now["buttons"] == [*before[1:4], before[0], *before[4:]] and studio.held is None
+    studio.undo()
+    assert studio.now["buttons"] == before
+    studio.down(*spot(1))                                                                      # held far outside: the last place
+    studio.dragged(5000, 10)
+    studio.up(5000, 10)
+    assert studio.now["buttons"][-1] == before[1]
+
+
+def test_a_round_button_is_taken_off_and_put_back(studio):
+    boxes = [v for v in studio.side.subviews()[0].documentView().subviews() if isinstance(v, AppKit.NSButton) and not isinstance(v, AppKit.NSPopUpButton)]
+    assert [str(b.title()) for b in boxes] == [title for _, _, title in home.BUTTONS]
+    boxes[3].performClick_(None)
+    assert "sleep" not in studio.now["buttons"] and set(studio.mint.rounds) == set(studio.now["buttons"])
+    studio.set_home("buttons", lambda now: [])
+    assert studio.now["buttons"] == [] and studio.mint.under(300, 150) == "" and prefs.get(home.ROUND) == []
+
+
+def test_a_swipe_in_the_notch_does_not_take_the_stage_from_home(studio):
+    notch_studio._listening.clear()
+    every, ident = boards.add_board(boards.all_boards(), {"name": "Two", "items": []})
+    boards.save(every)
+    boards.pick(ident)
+    studio.from_outside()
+    assert studio.on == home.ID and studio.at_home
+
+
+def test_the_ways_to_home_open_it_there(monkeypatch):
+    shown = []
+    monkeypatch.setattr(notch_studio.studio, "show", lambda item, board="": shown.append((item, board)))
+    settings.SettingsWindow._customize_notch(None, "home")
+    notch_studio.open_studio("w1", "home")
+    assert shown == [("", "home"), ("w1", "home")]
+    asked = []
+    monkeypatch.setattr(notch_board, "on_customize", lambda item, board: asked.append((item, board)))
+    item = notch_board.Item(_item("clock", "1x1", 1), 100, 66, home.ID)
+    item.act("go", None, True)
+    assert asked == [("w1", "home")]
+
+
+# --- found by a review --------------------------------------------------------------------------------------------------------------------
+
+def test_widgets_arranged_earlier_are_kept_when_one_is_added_while_the_week_shows(studio):
+    kept = [_item("clock", "1x1", 1), _item("counter", "1x1", 2)]
+    prefs.set(home.PREF, {"cols": 4, "items": kept})
+    studio.set_home("side", lambda _: "calendar")
+    studio.put_on(widgets.get("timer"))
+    assert studio.now["side"] == "widgets" and [i["w"] for i in studio.now["items"]] == ["clock", "counter", "timer"]
+    full = [_item("clock", "2x2", 1), _item("clock", "4x1", 2), _item("clock", "4x1", 3)]
+    prefs.set(home.PREF, {"cols": 4, "items": full})
+    studio.set_home("side", lambda _: "calendar")
+    studio.put_on(widgets.get("timer"))                                     # no room: what fills it shows, and it says so
+    assert studio.now["side"] == "widgets" and len(studio.now["items"]) == 3
+    assert studio.hint.stringValue() == notch_studio.FULL_HOME
+
+
+def test_a_drag_with_a_step_that_was_refused_can_be_taken_back(studio):
+    prefs.set(home.SIDE, "widgets")
+    prefs.set(home.PREF, {"cols": 4, "items": [_item("clock", "2x1", 1), _item("clock", "2x1", 2), _item("clock", "4x1", 3), _item("clock", "4x1", 4)]})
+    studio.refresh()
+    before, held = studio.now, {"what": "size", "id": "w1"}
+    studio.resize_item("w1", "2x2", held)
+    assert studio.now == before and not studio.past
+    studio.resize_item("w1", "1x1", held)
+    studio.resize_item("w1", "2x1", held)
+    studio.resize_item("w1", "1x1", held)
+    assert studio.now != before and len(studio.past) == 1
+    studio.undo()
+    assert studio.now == before
+
+
+def test_undo_takes_back_only_what_was_done_here(studio):
+    first = boards.all_boards()[0]
+    studio.pick(first["id"])
+    studio.rename(first["id"], "Mine")
+    prefs.set(home.SIDE, "none")                                            # in Settings, meanwhile
+    studio.undo()
+    assert boards.all_boards()[0]["name"] == first["name"] and home.now()["side"] == "none"
+    studio.undo(True)
+    assert boards.all_boards()[0]["name"] == "Mine" and home.now()["side"] == "none"
+
+
+def test_battery_switched_off_shows_no_battery(quiet):
+    old = {"notch_calendar": False, "notch_battery": False}
+    prefs._migrate(old)
+    assert old["notch_home_side"] == "none"
+    assert notch.beside("battery") == "battery"
+    prefs.set("notch_battery", False)
+    assert notch.beside("battery") == notch.beside("calendar") == "none"
+
+
+@pytest.mark.parametrize("tabs", [3, 8])
+def test_nothing_beside_mint_loses_no_tab_of_the_header(monkeypatch, tabs):
+    one = _notch(monkeypatch)
+    one._tabs_shown = tabs
+    prefs.set(home.SIDE, "none")
+    wide = one._home_w()
+    room = (notch.WIN_W / 2 - one.nw / 2 - notch.WING / 2 + 3 - notch.FACE / 2) - 4 - (notch.WIN_W / 2 - wide / 2 + 16)
+    names = ("home", "board", "search", "compose", "shelf", "agents", "switches", "windows")
+    here = {name: n < tabs for n, name in enumerate(names)}
+    assert sum(notch.tabs_that_fit(here, "home", room).values()) >= min(tabs, 7) and wide <= notch.HOME_W    # (as many as Home always had)
+
+
+def test_the_stage_follows_the_battery_and_the_voice_switch(studio):
+    studio.set_home("side", lambda _: "battery")
+    notch_studio._listening.clear()
+    prefs.set("notch_battery", False)
+    studio.from_outside()
+    assert studio.mint.side == "none" and studio.notch_size()[0] < notch.HOME_W + 1
+    prefs.set("voice_on", False)
+    studio.from_outside()
+    boxes = [str(v.title()) for v in studio.side.subviews()[0].documentView().subviews()
+             if isinstance(v, AppKit.NSButton) and not isinstance(v, AppKit.NSPopUpButton)]
+    assert "Microphone" not in boxes and "Chat" in boxes and "mic" not in studio.mint.rounds
+    before = studio.now["buttons"]
+    studio.move_round("chat", 1)                                             # those that don't show stay where they are
+    after = studio.now["buttons"]
+    assert [k for k in after if k in home.VOICE] == [k for k in before if k in home.VOICE] and home.seen(home.now())[:2] == ["share", "chat"]
+    assert [after.index(k) for k in home.VOICE] == [before.index(k) for k in home.VOICE]
+
+
+def test_the_round_buttons_can_be_moved_without_a_mouse(studio):
+    told = [one for one in studio.spoken() if "round button" in str(one.accessibilityLabel())]
+    assert len(told) == len(home.BUTTONS) and str(told[0].accessibilityLabel()) == "Microphone, round button 1 of 7"
+    left, right = told[0].accessibilityCustomActions()
+    assert (str(left.name()), str(right.name())) == ("Move left", "Move right")
+    studio.move_round("mic", 1)
+    assert studio.now["buttons"][:2] == ["voice", "mic"]
+    studio.down(*[a + b for a, b in zip(_round_at(studio, 1), (0, 0))])
+    studio.up(*_round_at(studio, 1))
+    studio.nudge(-1)                                                         # clicked, then an arrow key
+    assert studio.now["buttons"][:2] == ["mic", "voice"]
+
+
+def _round_at(studio, n):
+    a, b = studio.mint.view.frame().origin, studio.mint.pane.frame().origin
+    return a.x + b.x + n * notch.STEP + notch.BTN / 2, a.y + b.y + home_stage.ROUND_Y
+
+
+def test_home_is_not_worked_out_again_while_nothing_changed(monkeypatch):
+    made = []
+    real = home.now
+    monkeypatch.setattr(home, "now", lambda: made.append(1) or real())
+    prefs.set(home.PREF, {"cols": 3, "items": [_item("clock", "1x1", 1)]})
+    keep = [(notch_board.home_now(), dict(a=n)) for n in range(50)]
+    assert len(made) == 1 and all(one is keep[0][0] for one, _ in keep)
+
+
+def test_the_calendar_in_the_notch_can_be_switched_by_voice(quiet):
+    setting = own_settings.find("notch calendar")
+    assert "already on" in own_settings.change(setting, "on")
+    assert own_settings.change(setting, "off").startswith("The week no longer") and prefs.get(home.SIDE) == "battery"
+    assert "already off" in own_settings.change(setting, "off")
+    assert "can't see the calendar yet" in own_settings.change(setting, "on") and prefs.get(home.SIDE) == "calendar"
+    quiet["calendar"] = True
+    prefs.set(home.SIDE, "none")
+    assert own_settings.change(setting, "on").startswith("The week now")
+
+
+def test_what_voice_changed_beside_mint_can_be_undone(monkeypatch):
+    from mint.tools import undo
+    told = []
+    own_settings.take_calendar_was()
+    monkeypatch.setattr(undo, "record", lambda *a, **k: told.append(a))
+    prefs.set(home.SIDE, "widgets")                                          # by hand: nothing to undo by voice
+    undo.after_preference({"setting": "notch calendar", "value": "?"}, "")
+    assert not told
+    own_settings.change(own_settings.find("notch calendar"), "on")
+    undo.after_preference({"setting": "notch calendar", "value": "on"}, "")
+    assert told[0][2] == {"kind": "prefs", "values": {home.SIDE: "widgets"}}
+
+
+def test_undo_in_the_middle_of_a_drag_keeps_the_steps_apart(studio):
+    studio.set_home("side", lambda _: "none")
+    before = studio.now["buttons"]
+    studio.down(*_round_at(studio, 0))
+    studio.dragged(*_round_at(studio, 2))
+    studio.undo()
+    studio.dragged(*_round_at(studio, 3))
+    studio.up(*_round_at(studio, 3))
+    assert studio.now["buttons"] == before and studio.now["side"] == "none" and studio.held is None
+    studio.undo()
+    assert studio.now["side"] == "calendar"
+
+
+def test_the_arrow_keys_forget_a_round_button_after_something_else(studio):
+    for after in (lambda: (studio.pick(boards.all_boards()[0]["id"]), studio.pick(home.ID)),
+                  lambda: studio.put_on(widgets.get("clock")) or studio.select("")):
+        studio.down(*_round_at(studio, 0))
+        studio.up(*_round_at(studio, 0))
+        after()
+        before = studio.now["buttons"]
+        studio.nudge(1)
+        assert studio.now["buttons"] == before
+
+
+def test_the_stage_says_what_the_notch_says_about_the_microphone(studio, monkeypatch):
+    monkeypatch.setattr(notch_studio, "studio", studio)
+    monkeypatch.setattr(notch_studio, "_listening", [])
+    notch_studio._follow()
+    prefs.set("mic", True)
+    assert str(studio.mint.title.stringValue()) == "Listening"
+    prefs.set("mic", False)                                                  # (the notch's button, or "mute the mic")
+    assert str(studio.mint.title.stringValue()) == "Mic off"
+    prefs.set("voice_on", False)
+    assert str(studio.mint.title.stringValue()) == "Ready"
+
+
+def test_the_tabs_are_counted_before_the_first_opening(monkeypatch):
+    one = _notch(monkeypatch)
+    for name in ("_shelf_ok", "_agents_ok", "_search_ok"):
+        monkeypatch.setattr(one, name, lambda: False)
+    for name in ("_switches_mod", "_windows_mod"):
+        monkeypatch.setattr(one, name, lambda: None)
+    assert one.alone_w() == notch.ALONE_W                                   # home, the boards, +
+    for name in ("_shelf_ok", "_agents_ok", "_search_ok"):
+        monkeypatch.setattr(one, name, lambda: True)
+    for name in ("_switches_mod", "_windows_mod"):
+        monkeypatch.setattr(one, name, lambda: True)
+    assert one.alone_w() == notch.HOME_W                                    # (all switched on since, and still not opened)

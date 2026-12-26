@@ -1,7 +1,7 @@
 {
   "id": "compress",
   "name": "Mint Compress",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "api": 1,
   "mint": "1.7.0",
   "macos": "14.2",
@@ -26,6 +26,11 @@
     {"key": "go", "title": "Compress or open what is picked in Finder"},
     {"key": "now", "title": "Compress it at once, without asking"},
     {"key": "window", "title": "Show the window to drop files on"}
+  ],
+  "widget": [
+    {"command": "go", "title": "Compress", "symbol": "doc.zipper"},
+    {"command": "now", "title": "At once", "symbol": "bolt.fill"},
+    {"command": "window", "title": "Drop files", "symbol": "tray.and.arrow.down.fill"}
   ],
   "settings": [
     {"title": "Shortcuts", "note": "They work on the files that are picked in Finder. The first time, macOS asks if Mint may look at Finder.", "rows": [

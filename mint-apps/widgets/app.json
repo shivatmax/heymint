@@ -1,7 +1,7 @@
 {
   "id": "widgets",
   "name": "Mint Widgets",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "api": 1,
   "mint": "1.8.0",
   "macos": "14.2",
@@ -29,6 +29,12 @@
     {"key": "toggle", "title": "Hide or show the widgets"},
     {"key": "hide", "title": "Hide the widgets"},
     {"key": "show", "title": "Show the widgets"}
+  ],
+  "widget": [
+    {"command": "gallery", "title": "Add", "symbol": "plus"},
+    {"command": "theme", "title": "Theme", "symbol": "paintpalette.fill"},
+    {"command": "front", "title": "To front", "symbol": "square.3.layers.3d.top.filled"},
+    {"command": "toggle", "title": "Hide, show", "symbol": "eye.fill"}
   ],
   "settings": [
     {"title": "Your widgets", "note": "Drag a widget to move it. Rest the pointer on it and click the three dots for its settings.", "rows": [

@@ -271,7 +271,7 @@ def test_eight_boards_with_long_names_fit(studio):
         studio.new_board({"name": f"A rather long name {n}", "items": []})
     ends = [v.frame().origin.x + v.frame().size.width for v in studio.bar.subviews()]
     starts = [v.frame().origin.x for v in studio.bar.subviews()]
-    assert len(ends) == 8 + 3 and max(ends) <= notch_studio.W
+    assert len(ends) == 1 + 8 + 3 and max(ends) <= notch_studio.W
     assert all(e <= s + 0.5 for e, s in zip(ends, starts[1:]))
 
 
@@ -320,6 +320,14 @@ def test_asking_for_it_opens_it(words, monkeypatch):
     monkeypatch.setattr(setup_guide, "_opener", [lambda page, anchor="": opened.append(page)])
     assert setup_guide.open_setup({"feature": words, "reason": words}).startswith("OPENED Customize")
     assert opened == ["notch_board"]
+
+
+@pytest.mark.parametrize("words", ["notch", "notch settings", "the notch settings", "notch parts", "Mint's notch settings"])
+def test_asking_for_the_notch_settings_opens_their_page(words, monkeypatch):
+    opened = []
+    monkeypatch.setattr(setup_guide, "_opener", [lambda page, anchor="": opened.append(page)])
+    assert "Settings ▸ Customize notch" in setup_guide.open_setup({"feature": words, "reason": words})
+    assert opened == ["notch"] and not setup_guide._notch_page("claude in the notch")
 
 
 @pytest.mark.parametrize("words", ["telegram", "music in the notch", "keyboard", "file shelf"])

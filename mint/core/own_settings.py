@@ -49,11 +49,11 @@ SWITCHES: list[Setting] = [
                     "auto_emotions:Expressions during conversation|status_badge:Status badge|"
                     "cute_effects:Action flourishes|cute_agents:Critter helpers|window_glow:Glow round its window|"
                     "poke_play:Poke to play|greeting:Morning hello|wander:Little trips|music_player_auto:Music player|"
-                    "notch_boards_on:Your boards|notch_words:Words in the notch|notch_controls:Controls on hover|"
-                    "notch_idle_face:Little Mint when idle|notch_playful:Playful motion|notch_music:Music in the notch|"
-                    "notch_shelf:File shelf|notch_drag_files:Actions for a dragged file|notch_calendar:Calendar|notch_battery:Battery|"
-                    "notch_search:Search in the notch|notch_switches:Mac switches|notch_windows:Windows|notch_composer:Type in the notch|"
                     "sounds_notch:Notch opening and closing|sounds_tasks:Tasks|sounds_play:Play"),
+    *_page("notch", "notch_boards_on:Your boards|notch_words:Words in the notch|notch_controls:Controls on hover|"
+                    "notch_idle_face:Little Mint when idle|notch_playful:Playful motion|notch_music:Music in the notch|"
+                    "notch_shelf:File shelf|notch_drag_files:Actions for a dragged file|notch_battery:Battery|"
+                    "notch_search:Search in the notch|notch_switches:Mac switches|notch_windows:Windows|notch_composer:Type in the notch"),
     *_page("windows", "window_keys_on:Keyboard shortcuts|notch_drag_windows:Drag to the notch"),
     *_page("files", "file_actions_on:Mint Files"),
     *_page("speech", "dictation_on:Mint Dictation"),
@@ -88,6 +88,7 @@ CHOICES = (
     ("theme", "Theme", "looks", "THEMES", "theme"),
     ("position", "Orb position", "looks", "POSITIONS", "position"),
     ("motion", "How much it moves", "looks", "MOTION", ""),
+    ("notch_home_side", "Beside Mint on Home", "notch", "HOME_SIDES", ""),
     ("screenshot_to", "Screenshots go to", "clipboard", "SCREENSHOTS", "screenshot_to"),
     ("clipboard_days", "Keep copies", "clipboard", "CLIP_DAYS", ""),
     ("clipboard_most", "Keep at most", "clipboard", "CLIP_MOST", ""),
@@ -95,7 +96,8 @@ CHOICES = (
     ("clipboard_secret_minutes", "Show keys and tokens for", "clipboard", "CLIP_SECRETS", ""),
 )
 # What people call some of them.
-ALSO = {"voice_on": ("hey mint", "wake word"), "file_actions_on": ("files", "file actions"), "dictation_on": ("dictation",),
+ALSO = {"notch_home_side": ("calendar in the notch", "notch calendar", "home in the notch"),
+        "voice_on": ("hey mint", "wake word"), "file_actions_on": ("files", "file actions"), "dictation_on": ("dictation",),
         "clipboard_on": ("clipboard", "clipboard history"), "meetings_on": ("meetings", "meeting notes")}
 _IDS = {"mic": "microphone", "instant_commands": "instant_commands", "storage_folder": "storage_folder"}
 _ALL = (SWITCHES + [Setting(key, title, page, FIXED, old) for key, title, page, _, old in CHOICES]
@@ -275,11 +277,42 @@ def _change_voice(setting: Setting, on: bool) -> str:
             "notch and the chat stay. Tell the user how it comes back: type 'turn on voice' in the chat, or Settings, General.")
 
 
+_calendar_was: dict = {}
+
+
+def take_calendar_was() -> dict:
+    """What the last request about the notch's calendar changed, as it was before (for undo.py)."""
+    was = dict(_calendar_was)
+    _calendar_was.clear()
+    return was
+
+
+def _change_calendar(on: bool) -> str:
+    """"Turn the notch calendar on", or off: beside Mint on Home is the week, or the battery again."""
+    from mint.ui import notch_calendar
+    _calendar_was.clear()
+    was = prefs.get("notch_home_side")
+    if on and not notch_calendar.available():
+        then = " It shows beside Mint on the notch's Home as soon as macOS lets Mint see the calendar."
+    else:
+        then = ""
+    if (was == "calendar") == on:
+        return f"The calendar in the notch is already {'on' if on else 'off'}.{then}"
+    _calendar_was["notch_home_side"] = was
+    prefs.set("notch_home_side", "calendar" if on else "battery")
+    if then:
+        return "The calendar in the notch is on, but Mint can't see the calendar yet." + then
+    return ("The week now shows beside Mint on the notch's Home." if on else "The week no longer shows beside Mint on the notch's Home. "
+            "Something else can: Mint Settings, Customize notch, Beside Mint on Home.")
+
+
 def change(setting: Setting, value: str) -> str:
     """Turn a switch on or off by voice, within its level."""
     value = str(value or "").strip().lower()
     if missing(setting):
         return f"NOT CHANGED: {missing(setting)}"
+    if setting.key == "notch_home_side" and value in ON | OFF:
+        return _change_calendar(value in ON)
     if setting.level == FIXED:
         return (f"NOT CHANGED: '{title(setting)}' is changed in {where(setting)} (it is {_value_words(setting)}). "
                 "Tell the user; open_setup opens it if they want.")

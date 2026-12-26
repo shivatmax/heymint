@@ -70,11 +70,14 @@ WIDGET = Coffee()
 |---|---|
 | `text(words, size, bold, dim, tint, lines, align)` | Words. Sizes `s`, `m`, `l`, `xl` |
 | `icon(symbol)`, `icon(app="com.apple.Safari")`, `picture(path)` | An [SF Symbol](https://developer.apple.com/sf-symbols/), an app's icon, an image file |
-| `button(do, title, symbol, value, on, tip)` | Something to press. Without a title it needs a `tip` |
+| `button(do, title, symbol, value, on, tip, soft)` | Something to press. Without a title it needs a `tip`. `on`: lit. `soft`: a breath of its `tint` behind it |
+| `tile(symbol, tint, size, do, tip)` | A white symbol on a rounded square of a colour, as an app's icon. Sizes `m`, `l` |
 | `slider(do, value)`, `bar(value)`, `ring(value, words)` | A level from 0 to 1 |
 | `listing(line(title, sub, do, side, tick), ...)` | Lines under each other, as many as fit |
 | `row(...)`, `column(...)`, `grid(...)`, `space()` | Arrange the others. `space()` takes the room that is left |
 | `message(words, title, do)`, `figure(value, label)` | Ready arrangements: a sentence with one button; a number and what it is |
+
+`wash(card, tint)` puts a breath of a colour behind the whole card.
 
 What doesn't fit is left out from the end, so put what matters first. Colours are names (`mint`, `blue`, `amber`...) or `#RRGGBB`.
 

@@ -447,7 +447,13 @@ background thread, `card()` turns what it found into *blocks* (plain dictionarie
 (`notch_boards`): an ordered list that `mint.widgets.boards.pack` puts on a grid of 3 to 5 columns; every change returns a new board, which is
 all that undo needs. The studio shows the same `Board` class as the notch with a view on top that catches the pointer. Readings
 stop while the board isn't visible, and a widget's code is loaded when it is first on a board or the gallery opens. An installed
-Mint app has a widget by itself, made from the `commands` of its `app.json` (`mint/widgets/_apps.py`). None of this is loaded in Mint Lite.
+Mint app has a widget by itself (`mint/widgets/_apps.py`): the buttons and switches that `widget` in its `app.json` lists, else its
+`commands` with shortened names. None of this is loaded in Mint Lite.
+
+The Home tab can hold widgets too (`mint.widgets.home`): it is a board whose first two by two cells are Mint's, so `pack` leaves them free,
+and it is as tall as what is on it. `home.now()` puts its three settings together as one board (with `side`, what is beside Mint, and `buttons`)
+and `home.save()` takes it apart again. `notch_board.HomePane` lies over the whole of Home and lets clicks through where no widget is. In
+the studio Home is one more board; `mint.ui.home_stage` draws Mint's part of it.
 
 **Dragging to the notch.** `mint.ui.notch_drop` has the two scenes. A *file*: the notch's own drop target asks `mint.drops.offers(paths)` once per
 drag; a drop (`mint/drops/<id>`) says which tiles it has for these files and does the one that was picked, after the drag has ended. The
