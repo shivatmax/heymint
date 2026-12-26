@@ -151,7 +151,7 @@ final class Window: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         if let place { drawing?.light(place) }
     }
     private func hint() -> String {
-        if app.lesson != nil { return "" }
+        if let lesson = app.lesson { return lesson.tapped ? "That was a tap on the frame. Leave the frame alone for now." : "" }
         if !app.trusted { return "Mint needs Accessibility: its page in Settings shows the way." }
         if !app.padIsOn { return "The trackpad is switched off on Mint Touch's page in Settings." }
         return app.hasPad ? "Slide a finger along an edge of your trackpad to try it." : "No trackpad found."
@@ -519,6 +519,7 @@ final class Window: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             default: break
             }
         }
+        if app.lesson?.tapped == true { live.stringValue = hint(); live.textColor = Look.ink; tell(hint()) }
         if case .tap(let place, _)? = app.lesson?.step {
             if counts { drawing?.light(place) } else if busy { live.stringValue = "That came from the trackpad or a key: not counted."; live.textColor = Look.ink }
         }

@@ -83,7 +83,7 @@ final class Touch: MintApp {
     var knocksAreOn: Bool { pretend?.contains("knocks") ?? settings.on("knocks") }
     var hasPad: Bool { pad.count > 0 }
     var sheet: Pad.Sheet { pad.sheet }
-    var hasSensor: Bool { Motion.isHere }
+    var hasSensor: Bool { pretend != nil || Motion.isHere }
     var trusted: Bool { AXIsProcessTrusted() }
 
     private func set(asleep: Bool) {

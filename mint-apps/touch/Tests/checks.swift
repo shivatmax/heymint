@@ -211,11 +211,12 @@ private struct Dice {
 private struct Mac {
     var dice: Dice
     var now = 50.0
+    var pace = 1.0                  // how fast it swings: on a lap, a desk, held another way
     init(_ seed: UInt64) { dice = Dice(seed) }
 
     /// How the Mac answers: for each axis a push and the rhythm it dies away in.
     private mutating func answer(turn: Move, push: Move, strength: Double, at: Double, _ time: Double) -> (Move, Move) {
-        let t = time - at
+        let t = (time - at) * pace
         guard t >= 0 else { return (.zero, .zero) }
         let rise = min(1, t / 0.004)
         let turning = Move(sin(2 * .pi * 24 * t + 0.6), sin(2 * .pi * 37 * t + 0.6), sin(2 * .pi * 30 * t + 0.6)) * exp(-t * 26)
@@ -265,6 +266,7 @@ func knockTests() {
     for place in Lesson.order {
         for n in 0..<Lesson.each {
             check(lesson.step == .tap(place, n), "\(place) \(n): \(lesson.step)")
+            mac.pace = mac.dice.about(1, 0.04)      // no two taps swing quite alike
             let heard = hear(&mac, &knocks, [mac.tap(place, at: mac.dice.about(0.2, 0.03))])
             check(heard.count == 1, "one tap is one knock: \(heard.count)")
             for one in heard { check(lesson.hear(one, busy: false), "it counts") }
@@ -274,6 +276,7 @@ func knockTests() {
     let early = hear(&mac, &knocks, [mac.bump()])
     early.forEach { _ = lesson.hear($0, busy: false) }
     check(!lesson.all.contains { $0.place == nil }, "not before it was started")
+    mac.pace = 1
     lesson.bumps()
     for _ in 0..<14 { for one in hear(&mac, &knocks, [mac.bump(at: mac.dice.about(0.2, 0.03))]) { _ = lesson.hear(one, busy: true) } }
     lesson.finish()
@@ -299,6 +302,120 @@ func knockTests() {
     check(fooled == 0, "bumps are not taps")
     check(twice >= tries * 9 / 10 && otherTwice <= 1, "two taps")
 
+    // who taps the frame while everyday things are learned doesn't unlearn the taps
+    var mixed = lesson.all
+    for n in 0..<12 { for one in hear(&mac, &knocks, [mac.tap(Place.frame[n % 3])]) { mixed.append(Ear.Sample(place: nil, shape: one.shape, strength: one.strength)) } }
+    guard let muddled = Ear(mixed) else { return check(false, "it was taught") }
+    var still = 0, stray = 0
+    for n in 0..<30 {
+        for one in hear(&mac, &knocks, [mac.tap(Place.frame[n % 3])]) where muddled.place(one) == Place.frame[n % 3] { still += 1 }
+        for one in hear(&mac, &knocks, [mac.bump()]) where muddled.place(one) != nil { stray += 1 }
+    }
+    check(still >= 27 && stray == 0, "taps among the bumps: \(still) of 30 still right, \(stray) bumps taken for taps")
+    var told = Lesson()
+    for one in lesson.all { if let place = one.place { _ = told.hear(Knocks.Knock(at: Double(told.all.count), strength: one.strength, shape: one.shape), busy: false); check(told.all.last?.place == place, "\(place)") } }
+    told.bumps()
+    for one in hear(&mac, &knocks, [mac.tap(.frameTop, strong: 9)]) { _ = told.hear(one, busy: false) }
+    check(told.tapped && Ear(told.all)?.place(hear(&mac, &knocks, [mac.tap(.frameTop, strong: 9)])[0]) == .frameTop, "a tap on the frame is told, and hides no tap")
+    for one in hear(&mac, &knocks, [mac.bump()]) { _ = told.hear(one, busy: false) }
+    check(!told.tapped && told.all.filter { $0.place == nil }.count == 2, "a bump is not")
+    for one in hear(&mac, &knocks, [mac.tap(.frameTop, strong: 9)]) { _ = told.hear(one, busy: false) }
+    told.again()
+    check(!told.tapped, "nor is anything before it begins again")
+
+    // in use the Mac stands otherwise, and the lid swings back between two taps
+    var moved = 0, wild = 0
+    for pace in [0.95, 1.05] {
+        mac.pace = pace
+        for n in 0..<30 {
+            let place = Place.frame[n % 3], at = mac.dice.about(0.19, 0.045), swing = mac.tap(place, at: 0.2 + 0.1)
+            var pairs = Pairs()
+            for one in hear(&mac, &knocks, [mac.tap(place, at: 0.2, strong: 12), (swing.0, swing.1 * -1, swing.2 * -0.5, 5), mac.tap(place, at: 0.2 + at, strong: 11)], seconds: 1.2) {
+                for (got, way) in pairs.hear(one, ear, once: [], twice: Set(Place.frame)) { if got == place, way == .twice { moved += 1 } else { wild += 1 } }
+            }
+        }
+    }
+    mac.pace = 1
+    print("  otherwise: \(moved) of 60 pairs, \(wild) wrong")
+    check(moved >= 48 && wild <= 1, "two taps on a Mac that stands otherwise")
+
+    // one tap is not two because the lid swings back, or a hand comes down right after it
+    var back = 0, hand = 0, chance = 0
+    for n in 0..<60 {
+        let place = Place.frame[n % 3], tap = mac.tap(place, strong: 12), after = mac.tap(place, at: 0.2 + mac.dice.about(0.17, 0.06))
+        var pairs = Pairs()
+        for one in hear(&mac, &knocks, [tap, (after.0, after.1 * -1, after.2 * -1, 7)], seconds: 1.2) { back += pairs.hear(one, ear, once: [], twice: Set(Place.frame)).count }
+        pairs.clear()
+        for one in hear(&mac, &knocks, [mac.tap(place, strong: 10), { ($0.0, $0.1, $0.2, 8) }(mac.bump(at: 0.2 + mac.dice.about(0.2, 0.07)))], seconds: 1.2) { hand += pairs.hear(one, ear, once: [], twice: Set(Place.frame)).count }
+        let any = (0.2, Move(mac.dice.about(0, 1), mac.dice.about(0, 1), mac.dice.about(0, 1)), Move(mac.dice.about(0, 1), mac.dice.about(0, 1), mac.dice.about(0, 2)), 9.0)
+        for one in hear(&mac, &knocks, [any]) where ear.place(one) != nil { chance += 1 }
+    }
+    print("  one tap: \(back) of 60 with a swing back and \(hand) with a hand taken for two; \(chance) of 60 chance movements taken for a tap")
+    check(back <= 1 && hand <= 2, "one tap is not two")
+    check(chance <= 3, "nor is any movement a tap")
+    // something weak and strange between two taps doesn't take the place of the second one
+    let kind = lesson.all.filter { $0.place == .frameRight }, strange = hear(&mac, &knocks, [mac.bump()])[0].shape
+    var between = Pairs()
+    check(between.hear(Knocks.Knock(at: 1, strength: 12, shape: kind[0].shape), ear, once: [], twice: [.frameRight]).isEmpty, "the first")
+    check(between.hear(Knocks.Knock(at: 1.11, strength: 4.5, shape: strange), ear, once: [], twice: [.frameRight]).isEmpty, "the lid")
+    check(between.hear(Knocks.Knock(at: 1.22, strength: 12, shape: kind[1].shape), ear, once: [], twice: [.frameRight]).first?.1 == .twice, "the second")
+    // one that is only somewhat like a tap is its second right after it, not half a second later
+    let away = zip(kind[1].shape, strange).map { $0 * 0.6 + $1 * 0.4 }
+    for (gap, two) in [(0.2, true), (0.5, false)] {
+        between.clear()
+        let second = Knocks.Knock(at: 1 + gap, strength: 9, shape: away)
+        check(ear.place(second) == nil, "not clear by itself")
+        _ = between.hear(Knocks.Knock(at: 1, strength: 12, shape: kind[0].shape), ear, once: [], twice: [.frameRight])
+        check(between.hear(second, ear, once: [], twice: [.frameRight]).isEmpty != two, "after \(gap) s")
+    }
+    // two taps of which the second is not sure are not one tap
+    between.clear()
+    _ = between.hear(Knocks.Knock(at: 1, strength: 12, shape: kind[0].shape), ear, once: [.frameRight], twice: [.frameRight])
+    _ = between.hear(Knocks.Knock(at: 1.45, strength: 9, shape: away), ear, once: [.frameRight], twice: [.frameRight])
+    check(between.wait(3, ear, once: [.frameRight]) == nil, "two taps are not one")
+    // a tap somewhere else, right after another, begins anew
+    between.clear()
+    let top = lesson.all.filter { $0.place == .frameTop }
+    _ = between.hear(Knocks.Knock(at: 1, strength: 12, shape: kind[0].shape), ear, once: [.frameTop], twice: [.frameRight])
+    _ = between.hear(Knocks.Knock(at: 1.2, strength: 8, shape: strange), ear, once: [.frameTop], twice: [.frameRight])
+    check(between.hear(Knocks.Knock(at: 1.4, strength: 12, shape: top[0].shape), ear, once: [.frameTop], twice: [.frameRight]).first?.0 == .frameTop, "a tap somewhere else")
+    // two that sound like two places, as fast as two taps: not sure, so nothing
+    between.clear()
+    _ = between.hear(Knocks.Knock(at: 1, strength: 12, shape: kind[0].shape), ear, once: [.frameTop, .frameRight], twice: [.frameRight])
+    check(between.hear(Knocks.Knock(at: 1.2, strength: 12, shape: top[0].shape), ear, once: [.frameTop, .frameRight], twice: [.frameRight]).isEmpty, "two places at once")
+    check(between.wait(3, ear, once: [.frameTop, .frameRight]) == nil, "and nothing later")
+    // but the second of them can be the first of two
+    between.clear()
+    _ = between.hear(Knocks.Knock(at: 1, strength: 12, shape: top[0].shape), ear, once: [.frameRight], twice: [.frameTop, .frameRight])
+    _ = between.hear(Knocks.Knock(at: 1.22, strength: 12, shape: kind[0].shape), ear, once: [.frameRight], twice: [.frameTop, .frameRight])
+    let both = between.hear(Knocks.Knock(at: 1.44, strength: 12, shape: kind[1].shape), ear, once: [.frameRight], twice: [.frameTop, .frameRight])
+    check(both.count == 1 && both[0] == (.frameRight, .twice), "two taps after one somewhere else")
+    // where only one tap does something, a knock just before it doesn't swallow it
+    between.clear()
+    _ = between.hear(Knocks.Knock(at: 1, strength: 9, shape: away), ear, once: [.frameRight], twice: [.frameTop])
+    check(between.hear(Knocks.Knock(at: 1.2, strength: 12, shape: kind[0].shape), ear, once: [.frameRight], twice: [.frameTop]).first?.1 == .once, "one tap after a knock")
+    // a hard one and a soft one, both clear, are two
+    between.clear()
+    _ = between.hear(Knocks.Knock(at: 1, strength: 30, shape: kind[0].shape), ear, once: [], twice: [.frameRight])
+    check(between.hear(Knocks.Knock(at: 1.2, strength: 5, shape: kind[1].shape), ear, once: [], twice: [.frameRight]).first?.1 == .twice, "a hard one and a soft one")
+
+    // an everyday movement much like a tap, shown to it again and again, is a habit and no tap; and the taps are still taps
+    for share in [0.5, 0.65, 0.75] {
+        var habit = lesson.all, taken = 0, before = 0, real = 0
+        func like(_ mac: inout Mac) -> (Double, Move, Move, Double) {
+            func mix(_ a: Double, _ b: Double) -> Double { mac.dice.about(a * share + b * (1 - share), 0.08) }
+            return (0.2, Move(mix(1, -0.5), mix(0, 0), mix(0, 0)), Move(mix(0, 0), mix(0.8, 0), mix(0.9, 3)), 9)
+        }
+        for _ in 0..<14 { for one in hear(&mac, &knocks, [like(&mac)]) { habit.append(Ear.Sample(place: nil, shape: one.shape, strength: one.strength)) } }
+        guard let used = Ear(habit) else { return check(false, "it was taught") }
+        for n in 0..<30 {
+            for one in hear(&mac, &knocks, [like(&mac)]) { if used.place(one) != nil { taken += 1 }; if ear.place(one) != nil { before += 1 } }
+            for one in hear(&mac, &knocks, [mac.tap(Place.frame[n % 3])]) where used.place(one) == Place.frame[n % 3] { real += 1 }
+        }
+        print("  a habit \(share) like a tap: taken for one \(before) of 30 times, once it was shown \(taken); taps \(real) of 30")
+        check(taken <= 3 && real >= 25, "a habit like a tap")
+    }
+
     // one tap, with something else for two
     var pairs = Pairs()
     let one = hear(&mac, &knocks, [mac.tap(.frameTop, strong: 9)])
@@ -320,10 +437,10 @@ func knockTests() {
     if pairs.wait(slow.at + 0.8, ear, once: [.frameTop]) != nil { many += 1 }
     check(many == 4, "four slow taps are four: \(many)")
     pairs.clear()
-    let mixed = [hear(&mac, &knocks, [mac.tap(.frameLeft, strong: 9)])[0], hear(&mac, &knocks, [mac.tap(.frameRight, strong: 9)])[0]]
-    var second = mixed[1]
-    second.at = mixed[0].at + 0.25
-    _ = pairs.hear(mixed[0], ear, once: [], twice: Set(Place.frame))
+    let sides = [hear(&mac, &knocks, [mac.tap(.frameLeft, strong: 9)])[0], hear(&mac, &knocks, [mac.tap(.frameRight, strong: 9)])[0]]
+    var second = sides[1]
+    second.at = sides[0].at + 0.25
+    _ = pairs.hear(sides[0], ear, once: [], twice: Set(Place.frame))
     check(pairs.hear(second, ear, once: [], twice: Set(Place.frame)).isEmpty, "left and right are not two taps of one place")
 
     // slow and soft moves
@@ -365,7 +482,7 @@ func knockTests() {
     check(whole.canUndo, "also at the end")
     whole.bumps()
     check(!whole.canUndo, "but not from what comes after")
-    next()
+    _ = whole.hear(Knocks.Knock(at: at + 1, strength: bump.strength, shape: bump.shape), busy: false)
     check(whole.all.contains { $0.place == nil }, "a bump")
     whole.again()
     check(whole.canUndo && whole.step == .bumps && !whole.all.contains { $0.place == nil }, "from the start again: the taps stay, the bumps go")
