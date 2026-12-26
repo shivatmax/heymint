@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.12.0 (2026-12-26)
+
 - **Customize your notch.** The open notch has a new tab, **Your boards**: widgets you choose and arrange yourself. Click the pencil on it (or
   Settings ▸ Customize notch, or say "customize my notch") and a window opens with your notch in it. Drag
   widgets from the gallery onto it, move them, pull a corner to make one bigger, and pull the notch's own corner to make it wider or
