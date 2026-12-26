@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A failed install keeps the Hey Mint you had.** The install command used to remove the old app before it copied the new one, so a full disk
+  or a damaged copy could leave you with none. It now copies and checks the new one first, then swaps them.
 - **One name: Hey Mint.** The project lives at github.com/shivatmax/hey-mint, and the README, the website's front and comparison pages and the
   headings of the docs say "Hey Mint" in full. So do the names of the releases. Old github.com/shivatmax/heymint links and the updater in installed copies keep working.
 - **Mint Touch 1.0.2: two taps on the frame of the screen are recognised.** A tap in everyday use differs a little from the ones in the lesson, and the
