@@ -16,7 +16,7 @@ import time
 
 log = logging.getLogger("mint.app.star")
 
-URL = "https://github.com/shivatmax/heymint"
+URL = "https://github.com/shivatmax/hey-mint"
 PREF = "star_ask"            # {"done": finished jobs, "since": the first one, "asked": when the card was drawn}
 JOBS = 5
 DAYS = 3

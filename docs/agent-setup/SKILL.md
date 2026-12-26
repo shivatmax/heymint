@@ -5,7 +5,7 @@ description: Set up Hey Mint (a macOS voice assistant and computer-use agent) an
 # Hey Mint
 
 Hey Mint runs on the user's Mac and can look at the screen, click and type in their apps. Source and releases:
-https://github.com/shivatmax/heymint (GPL-3.0-or-later).
+https://github.com/shivatmax/hey-mint (GPL-3.0-or-later).
 
 ## 1. Check what is already there
 
@@ -43,7 +43,7 @@ Wait for a clear yes. Check that the latest release states a checksum (a `sha256
 stop and tell the user:
 
 ```sh
-curl -fsSL https://github.com/shivatmax/heymint/releases/latest/download/latest.json
+curl -fsSL https://github.com/shivatmax/hey-mint/releases/latest/download/latest.json
 ```
 
 Then fetch the repository's install script into a new, empty folder (it installs a `Hey Mint.app` lying beside
@@ -51,7 +51,7 @@ itself, so never run it from a shared folder such as `/tmp` or Downloads):
 
 ```sh
 folder="$(mktemp -d "$HOME/heymint-setup.XXXXXX")" &&
-curl -fsSL https://raw.githubusercontent.com/shivatmax/heymint/main/packaging/install.sh -o "$folder/install.sh" &&
+curl -fsSL https://raw.githubusercontent.com/shivatmax/hey-mint/main/packaging/install.sh -o "$folder/install.sh" &&
 echo "$folder"
 ```
 

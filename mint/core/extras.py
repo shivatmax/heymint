@@ -95,7 +95,7 @@ PACKS = {VIDEO.name: VIDEO, CLAUDE_SDK.name: CLAUDE_SDK}
 # one), then upstream in case it is ever put back.
 VOICE_MODEL = Download(
     "voice_model", "the voice lock's model",
-    ("https://github.com/shivatmax/heymint/releases/download/models-v1/campplus.onnx",
+    ("https://github.com/shivatmax/hey-mint/releases/download/models-v1/campplus.onnx",
      "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/"
      "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"),
     "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2", 28281164, "models/campplus.onnx")

@@ -1,6 +1,6 @@
-# Mint — the complete guide
+# Hey Mint: the complete guide
 
-Everything Mint can do, how it does it, and what to say. Install and overview: [README](../README.md); how it is built: [architecture](architecture.md).
+Everything Hey Mint can do, how it does it, and what to say. Install and overview: [README](../README.md); how it is built: [architecture](architecture.md).
 
 - [1. What Mint is](#1-what-mint-is)
 - [2. Getting started](#2-getting-started)

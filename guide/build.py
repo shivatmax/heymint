@@ -37,16 +37,16 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 
 SITE = "https://hey-mint.pages.dev/"          # Cloudflare Pages (clean URLs: /docs, /docs/start)
-REPO = "https://github.com/shivatmax/heymint"
+REPO = "https://github.com/shivatmax/hey-mint"
 DOWNLOAD = REPO + "/releases/latest"
 NAME = "Hey Mint"
-OG_ALT = ("“Your notch woke up”, written in a giant black notch on mint green, with Mint's round face peeking out "
+OG_ALT = ("“Your notch woke up”, written in a giant black notch on mint green, with Hey Mint's round face peeking out "
           "below it and four coloured tabs hanging beside it.")
 # The docs pages, in reading order: data-group -> (address under docs/, title, blurb, sections shown first).
 DOC_PAGES = [
     ("Start", "start", "Get started",
      "Install Hey Mint, talk to it, read the orb, try notch mode, and learn the shortcuts and dictation.", ()),
-    ("Using Mint", "using", "Using Mint",
+    ("Using Hey Mint", "using", "Using Hey Mint",
      "Apps, clicking and typing, files, the browser, the clipboard, meeting notes, videos, documents, pictures, "
      "music, the Apple apps, automations and more.", ()),
     ("From anywhere", "remote", "From anywhere",
@@ -55,19 +55,19 @@ DOC_PAGES = [
      "Background agents for big jobs, the critters that show them, several jobs at once, Claude Code and Codex in "
      "the notch, and the ChatGPT and Claude apps.", ("agents", "critters", "parallel", "claude-mode", "agent-checks", "agent-apps")),
     ("Learning", "learning", "Memory and learning",
-     "What Mint remembers about you, the journal of what happened when, the skills it learns, and teaching it a task "
+     "What Hey Mint remembers about you, the journal of what happened when, the skills it learns, and teaching it a task "
      "by showing it once.", ("memory", "history", "skills", "teach")),
     ("Personality", "personality", "Personality and voices",
-     "Give Mint a personality in one line, see its expressions and tricks, and pick one of 30 voices.", ()),
+     "Give Hey Mint a personality in one line, see its expressions and tricks, and pick one of 30 voices.", ()),
     ("Your voice", "voice", "Your voice",
-     "The wake word, training Mint on your voice, and the voice lock that keeps other voices out.", ()),
+     "The wake word, training Hey Mint on your voice, and the voice lock that keeps other voices out.", ()),
     ("Safety", "safety", "Safety and privacy",
-     "The guard that asks before anything is deleted or changed, why pages and emails can't give Mint orders, undo, "
+     "The guard that asks before anything is deleted or changed, why pages and emails can't give Hey Mint orders, undo, "
      "and what stays on your Mac.", ()),
     ("Settings", "settings", "Settings and updates",
      "Every page of Settings, and how Hey Mint updates itself safely.", ()),
     ("Configuration", "configuration", "Configuration",
-     "Every setting with its default and what it does, the files Mint keeps them in, and the environment variables "
+     "Every setting with its default and what it does, the files Hey Mint keeps them in, and the environment variables "
      "for keys and models.", ()),
     ("Troubleshooting", "troubleshooting", "Troubleshooting",
      "Fixes for common problems, where the log and your files are, and how to report a bug.", ("help", "logs", "report")),
@@ -246,7 +246,7 @@ HEAD = """<!doctype html>
 TAIL = """<footer><span>Hey Mint · open-source voice assistant for macOS · GPL-3.0</span><span class="grow"></span>
 <a href="{root}docs">Docs</a><a href="{repo}">GitHub</a><a href="{repo}/releases">Releases</a><a href="{repo}/blob/main/docs/development.md">Contribute</a></footer>
 <div class="bubble" id="bubble" role="status" aria-live="polite"></div>
-<div class="buddy" aria-hidden="true"><div class="body"><button class="orb" tabindex="-1" aria-label="The page's Mint. Poke it.">{orb}</button></div></div>
+<div class="buddy" aria-hidden="true"><div class="body"><button class="orb" tabindex="-1" aria-label="The page's Hey Mint. Poke it.">{orb}</button></div></div>
 {extra}<script src="{root}assets/guide.js"></script><script src="{root}assets/critters.js"></script>
 </body></html>"""
 
@@ -293,7 +293,7 @@ LANDING_TAIL = """</main>
 <ul><li><a href="{repo}">GitHub</a></li><li><a href="{repo}/issues">Report a problem</a></li><li><a href="{repo}/blob/main/CONTRIBUTING.md">Contribute</a></li></ul>
 <ul><li><a href="docs/safety">Safety and privacy</a></li><li><a href="{repo}/blob/main/LICENSE">GPL-3.0 licence</a></li><li><a href="https://youtu.be/dmxK-wFhuow">Launch film</a></li></ul>
 <ul>{more}</ul>
-<p>The notch in Mint grew out of <a href="https://github.com/TheBoredTeam/boring.notch">Boring Notch</a>, also GPL-3.0. Thank you. Skydive, ChatGPT, Claude, Gemini and the other names belong to their owners, who have nothing to do with this page.</p></div>
+<p>The notch in Hey Mint grew out of <a href="https://github.com/TheBoredTeam/boring.notch">Boring Notch</a>, also GPL-3.0. Thank you. Skydive, ChatGPT, Claude, Gemini and the other names belong to their owners, who have nothing to do with this page.</p></div>
 <p class="copy">© 2026 shivatmax and the Hey Mint contributors</p></div></footer>
 <dialog class="cinema" data-cinema aria-label="The launch film"><button type="button" data-close>Close</button><video controls playsinline preload="none" poster="media/film.jpg" src="media/film.mp4?v=4"></video></dialog>
 <script src="assets/landing.js"></script><script src="assets/critters.js"></script>
@@ -483,7 +483,7 @@ def main():
     body = expand(raw)
     desc = meta["description"]
     jsonld = ld({"@context": "https://schema.org", "@type": "SoftwareApplication", "name": NAME,
-                 "alternateName": ["Mint", "Hey Mint assistant"], "operatingSystem": "macOS",
+                 "alternateName": ["Hey Mint for Mac", "Hey Mint assistant"], "operatingSystem": "macOS",
                  "applicationCategory": "UtilitiesApplication", "description": desc, "url": SITE,
                  "downloadUrl": DOWNLOAD, "image": SITE + "assets/og.png",
                  "license": "https://www.gnu.org/licenses/gpl-3.0.html", "codeRepository": REPO,
